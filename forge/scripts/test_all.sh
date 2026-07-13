@@ -4,7 +4,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 fail=0
 
-for t in test_gate test_prd_gate test_handoff test_artifact test_rework; do
+for t in test_gate test_prd_gate test_handoff test_artifact test_rework test_portable; do
   printf '%-16s ' "$t"
   if out=$(bash "$HERE/$t.sh" 2>&1); then
     echo "OK    $(echo "$out" | tail -1)"
