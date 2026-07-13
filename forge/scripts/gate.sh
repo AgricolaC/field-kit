@@ -7,8 +7,17 @@
 #   2. Criterion 6   — an unclosable loop must have a logged verification plan.
 set -uo pipefail
 
-LEDGER="${1:?usage: gate.sh <ledger> <idea-id>}"
-ID="${2:?usage: gate.sh <ledger> <idea-id>}"
+LEDGER="${1:-}"
+ID="${2:-}"
+
+# Missing args must produce a REFUSE, not a bash usage error. /prd is told to relay the gate's
+# reason verbatim; a cryptic shell error reads like a broken tool, and a broken tool is something
+# an agent will try to route around. Every failure path out of this script says REFUSE.
+if [ -z "$LEDGER" ] || [ -z "$ID" ]; then
+  echo "REFUSE: no idea ID given. Usage: /prd <IDEA-ID>" >&2
+  echo "        The gate needs to know WHICH idea survived a tracer. Check ~/dev/claude-kit/forge/IDEAS.md." >&2
+  exit 1
+fi
 
 [ -f "$LEDGER" ] || { echo "REFUSE: ledger not found: $LEDGER" >&2; exit 1; }
 
