@@ -15,11 +15,16 @@ ID="${2:-}"
 # an agent will try to route around. Every failure path out of this script says REFUSE.
 if [ -z "$LEDGER" ] || [ -z "$ID" ]; then
   echo "REFUSE: no idea ID given. Usage: /prd <IDEA-ID>" >&2
-  echo "        The gate needs to know WHICH idea survived a tracer. Check ~/dev/claude-kit/forge/IDEAS.md." >&2
+  echo "        The gate needs to know WHICH idea survived a tracer. Check your ledger:" >&2
+  echo "        \${FORGE_LEDGER:-~/.claude/forge/IDEAS.md}" >&2
   exit 1
 fi
 
-[ -f "$LEDGER" ] || { echo "REFUSE: ledger not found: $LEDGER" >&2; exit 1; }
+[ -f "$LEDGER" ] || {
+  echo "REFUSE: ledger not found: $LEDGER" >&2
+  echo "        Seed it with: bash \"\${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh\"" >&2
+  exit 1
+}
 
 # Pull the row whose first cell is exactly the ID. A leading-pipe markdown row splits with an
 # EMPTY $1, so the columns are 1-indexed from $2: ID=$2 Date=$3 Pitch=$4 Status=$5 Type=$6 Loop=$7.

@@ -21,17 +21,25 @@ All of that is downstream, and doing it here is failure mode A wearing a product
 
 ## The ledger of record
 
-**`~/dev/claude-kit/forge/IDEAS.md`** — always this absolute path, never a relative one.
+**Never a relative path, and never a path inside the plugin.** Resolve it — every time — with:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh"
+```
+
+which echoes the ledger path and seeds it on first use. It resolves `$FORGE_LEDGER` if set,
+otherwise `~/.claude/forge/IDEAS.md`.
 
 The plugin executes from a *copy* in `~/.claude/plugins/cache/`, and that copy is destroyed and
-recreated every time the plugin is synced. A row appended there is a row you will lose. The
-ledger is git-tracked user state; the cached copy is an inert artifact. Write to the repo.
+recreated every time the plugin is synced. A row appended anywhere under `${CLAUDE_PLUGIN_ROOT}`
+is a row you will lose. The ledger is per-user state that must outlive the cache — which is why
+it lives outside the plugin, and why you ask the script where it is instead of assuming.
 
 ## Procedure
 
 1. Ask ONLY for the one-line pitch, if not already obvious from what the user said.
 2. Ask ONLY the type: `research` or `tool`. (This selects kill criterion 5 later.)
-3. Append a row to `~/dev/claude-kit/forge/IDEAS.md` with status `logged`. Leave Loop and
+3. Append a row to the resolved ledger path with status `logged`. Leave Loop and
    Verdict empty.
 4. Say what was logged, in one sentence. Then STOP.
 

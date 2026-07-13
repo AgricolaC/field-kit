@@ -5,7 +5,7 @@ allowed-tools: Bash(bash:*), Read, Write, Edit
 
 ## Gate check — run this FIRST
 
-!`bash ~/dev/claude-kit/forge/scripts/handoff.sh ~/dev/claude-kit/forge/IDEAS.md "$1"`
+!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.sh" "$(bash "${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh")" "$1"`
 
 Read the exit status:
 
@@ -49,7 +49,7 @@ It must contain, in this order:
 3. When it returns, come back to Claude Code and run:
 
 ```bash
-bash ~/dev/claude-kit/forge/scripts/check-artifact.sh docs/research/$1-research.md
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-artifact.sh" docs/research/$1-research.md
 ```
 
 **That check is not a formality.** The failure you will not notice is not bad research — it is

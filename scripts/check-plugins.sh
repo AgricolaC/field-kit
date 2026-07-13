@@ -13,7 +13,10 @@
 #
 # Both cost a debugging session. This costs five seconds. Run it whenever something feels off.
 set -uo pipefail
-cd "$(dirname "$0")/../.." || exit 1
+# Lives at repo root (scripts/), NOT inside a plugin. It reads settings.snapshot.json, which is a
+# repo artifact — a plugin copied into the cache has no snapshot above it, and this used to climb
+# ../.. out of forge/scripts/ into the cache and die on a file that was never the installer's.
+cd "$(dirname "$0")/.." || exit 1
 
 python3 - "$PWD/settings.snapshot.json" <<'PY'
 import json, os, sys

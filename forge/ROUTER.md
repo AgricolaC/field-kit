@@ -93,13 +93,15 @@ gets built on nothing. A pleasant-looking artifact is the dangerous one (Law 2).
 ## Maintaining the kit itself
 
 The plugin runs from a **copy** in `~/.claude/plugins/cache/`, keyed by version. After editing
-anything in this repo, run `forge/scripts/sync.sh` — `claude plugin update` compares version
-*numbers*, not file contents, and will serve the stale copy while reporting success.
+anything in this repo, run `scripts/sync.sh` — `claude plugin update` compares version
+*numbers*, not file contents, and will serve the stale copy while reporting success. (Verified
+2026-07-13: `update` printed "already at the latest version" and did not copy the edit.)
 
-The ledger of record is **`~/dev/claude-kit/forge/IDEAS.md`** (git-tracked). Never write to the
-cached copy; `sync.sh` destroys it.
+The ledger of record is **`${FORGE_LEDGER:-~/.claude/forge/IDEAS.md}`**, resolved by
+`${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh`. It lives OUTSIDE the plugin because `sync.sh`
+destroys the cached copy on every edit. Set `FORGE_LEDGER` to a git-tracked file to version it.
 
-When a skill won't fire and you don't know why, run **`forge/scripts/check-plugins.sh`** before
+When a skill won't fire and you don't know why, run **`scripts/check-plugins.sh`** before
 debugging anything else. Plugin state has two sources of truth — `settings.json` declares intent,
 `plugins/installed_plugins.json` holds reality — and they diverge silently in both directions
 (enabled-but-never-installed; flipped-underneath-you). The script diffs them and prints the fix.

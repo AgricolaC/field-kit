@@ -6,7 +6,7 @@ Append-only. `axiom-compounder` writes here. Every entry is a rule paid for with
 
 ## 2026-07-13 — A directory-source plugin is a COPY, not a live mount
 
-**Rule:** After editing anything under `~/dev/claude-kit/`, run `forge/scripts/sync.sh`
+**Rule:** After editing anything under `~/dev/claude-kit/`, run `scripts/sync.sh`
 before concluding a skill is broken.
 
 **Why:** `claude plugin install` copies the source directory into
@@ -59,7 +59,7 @@ and they diverge **silently, in both directions**:
 Both shapes hit in one session: the install failure above, and `github@claude-plugins-official`
 silently flipping to `false` mid-task. Neither announces itself; both cost a debugging session.
 
-**Guard:** `forge/scripts/check-plugins.sh` diffs reality against intent and prints the fix
+**Guard:** `scripts/check-plugins.sh` diffs reality against intent and prints the fix
 command. Run it whenever something feels off — five seconds instead of an hour. The point is not
 the script; it is that **any config with two sources of truth needs a differ**, or the divergence
 is only ever discovered by its symptoms.
@@ -87,8 +87,9 @@ A component whose job is to say "no" will hide a total failure behind a green re
 
 ## 2026-07-13 — The ledger cannot live where the plugin runs
 
-**Rule:** `IDEAS.md` of record is `~/dev/claude-kit/forge/IDEAS.md` — the git-tracked repo path,
-stated absolutely in every skill that writes to it.
+**Rule:** the ledger of record is `${FORGE_LEDGER:-~/.claude/forge/IDEAS.md}`, resolved at every
+call site by `${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh`. Never a relative path, and never a
+path under `${CLAUDE_PLUGIN_ROOT}`.
 
 **Why:** the plugin executes from `~/.claude/plugins/cache/claude-kit/forge/<version>/`, and
 `sync.sh` destroys and recreates that directory on every edit. A skill told to append to a
@@ -97,6 +98,12 @@ sync — silently, and only for the rows added since the last one.
 
 **The general rule:** mutable user state must never live inside a plugin's own directory.
 Plugins are cattle; the ledger is the whole herd's pedigree.
+
+**Superseded 2026-07-13 (same day):** the first version of this rule was
+`~/dev/claude-kit/forge/IDEAS.md`, hardcoded absolutely in every skill. That fixed the vanishing
+ledger and *caused* the bug in the next entry — it is the correct answer to "where does MY ledger
+live" and the wrong answer to "where does A ledger live." `$HOME`-relative per-user state is the
+version that is both durable and not mine.
 
 ---
 
@@ -116,6 +123,67 @@ metric because of clock granularity. A false negative in a *test* can quietly am
 Ancestry is the right question anyway — it survives clock skew and rebases that rewrite dates.
 And note which way the bug erred: it reported **zero rework**, the answer that flatters you.
 
+---
+
+## 2026-07-13 — A plugin folder is a SHIPPING UNIT, not a folder
+
+**Rule:** a directory listed in `.claude-plugin/marketplace.json` is a promise to a stranger.
+Everything inside it gets copied onto someone else's machine. Personal state and repo operations
+live at the repo **root**, outside every plugin — the one place the marketplace never ships.
+
+**Why:** `forge/` had accumulated four things that were never forge's: `IDEAS.md` (my idea
+ledger), `learnings.md` (this file), `sync.sh` and `check-plugins.sh` (tooling for *my* plugin
+cache). All four were copied verbatim into `~/.claude/plugins/cache/claude-kit/forge/0.1.0/`.
+Anyone installing forge would have received my ideas and a script that force-refreshes their
+cache against my `settings.snapshot.json`.
+
+**The tell I already had and didn't read:** `settings.snapshot.json` was at root *because it was
+mine*. The ledger and the learnings are equally mine and were one level too deep. When one file
+of a kind is at root for a reason, check the others of that kind.
+
+**And it wasn't only a leak — it was a bug.** `check-plugins.sh` climbed `$(dirname $0)/../..` to
+find the snapshot. From `forge/scripts/` in the repo that lands on the repo root and works. From
+the shipped copy it lands on `cache/claude-kit/forge/` and dies on a file that was never the
+installer's. **Misplaced code works in the only context you test it in.** That is what makes
+layering violations expensive: they are invisible from inside.
+
+**The deeper error — three storage classes, only two of them modelled:**
+
+| class | where | lifetime | whose |
+|---|---|---|---|
+| plugin payload | `${CLAUDE_PLUGIN_ROOT}` | dies on every `sync.sh` | shared, ephemeral |
+| repo file | `~/dev/claude-kit/...` | durable | **mine** |
+| per-user state | `${FORGE_LEDGER:-~/.claude/forge/}` | durable | **theirs** |
+
+A ledger needs *durable and theirs*. Forge had no name for that class, so it collapsed the ledger
+into "repo file" — which is why forge worked perfectly for me and not at all for anyone else.
+Every gate shelled out to `~/dev/claude-kit/...`; on any other machine `/prd` fails at the first
+line. **The kit had a public GitHub remote advertising a marketplace nobody could install.**
+
+**The fix that makes both true at once:** gates resolve `$FORGE_LEDGER`, defaulting to
+`~/.claude/forge/IDEAS.md`; I symlink that to the git-tracked repo file. Strangers get an empty
+seeded ledger; my ideas stay in git. Per-user by default, git-tracked by exception.
+
+---
+
+## 2026-07-13 — Verify the fix your tooling advice is based on actually exists
+
+**Rule:** before adopting a recommended tool or flag, confirm it exists **on your build**.
+
+**Why:** a SOTA writeup advised that `/reload-plugins` refreshes plugins without a restart and
+would retire `sync.sh`. Two experiments, ten minutes:
+
+- `/reload-plugins` **does not exist** here — not in `claude --help`, not a command in any
+  installed plugin. The advice cited a feature I don't have.
+- `claude plugin update forge@claude-kit` at an unchanged version printed
+  *"already at the latest version (0.1.0)"* and **did not copy the edit** — a marker planted in
+  the repo never reached the cache. `sync.sh`'s uninstall+install **did** propagate it.
+
+**So:** `sync.sh` is not redundant, it is load-bearing, and the confident recommendation to delete
+it would have removed the only mechanism that works. Plausible advice about your own tools is
+still a hypothesis. The marker-in-the-repo test cost ten minutes and settled it.
+
+---
 ---
 ---
 
@@ -155,3 +223,19 @@ answer is "it would look like this," the number is worth nothing until you have 
 that produces it. Every metric in this kit gets a fixture with a KNOWN NON-ZERO answer
 (`T-1 rework=2`), never only a known-zero one — a metric that can only be shown to report 0 has
 not been shown to report anything.
+
+## Law 3 — Code is only correct relative to where it RUNS. Test it from the context your users have.
+
+`check-plugins.sh` climbed `../..` to find `settings.snapshot.json`. In the repo that resolves to
+the repo root and works perfectly. In the shipped copy it resolves into the plugin cache and dies.
+The script was never correct — it was correct *from where I always ran it*, and there was no test
+that ran it from anywhere else.
+
+This is the shape of every layering violation: **it is invisible from inside.** The repo is not a
+neutral vantage point, it is the one context guaranteed to make your paths resolve. Same for
+`forge`'s gates, which shelled out to `~/dev/claude-kit/...` and would have failed on the first
+line of any other machine — while passing all 27 of my tests, because my tests ran on mine.
+
+**So:** for anything that ships — a plugin, a package, a container — the load-bearing test is the
+one run from a *foreign* root. `env HOME=$(mktemp -d)` is ten seconds and it found both bugs.
+Ask not "do my tests pass" but "would they pass on a machine that isn't mine."

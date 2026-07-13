@@ -90,9 +90,28 @@ confident nothing. It reads fine when you skim it. Then the PRD gets built on it
 
 ## The ledger
 
-`forge/IDEAS.md`, git-tracked, append-only. **Always this path** — the plugin executes from a copy
-in `~/.claude/plugins/cache/`, and that copy is destroyed on every sync. A row written there is a
-row you lose.
+Append-only, and it lives **outside the plugin**. The gates resolve it through
+`forge/scripts/init-ledger.sh`, which seeds it on first use:
+
+```
+$FORGE_LEDGER              if set
+~/.claude/forge/IDEAS.md   otherwise
+```
+
+It cannot live inside `forge/` — the plugin executes from a copy in `~/.claude/plugins/cache/`
+that `sync.sh` destroys on every edit, so a row written there is a row you lose. It equally cannot
+be hardcoded to this repo, or forge only works on the machine that wrote it.
+
+**On this machine** the default path is a symlink into the repo, so the ledger is git-tracked
+exactly as before:
+
+```bash
+mkdir -p ~/.claude/forge
+ln -s ~/dev/claude-kit/IDEAS.md ~/.claude/forge/IDEAS.md
+```
+
+Per-user by default, git-tracked by exception. Anyone else installing forge gets their own empty
+ledger, seeded from `forge/templates/IDEAS.template.md`.
 
 Status vocabulary is a contract (`gate.sh` parses it):
 `logged` → `grilled` → `tracer` → `go` | `killed` | `parked` → `building` → `shipped`
@@ -106,7 +125,7 @@ Status vocabulary is a contract (`gate.sh` parses it):
 Run this **first**, before you touch a single skill description:
 
 ```bash
-bash forge/scripts/check-plugins.sh
+bash scripts/check-plugins.sh
 ```
 
 Plugin state has **two sources of truth** and they diverge silently in *both* directions:
@@ -121,7 +140,7 @@ Both of these happened while building this kit. The script diffs them and prints
 ## You edited a skill and nothing changed
 
 ```bash
-bash forge/scripts/sync.sh          # or: sync.sh forge
+bash scripts/sync.sh          # or: sync.sh forge
 ```
 
 The plugin runs from a **version-keyed copy**, not a live mount. `claude plugin update` compares
@@ -136,12 +155,20 @@ Restoring `settings.snapshot.json` is **not sufficient** — it records *intent*
 exactly what doesn't materialize on its own:
 
 ```bash
-claude plugin marketplace add ~/dev/claude-kit
+claude plugin marketplace add AgricolaC/claude-kit   # the GitHub source, NOT a local path
 claude plugin install axiom@claude-kit
 claude plugin install forge@claude-kit
 claude plugin install slidev@claude-kit
-bash forge/scripts/check-plugins.sh      # confirm reality matches intent
+bash scripts/check-plugins.sh            # confirm reality matches intent
 ```
+
+**Use the GitHub source on a second machine, not `~/dev/claude-kit`.** The local-directory
+registration on *this* machine is deliberate: it's the authoring loop, and it's what lets
+`sync.sh` push an edit into the cache without a commit→push→update round trip. A machine that
+only *consumes* the kit has no such need and should track the remote.
+
+If you also want the ledger git-tracked on that machine, clone the repo and symlink it (see
+**The ledger**). Otherwise forge just seeds a fresh one and works.
 
 > ⚠️ `claude plugin uninstall` resolves by **bare name**, not by marketplace. With two plugins
 > named `axiom`, `uninstall axiom@local` removes `axiom@claude-kit` — the wrong one — and reports
@@ -168,7 +195,7 @@ suggestions, and you already have plenty of those.
 
 # The two laws
 
-From `forge/learnings.md`, which is worth reading in full before you write any gate or metric.
+From `learnings.md`, which is worth reading in full before you write any gate or metric.
 
 **1. For any binary gate, the ACCEPT cases are the load-bearing tests. Write them first.**
 A broken gate usually breaks *closed* — so it passes every refuse-test while rejecting the entire
