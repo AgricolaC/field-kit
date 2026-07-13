@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# gate.sh <ledger-path> <idea-id>
+# Exit 0 = proceed to PRD. Exit 1 = REFUSE, with reason on stderr.
+#
+# Enforces two gates mechanically (spec §6, §10.4):
+#   1. Prime Rule    — no PRD without a `go` row (tracer survived).
+#   2. Criterion 6   — an unclosable loop must have a logged verification plan.
+set -uo pipefail
+
+LEDGER="${1:?usage: gate.sh <ledger> <idea-id>}"
+ID="${2:?usage: gate.sh <ledger> <idea-id>}"
+
+[ -f "$LEDGER" ] || { echo "REFUSE: ledger not found: $LEDGER" >&2; exit 1; }
+
+# Pull the row whose first cell is exactly the ID. A leading-pipe markdown row splits with an
+# EMPTY $1, so the columns are 1-indexed from $2: ID=$2 Date=$3 Pitch=$4 Status=$5 Type=$6 Loop=$7.
+#
+# Trim into a COPY, never into $2: assigning to a field makes awk rebuild $0 with OFS (a space),
+# which would strip the '|' delimiters from the row we are about to print.
+row=$(awk -F'|' -v id="$ID" '
+  { t = $2; gsub(/^[ \t]+|[ \t]+$/, "", t) }
+  t == id { print; exit }
+' "$LEDGER")
+
+[ -n "$row" ] || { echo "REFUSE: no ledger row for '$ID'. Run /idea first." >&2; exit 1; }
+
+field() { echo "$row" | awk -F'|' -v n="$1" '{gsub(/^[ \t]+|[ \t]+$/,"",$n); print $n}'; }
+status=$(field 5)
+loop=$(field 7)
+
+# Gate 1 — the Prime Rule.
+if [ "$status" != "go" ]; then
+  echo "REFUSE: '$ID' has status '${status:-<empty>}', not 'go'." >&2
+  echo "        No PRD may be written for an idea that has not survived a tracer bullet." >&2
+  echo "        Run /tracer first." >&2
+  exit 1
+fi
+
+# Gate 2 — criterion 6. An unclosable loop is a PRICED cost, not a free one.
+case "$loop" in
+  closed)
+    ;;
+  manual:*)
+    plan="${loop#manual:}"
+    plan="$(echo "$plan" | xargs)"   # trim
+    if [ -z "$plan" ]; then
+      echo "REFUSE: '$ID' has an unclosable loop but no verification plan." >&2
+      echo "        Criterion 6: name WHAT you will check by hand, HOW OFTEN, and HOW LONG." >&2
+      echo "        Write it in the Loop column as: manual: <plan>" >&2
+      exit 1
+    fi
+    ;;
+  *)
+    echo "REFUSE: '$ID' Loop column is '${loop:-<empty>}'; expected 'closed' or 'manual: <plan>'." >&2
+    echo "        Criterion 6 must be answered before GO." >&2
+    exit 1
+    ;;
+esac
+
+echo "PASS: '$ID' is go (loop: $loop)."
+exit 0

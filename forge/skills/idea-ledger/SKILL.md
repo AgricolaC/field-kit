@@ -19,11 +19,20 @@ When an idea arrives, you log it. You do NOT:
 All of that is downstream, and doing it here is failure mode A wearing a productive costume.
 **Under 60 seconds. One row. Move on.**
 
+## The ledger of record
+
+**`~/dev/claude-kit/forge/IDEAS.md`** — always this absolute path, never a relative one.
+
+The plugin executes from a *copy* in `~/.claude/plugins/cache/`, and that copy is destroyed and
+recreated every time the plugin is synced. A row appended there is a row you will lose. The
+ledger is git-tracked user state; the cached copy is an inert artifact. Write to the repo.
+
 ## Procedure
 
 1. Ask ONLY for the one-line pitch, if not already obvious from what the user said.
 2. Ask ONLY the type: `research` or `tool`. (This selects kill criterion 5 later.)
-3. Append a row to `forge/IDEAS.md` with status `logged`. Leave Loop and Verdict empty.
+3. Append a row to `~/dev/claude-kit/forge/IDEAS.md` with status `logged`. Leave Loop and
+   Verdict empty.
 4. Say what was logged, in one sentence. Then STOP.
 
 Do not offer to research it. Do not ask if they want to start. If they want to start,

@@ -47,3 +47,37 @@ not materialize on its own. Run `claude plugin marketplace add <path>` and
 no axiom skill loaded — because the plugin had never been *installed* from that marketplace.
 The enable flag pointed at something the runtime had never heard of. A restart would not
 have fixed it.
+
+---
+
+## 2026-07-13 — Assigning to an awk field silently rebuilds `$0` with OFS
+
+**Rule:** To trim a field for comparison, copy it first (`t = $2; gsub(...,"",t)`). Never
+`gsub()` directly into `$2` if you intend to `print` the whole record afterwards.
+
+**Why:** writing to any field makes awk reconstruct `$0` by joining fields with `OFS` —
+a space by default. In `gate.sh` this stripped the `|` delimiters out of the ledger row before
+it was printed, so every downstream field lookup returned empty.
+
+**The trap — this is the important part:** the gate then *refused everything*, and **5 of the 7
+tests still passed.** They were the refuse-cases: empty status ≠ `go`, so the gate said no, which
+is what they asserted. They passed for entirely the wrong reason. Only the two ACCEPT cases
+exposed it.
+
+A component whose job is to say "no" will hide a total failure behind a green refuse-suite.
+**Always test the happy path of a gate.** Fail-closed is not the same as correct.
+
+---
+
+## 2026-07-13 — The ledger cannot live where the plugin runs
+
+**Rule:** `IDEAS.md` of record is `~/dev/claude-kit/forge/IDEAS.md` — the git-tracked repo path,
+stated absolutely in every skill that writes to it.
+
+**Why:** the plugin executes from `~/.claude/plugins/cache/claude-kit/forge/<version>/`, and
+`sync.sh` destroys and recreates that directory on every edit. A skill told to append to a
+relative `forge/IDEAS.md` would write into the cache, and the ledger would vanish at the next
+sync — silently, and only for the rows added since the last one.
+
+**The general rule:** mutable user state must never live inside a plugin's own directory.
+Plugins are cattle; the ledger is the whole herd's pedigree.

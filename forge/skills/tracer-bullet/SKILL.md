@@ -120,3 +120,19 @@ Record exactly one:
 - **PARK** — the assumption held but the timing is wrong (blocked on a dependency, a skill you
   don't have yet, or another idea outranks it). Record what would have to change to revive it.
   Use sparingly: PARK is the coward's KILL, and a ledger full of PARKs is a ledger that isn't working.
+
+## Writing the Verdict to the Ledger
+
+The verdict is not real until it is in the ledger of record:
+**`~/dev/claude-kit/forge/IDEAS.md`** — the absolute repo path, never a relative one. The copy
+under `~/.claude/plugins/cache/` is destroyed on every plugin sync; a verdict written there is
+a verdict you will lose.
+
+Update the row:
+
+- **GO** → `Status: go`. Set `Loop` to `closed`, or to `manual: <the verification plan>`
+  if criterion 6 came back NO. **A `go` row with an empty `Loop` column is invalid and
+  `/prd` will refuse it** — that is criterion 6's mechanical enforcement.
+- **KILL** → `Status: killed`, and write the reason in `Verdict / Why`. Then **delete the
+  tracer code.** Keeping it is how a killed idea returns as a half-finished folder.
+- **PARK** → `Status: parked`, and record what would have to change to revive it.
