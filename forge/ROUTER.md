@@ -56,6 +56,23 @@ That second check is the important one. **The failure mode is not Gemini doing b
 is Gemini returning something research-SHAPED**, which reads fine when skimmed, and then the PRD
 gets built on nothing. A pleasant-looking artifact is the dangerous one (Law 2).
 
+### OPEN ITEM (a gap, not a plan) — external tool/data integration has no entry here
+
+Both harnesses above are described purely as *reasoners over text*. Nothing in this routing model
+says where **MCP-style integration with external tools and data** goes — issue trackers, live data
+sources, vector stores, an API the code under construction actually talks to.
+
+This is not an oversight in the table; it is an **assumption baked into the whole model**: forge
+currently assumes a **self-contained project**, where everything the work needs is in the repo or
+in the conversation. Every stage below inherits that assumption. The first project that needs
+external state *during implementation* will break it — and will get solved ad hoc, badly, under
+deadline, unless the routing is thought through beforehand.
+
+**Recorded, not scoped.** No stage, no gate, no skill is proposed here, because no such project
+exists yet and building for it would be exactly the ceremony this kit exists to prevent. The value
+of this note is that when that project arrives, the gap is already named and nobody rediscovers it
+at the worst possible moment.
+
 ## The stages
 
 | # | Stage | Harness | Posture | Skill | Gate |
@@ -71,6 +88,27 @@ gets built on nothing. A pleasant-looking artifact is the dangerous one (Law 2).
 | 8 | Implement | cheap; fresh ctx/ticket | **ruthless** | `superpowers:executing-plans`, `subagent-driven-development`, `using-git-worktrees` | tests green |
 | 9 | QA + review | Claude, **strongest**, **fresh context** | free | `pr-review-toolkit` agents, `axiom-referee` | human sign-off |
 | 10 | Codify | Claude, cheap | cheap | `axiom-compounder` | `learnings.md` |
+
+### OPEN ITEM (a gap, not a plan) — Stage 9 varies the CONTEXT, but not the MODEL
+
+Stage 9 requires **fresh context, different agent**, and that does satisfy P4's adversarial-
+validation requirement: the reviewer has not seen the implementation being defended, so it cannot
+be talked out of a finding by its own prior reasoning.
+
+But "different agent" is currently the **same model** wearing a clean context window. A fresh
+context clears what the reviewer *remembers*; it does not clear what the reviewer is *blind to*.
+Shared blind spots — the same misreading of a spec, the same idiom that looks correct to the
+architecture that produced it — survive a context reset untouched, because they were never in the
+context to begin with. They are in the weights.
+
+The natural next lever, **if and when it earns the complexity**, is routing review to a *genuinely
+different model*, not merely a clean window — an independent prior is the thing that actually makes
+validation adversarial rather than merely forgetful.
+
+**Not scoped for implementation.** There is no evidence yet that same-model review is *failing* in
+practice, and building a cross-model review path on a hypothesis is ceremony ahead of demonstrated
+need. What would license the work is evidence: a defect that a same-model reviewer waved through
+and a different model would plainly have caught. Until that shows up, this stays a note.
 
 ## Cross-cutting
 
