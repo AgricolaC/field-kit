@@ -81,3 +81,21 @@ sync — silently, and only for the rows added since the last one.
 
 **The general rule:** mutable user state must never live inside a plugin's own directory.
 Plugins are cattle; the ledger is the whole herd's pedigree.
+
+---
+
+## 2026-07-13 — Measure "after" by ancestry, not by wall-clock time
+
+**Rule:** "commits after X" means `git rev-list <sha>..HEAD`, not `git log --since=<timestamp>`.
+
+**Why:** git timestamps have 1-second granularity. `rework.sh` was specified with
+`--since="@$((ts + 1))"`, and the test commits four times in rapid succession — measured, all
+four land in the **same second**. The timestamp filter therefore counted **0** reworks for a
+ticket that had **2**.
+
+**The trap:** this would have failed `test_rework.sh`, and the plan's own rule ("if this test
+cannot be made to pass, metric 2 is CUT from the design") would have deleted a perfectly good
+metric because of clock granularity. A false negative in a *test* can quietly amputate a feature.
+
+Ancestry is the right question anyway — it survives clock skew and rebases that rewrite dates.
+And note which way the bug erred: it reported **zero rework**, the answer that flatters you.
