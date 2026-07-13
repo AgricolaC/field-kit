@@ -1,0 +1,69 @@
+# ROUTER — Which stage runs where
+
+## The allocation principle
+
+**Token optimization is not token minimization.** It is *allocation by leverage*:
+
+> 1 bad line of spec = 10,000+ bad lines of code. 1 bad line of code = 1 bad line of code.
+
+So tokens spent at the top of the funnel are ~10,000x more valuable than tokens at the bottom.
+Be **lavish** during spec and review. Be **ruthless** during implementation.
+
+**But:** leverage only licenses spending on ideas that will actually be built. Everything BEFORE
+the kill gate is timeboxed and minimal — ceremony before the gate is where failure mode A hides.
+**Free spending starts at GO, not before.**
+
+## The two harnesses
+
+| Harness | Use for | Why |
+|---|---|---|
+| **Claude Code (Opus)** | spec, plan, review, adversarial validation | high leverage, low token volume |
+| **Antigravity (cheap)** | codebase sweeps, reading large files, log grinding, boilerplate | high token volume, near-zero leverage |
+
+Reading a 3,000-line file to find one function is the *ideal* cheap-harness job.
+
+**Handoff mechanism:** artifact-on-disk. The cheap harness writes `research.md`; the strong harness
+reads it. This doubles as the compaction boundary — see below.
+
+## The stages
+
+| # | Stage | Harness | Posture | Skill | Gate |
+|---|---|---|---|---|---|
+| 1 | Idea | Claude, cheap | 60 sec | `forge:idea-ledger` | row in `IDEAS.md` |
+| 2 | Grill | Claude, strong | **30–45 min timebox** | `forge:grilling-a-spec` | assumption + audience |
+| 3 | Aim | **Antigravity** | just enough to aim | ad-hoc | tracer is aimable |
+| 4 | **Tracer** | either, sandboxed | **hard timebox** | `forge:tracer-bullet` | **GO / KILL / PARK** |
+| — | *↑ timeboxed · ↓ free spending* | | | | |
+| 5 | Research | **Antigravity** | free, but cheap harness | `superpowers:brainstorming` | `research.md` |
+| 6 | PRD | Claude, **strongest** | **free** | `superpowers:brainstorming` via `/prd` | `PRD.md` |
+| 7 | Kanban | Claude, strong | moderate | `superpowers:writing-plans` | tickets + contract tests + **skeletons** |
+| 8 | Implement | cheap; fresh ctx/ticket | **ruthless** | `superpowers:executing-plans`, `subagent-driven-development`, `using-git-worktrees` | tests green |
+| 9 | QA + review | Claude, **strongest**, **fresh context** | free | `pr-review-toolkit` agents, `axiom-referee` | human sign-off |
+| 10 | Codify | Claude, cheap | cheap | `axiom-compounder` | `learnings.md` |
+
+## Cross-cutting
+
+- **Context ≥ 40% → compact.** Above ~40% usage, reasoning and tool-calling degrade ("the dumb
+  zone"). Invoke **`axiom-compressor`**: halt, compact, emit a dense prompt, start fresh.
+  Every artifact in this workflow is garbage collection, not documentation.
+- **Any completion claim → `axiom-falsify`.** Claude may not declare success; only the terminal may.
+  This is the primary instrument against failure mode D.
+- **ML code → `axiom-defend`.** Seeds, shape assertions, device checks, gradient-flow tests.
+  ML pipelines fail silently.
+- **Sub-agents are context isolation, not roleplay.** Spin them up to keep the main loop under 40%
+  — not to mimic a QA department.
+
+## The gates (mechanical, not advisory)
+
+- `/prd` refuses without a `go` row in `IDEAS.md`. (Prime Rule)
+- `/prd` refuses an unclosable loop with no logged verification plan. (Criterion 6)
+- Contract tests are written at ticket time, never by the implementing agent. (Anti-cheating)
+
+## Maintaining the kit itself
+
+The plugin runs from a **copy** in `~/.claude/plugins/cache/`, keyed by version. After editing
+anything in this repo, run `forge/scripts/sync.sh` — `claude plugin update` compares version
+*numbers*, not file contents, and will serve the stale copy while reporting success.
+
+The ledger of record is **`~/dev/claude-kit/forge/IDEAS.md`** (git-tracked). Never write to the
+cached copy; `sync.sh` destroys it.
