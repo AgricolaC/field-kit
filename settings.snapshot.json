@@ -1,7 +1,7 @@
 {
   "_comment": "POINT-IN-TIME SNAPSHOT taken 2026-07-13. This is a reference copy, NOT a live config. Do not symlink or copy ~/.claude/settings.json into this repo — see .gitignore. Re-snapshot by hand, transcribing only the keys below.",
   "_comment_scope": "Captures the plugin keys only (model/theme/effort omitted as personal). Secrets, env, and permissions are deliberately NOT mirrored here.",
-  "_comment_restore": "THIS FILE DECLARES INTENT, NOT RUNTIME STATE. Restoring it is NOT sufficient. enabledPlugins/extraKnownMarketplaces are declarations; the runtime reads ~/.claude/plugins/known_marketplaces.json + installed_plugins.json, which do NOT materialize on their own. After restoring, you MUST run: `claude plugin marketplace add ~/dev/claude-kit` then `claude plugin install axiom@claude-kit forge@claude-kit slidev@claude-kit` (one at a time). Skipping this reproduces exactly the failure that opened the 2026-07-13 session: enable flags pointing at plugins the runtime had never heard of, and not one skill loading.",
+  "_comment_restore": "THIS FILE DECLARES INTENT, NOT RUNTIME STATE. Restoring it is NOT sufficient. enabledPlugins/extraKnownMarketplaces are declarations; the runtime reads ~/.claude/plugins/known_marketplaces.json + installed_plugins.json, which do NOT materialize on their own. After restoring, you MUST run: `claude plugin marketplace add ~/dev/claude-kit` then `claude plugin install axiom@claude-kit forge@claude-kit` (one at a time). Skipping this reproduces exactly the failure that opened the 2026-07-13 session: enable flags pointing at plugins the runtime had never heard of, and not one skill loading.",
   "_comment_verify": "Then run `bash scripts/check-plugins.sh` to confirm runtime reality matches this intent.",
 
   "enabledPlugins": {
@@ -21,7 +21,6 @@
     "learning-output-style@claude-plugins-official": true,
     "vercel@claude-plugins-official": false,
     "axiom@claude-kit": true,
-    "slidev@claude-kit": true,
     "forge@claude-kit": true
   },
   "extraKnownMarketplaces": {

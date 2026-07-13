@@ -11,7 +11,7 @@
 set -uo pipefail
 
 PLUGINS=("$@")
-[ ${#PLUGINS[@]} -eq 0 ] && PLUGINS=(forge axiom slidev)
+[ ${#PLUGINS[@]} -eq 0 ] && PLUGINS=(forge axiom)
 
 for p in "${PLUGINS[@]}"; do
   echo "==> syncing ${p}@claude-kit"

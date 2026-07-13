@@ -1,12 +1,11 @@
 # claude-kit
 
-A local Claude Code marketplace holding three plugins:
+A local Claude Code marketplace holding two plugins:
 
 | Plugin | What it does |
 |---|---|
 | **forge** | Conducts an idea from first thought to shipped code, through gates that mechanically refuse to let you skip steps. |
 | **axiom** | Mathematical rigor for ML research: formalization gates, falsification, socratic interrogation, ablation discipline. |
-| **slidev** | Slidev presentation authoring for coursework. |
 
 ---
 
@@ -158,7 +157,6 @@ exactly what doesn't materialize on its own:
 claude plugin marketplace add AgricolaC/claude-kit   # the GitHub source, NOT a local path
 claude plugin install axiom@claude-kit
 claude plugin install forge@claude-kit
-claude plugin install slidev@claude-kit
 bash scripts/check-plugins.sh            # confirm reality matches intent
 ```
 

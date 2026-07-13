@@ -14,11 +14,6 @@
       "name": "forge",
       "source": "./forge",
       "description": "Idea-to-shipped workflow conductor: idea ledger, tracer-bullet kill gate, spec grilling, and stage routing"
-    },
-    {
-      "name": "slidev",
-      "source": "./slidev",
-      "description": "Slidev presentation authoring for coursework"
     }
   ]
 }

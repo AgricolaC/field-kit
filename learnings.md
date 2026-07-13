@@ -183,6 +183,31 @@ would retire `sync.sh`. Two experiments, ten minutes:
 it would have removed the only mechanism that works. Plausible advice about your own tools is
 still a hypothesis. The marker-in-the-repo test cost ten minutes and settled it.
 
+## 2026-07-13 — Ask "did we actually use this?" on a cycle, not only at audit time
+
+`slidev` was vendored into this kit during the axiom rescue on a **prediction**: coursework was
+coming, presentation authoring would be wanted, and the plugin was in the same fragile position as
+axiom — alive only in a plugin cache, one `uninstall` from gone. The rescue was cheap and the
+theory was reasonable. It was then never actually used.
+
+So it sat: a third-party MIT fork vendored inside our repo, 48 files we did not write and could not
+update (its upstream commit is unrecoverable — that was the entire warning of the `VENDORED.md`
+that shipped beside it), loading its skills and agents into every session. **An unused tool is not
+free while it idles.** It costs token budget on every load, it costs audit surface every time we
+ask what this kit contains, and it costs maintenance attention the moment anyone wonders whether
+the fork has drifted from upstream.
+
+This is the **vercel prune of §5 of the design spec, one cycle later** — and the difference between
+the two is the whole lesson. Vercel was cut at audit time on *predicted* irrelevance. Slidev
+*survived* that same audit because its relevance was also predicted, merely predicted the other
+way. Prediction is what let it in; only observation could get it out.
+
+**So:** "do we actually use this?" is not an intake question, it is a recurring one. Asked once at
+audit time it can only ever grade your forecasts; asked on a cycle, against observed use, it grades
+reality. Re-ask it of **every** plugin in the kit — and nothing is exempt. `axiom` and `forge` are
+fair game for precisely this question, and the day either cannot show its use is the day it gets
+the same treatment slidev just got. The kit earns its size or it sheds it.
+
 ---
 ---
 ---
