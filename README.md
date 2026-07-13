@@ -35,9 +35,11 @@ Logging is not starting. Go back to what you were doing.
 ## You want to actually build one
 
 ```
-/grill  IDEA-3      # 30–45 min. Produces: the falsifiable riskiest assumption + a named audience. Then stops.
-/tracer IDEA-3      # Hard timebox. Produces: GO / KILL / PARK, backed by evidence. Not a prototype — a DECISION.
-/prd    IDEA-3      # REFUSES unless the tracer said go.
+/grill   IDEA-3     # 30–45 min. Produces: the falsifiable riskiest assumption + a named audience. Then stops.
+/tracer  IDEA-3     # Hard timebox. Produces: GO / KILL / PARK, backed by evidence. Not a prototype — a DECISION.
+                    #   On GO it also sets Scope: solo or split.
+/handoff IDEA-3     # OPTIONAL. Only if Scope=split. Emits a brief for Antigravity/Gemini.
+/prd     IDEA-3     # REFUSES unless the tracer said go — and, if split, unless the research is real.
 ```
 
 The order is enforced, not suggested. `/prd` shells out to `forge/scripts/gate.sh` and **exits
@@ -59,6 +61,32 @@ See `forge/ROUTER.md` for which stage runs on which harness and model.
 - `killed` **requires a reason.** The reason is the compounding asset: it's how you stop having the
   same bad idea twice. `parked` is the coward's `killed`; a ledger full of parks is a ledger that
   isn't working.
+
+## Do you need Antigravity/Gemini for this one? Usually: no.
+
+`solo` is the **default** and it is not a lesser answer. The handoff costs you a new IDE, context
+re-established from zero, and an artifact read back — on a small project that exceeds anything it
+saves, and doing it anyway is ceremony.
+
+The tracer sets `Scope`, because that's the moment you're best-informed about the project's real
+size — and informed by evidence instead of enthusiasm.
+
+> **The test, in one line: is there work here that is high in tokens and low in judgment?**
+> If yes, `split`. **If you have to argue for it, the answer is `solo`.**
+
+`split` sends only stages 3 (aim), 5 (research), and 8 (boilerplate, against contract tests it
+did not write) to the cheap harness. The grill, the tracer verdict, the PRD, and the review
+**never** go there — those are leverage stages, and a cheaper model on them is a false economy.
+
+Note what protects you: Antigravity has **none** of your skills — no `axiom-defend`, no
+`axiom-falsify`, no gates. So its output only ever re-enters through something that *does* have
+teeth. Research lands in front of `check-artifact.sh`, and implementation lands in front of a
+contract test it didn't author. **You never have to trust the cheap harness — only to make sure
+its output lands in front of something that checks it.**
+
+And the check is not a formality. The failure you won't catch isn't bad research; it's
+research-*shaped* emptiness — the template back with its `<placeholders>` intact, or four lines of
+confident nothing. It reads fine when you skim it. Then the PRD gets built on it.
 
 ## The ledger
 
@@ -122,9 +150,19 @@ bash forge/scripts/check-plugins.sh      # confirm reality matches intent
 ## Tests
 
 ```bash
-bash forge/scripts/test_gate.sh      # 7/7 — the gate
-bash forge/scripts/test_rework.sh    # 2/2 — metric 2
+bash forge/scripts/test_all.sh
 ```
+
+| Suite | Guards |
+|---|---|
+| `test_gate` | the Prime Rule + criterion 6 |
+| `test_prd_gate` | the above, plus: a `split` idea's research must be real |
+| `test_handoff` | tri-state routing — split / solo / refuse |
+| `test_artifact` | research-shaped emptiness from the cheap harness |
+| `test_rework` | metric 2 is computable |
+
+**The gates are the product.** If a suite is red, the kit is not "mostly working" — it is a set of
+suggestions, and you already have plenty of those.
 
 ---
 

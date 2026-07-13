@@ -14,7 +14,14 @@ Column meanings:
 - **Type** — `research` or `tool`. Selects which type-slot kill criterion applies (criterion 5).
 - **Loop** — `closed` or `manual: <plan>`. If `manual`, the verification plan MUST be written
   here (criterion 6). `/prd` refuses without it.
+- **Scope** — `solo` or `split`. Set at TRACER time, on GO. Decides whether the bulk stages go to
+  the cheap harness. `/handoff` refuses a `go` row that never set it.
 
-| ID | Date | Pitch (one line) | Status | Type | Loop | Verdict / Why |
-|----|------|------------------|--------|------|------|---------------|
-| EX-1 | 2026-07-13 | Example row — delete me | killed | tool | closed | Riskiest assumption failed: API had no such hook |
+> **Column order is a contract.** `gate.sh` reads Status and Loop by INDEX (fields 5 and 7), and
+> `handoff.sh` reads Scope (field 9). New columns get APPENDED. Inserting one mid-table silently
+> shifts the indices and the gate starts reading the wrong cell — which fails closed, refuses
+> everything, and still passes every refuse-test. See Law 1.
+
+| ID | Date | Pitch (one line) | Status | Type | Loop | Verdict / Why | Scope |
+|----|------|------------------|--------|------|------|---------------|-------|
+| EX-1 | 2026-07-13 | Example row — delete me | killed | tool | closed | Riskiest assumption failed: API had no such hook | |

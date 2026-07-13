@@ -25,6 +25,37 @@ Reading a 3,000-line file to find one function is the *ideal* cheap-harness job.
 **Handoff mechanism:** artifact-on-disk. The cheap harness writes `research.md`; the strong harness
 reads it. This doubles as the compaction boundary — see below.
 
+### The split is OPTIONAL, and `solo` is the default
+
+**Not every project earns a second harness.** The handoff has real cost: a new IDE, context
+re-established from zero, an artifact written and read back. On a small project that cost exceeds
+the saving, and routing it through Antigravity anyway is ceremony — which is failure mode A wearing
+a productive costume.
+
+So the harness split is a **per-idea decision, made at TRACER time** and recorded in the ledger's
+`Scope` column. It is decided there because that is the moment you are best-informed about the
+project's true size, and informed by evidence rather than by enthusiasm.
+
+| Scope | Meaning | Test |
+|---|---|---|
+| **`solo`** | Everything stays in Claude Code. **The default.** | You had to *argue* for the split. |
+| **`split`** | Stages 3, 5, 8 go to Antigravity. | There is work here that is **high in tokens and low in judgment**. |
+
+Never split the grill, the tracer verdict, the PRD, or the review. Those are leverage stages — one
+bad line of spec is ten thousand bad lines of code — and a cheaper model there is a false economy.
+
+### The handoff is mechanical, not advisory
+
+- `/handoff <ID>` refuses unless the idea is `go` **and** has a scope. It emits a self-contained
+  brief (Antigravity has none of your skills, gates, or context — the brief IS the interface),
+  or tells you plainly that the idea is `solo` and needs no handoff.
+- `/prd` refuses a `split` idea whose research artifact is missing, still full of template
+  `<placeholders>`, uncited, or too thin to be real (`check-artifact.sh`).
+
+That second check is the important one. **The failure mode is not Gemini doing bad research — it
+is Gemini returning something research-SHAPED**, which reads fine when skimmed, and then the PRD
+gets built on nothing. A pleasant-looking artifact is the dangerous one (Law 2).
+
 ## The stages
 
 | # | Stage | Harness | Posture | Skill | Gate |

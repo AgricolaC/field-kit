@@ -133,6 +133,35 @@ Update the row:
 - **GO** → `Status: go`. Set `Loop` to `closed`, or to `manual: <the verification plan>`
   if criterion 6 came back NO. **A `go` row with an empty `Loop` column is invalid and
   `/prd` will refuse it** — that is criterion 6's mechanical enforcement.
+  **Also set `Scope`** — see below. A `go` row with an empty `Scope` is refused by `/handoff`.
 - **KILL** → `Status: killed`, and write the reason in `Verdict / Why`. Then **delete the
   tracer code.** Keeping it is how a killed idea returns as a half-finished folder.
 - **PARK** → `Status: parked`, and record what would have to change to revive it.
+
+## On GO, also set Scope — `solo` or `split`
+
+**Decide this HERE, and nowhere else.** You have just spent a timeboxed spike with your hands in
+the real code, so this is the moment you are best-informed about how big the thing actually is —
+and informed by *evidence* rather than by how excited you are. Ask before the tracer and you are
+guessing. Ask at PRD time and you are already committed, and you will pick whichever answer is
+convenient.
+
+**`split`** — the bulk stages (3 aim, 5 research, 8 boilerplate) go to the cheap harness
+(Antigravity/Gemini). Choose it when the tracer showed you at least one of:
+
+- a codebase or corpus too large to hold in context (you found yourself grepping, not reading)
+- a research question answerable only by reading a lot and reporting a little
+- a large volume of mechanical implementation once the contract tests exist
+
+**`solo`** — everything stays in Claude Code. Choose it when the project is small enough that the
+handoff costs more than it saves: a new IDE, context re-established from nothing, an artifact
+written and read back. **`solo` is the default and it is not a lesser answer.** A two-thousand-line
+tool does not need a second harness; routing it through one is ceremony, and ceremony is failure
+mode A wearing a productive costume.
+
+> The test, in one line: **is there work here that is high in tokens and low in judgment?**
+> If yes, `split`. If you have to argue for it, the answer is `solo`.
+
+Never `split` the grill, the tracer verdict, the PRD, or the review. Those are leverage stages —
+one bad line of spec is ten thousand bad lines of code — and a cheaper model there is a false
+economy, not a saving.

@@ -5,10 +5,18 @@ allowed-tools: Bash(bash:*), Read, Write, Edit
 
 ## Gate check — run this FIRST, before anything else
 
-!`bash ~/dev/claude-kit/forge/scripts/gate.sh ~/dev/claude-kit/forge/IDEAS.md "$1"`
+!`bash ~/dev/claude-kit/forge/scripts/prd-gate.sh ~/dev/claude-kit/forge/IDEAS.md "$1" "$PWD"`
+
+This enforces three things, in order:
+1. **The Prime Rule** — no PRD for an idea that hasn't survived a tracer (`go` row).
+2. **Criterion 6** — an unclosable loop must have a logged verification plan.
+3. **The artifact check** — if the idea is scoped `split`, the cheap harness's research must
+   exist and be real, not research-shaped emptiness.
 
 **If the gate printed REFUSE: stop immediately.** Report the reason verbatim and do nothing else.
-Do not write a PRD. Do not offer to "just sketch something." Do not suggest a workaround.
+Do not write a PRD. Do not offer to "just sketch something." Do not suggest a workaround. Do not
+patch up a thin research artifact yourself — that converts a cheap-harness stage into an
+expensive one and hides that the handoff isn't working.
 The gate is the design, not an obstacle to it.
 
 ## If the gate passed
