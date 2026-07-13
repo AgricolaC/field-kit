@@ -1,0 +1,19 @@
+{
+  "name": "axiom",
+  "description": "Mathematical rigor toolkit for ML research: formalization gates, falsification, socratic interrogation, and ablation discipline",
+  "version": "1.0.0",
+  "author": {
+    "name": "Berk",
+    "email": "ahmetberkc2000@gmail.com"
+  },
+  "license": "MIT",
+  "keywords": [
+    "math",
+    "research",
+    "rigor",
+    "formalization",
+    "ml",
+    "graph-learning"
+  ],
+  "skills": "./skills"
+}

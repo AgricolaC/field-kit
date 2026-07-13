@@ -1,0 +1,24 @@
+{
+  "name": "claude-kit",
+  "owner": {
+    "name": "Berk",
+    "email": "ahmetberkc2000@gmail.com"
+  },
+  "plugins": [
+    {
+      "name": "axiom",
+      "source": "./axiom",
+      "description": "Mathematical rigor toolkit for ML research: formalization gates, falsification, socratic interrogation, and ablation discipline"
+    },
+    {
+      "name": "forge",
+      "source": "./forge",
+      "description": "Idea-to-shipped workflow conductor: idea ledger, tracer-bullet kill gate, spec grilling, and stage routing"
+    },
+    {
+      "name": "slidev",
+      "source": "./slidev",
+      "description": "Slidev presentation authoring for coursework"
+    }
+  ]
+}

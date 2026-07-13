@@ -1,0 +1,13 @@
+{
+  "name": "forge",
+  "description": "Idea-to-shipped workflow conductor. Idea ledger, tracer-bullet kill gate, spec grilling, and stage routing across harnesses.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Berk",
+    "email": "ahmetberkc2000@gmail.com"
+  },
+  "license": "MIT",
+  "keywords": ["workflow", "agentic", "context-engineering", "prd", "kanban"],
+  "skills": "./skills",
+  "commands": "./commands"
+}
