@@ -1,0 +1,14 @@
+# The live Claude Code config must never have a path into this repo.
+#
+# Today's settings.json holds nothing secret — but the risk was never this commit, it is the
+# habit. Once a live config file has a route into a git repo, the eventual API key follows it.
+# settings.snapshot.json is a hand-transcribed, point-in-time reference and is the ONLY
+# settings-shaped file that belongs here.
+settings.json
+settings.local.json
+.claude/settings.json
+.claude/settings.local.json
+settings.reference.json
+**/.env
+**/*.key
+**/*.pem

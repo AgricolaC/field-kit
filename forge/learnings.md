@@ -48,6 +48,22 @@ no axiom skill loaded — because the plugin had never been *installed* from tha
 The enable flag pointed at something the runtime had never heard of. A restart would not
 have fixed it.
 
+**The generalization (this is the actual lesson):** plugin state has **two sources of truth**,
+and they diverge **silently, in both directions**:
+
+| | file | failure shape |
+|---|---|---|
+| **Intent** | `~/.claude/settings.json` | *enabled but never installed* — flags point at nothing; no skills load |
+| **Reality** | `plugins/installed_plugins.json`, `known_marketplaces.json` | *flipped underneath you* — a plugin quietly goes `false` and you never notice |
+
+Both shapes hit in one session: the install failure above, and `github@claude-plugins-official`
+silently flipping to `false` mid-task. Neither announces itself; both cost a debugging session.
+
+**Guard:** `forge/scripts/check-plugins.sh` diffs reality against intent and prints the fix
+command. Run it whenever something feels off — five seconds instead of an hour. The point is not
+the script; it is that **any config with two sources of truth needs a differ**, or the divergence
+is only ever discovered by its symptoms.
+
 ---
 
 ## 2026-07-13 — Assigning to an awk field silently rebuilds `$0` with OFS
@@ -99,3 +115,43 @@ metric because of clock granularity. A false negative in a *test* can quietly am
 
 Ancestry is the right question anyway — it survives clock skew and rebases that rewrite dates.
 And note which way the bug erred: it reported **zero rework**, the answer that flatters you.
+
+---
+---
+
+# General laws
+
+Extracted from the specific entries above. These generalize past this project; the incidents
+that produced them are only evidence.
+
+## Law 1 — For any binary gate, the ACCEPT cases are the load-bearing tests. Write them first.
+
+A gate that is completely broken will still **pass every refuse-test**, because broken usually
+means broken-closed: an empty field, a failed parse, a missing row all read as "not permitted,"
+which is precisely what a refuse-test asserts. The suite goes green while the gate rejects
+everything, including everything valid.
+
+`gate.sh` did exactly this: an awk bug wiped the ledger row's delimiters, every field came back
+empty, the gate refused the universe — and **5 of 7 tests passed.** The two accept-cases were the
+entire signal.
+
+**So:** when a component's job is to say NO, the test that proves it works is the one where it
+says YES. Fail-closed is not the same as correct, and a green refuse-suite is not evidence of
+anything. Write the accept-case first, watch it fail, then build.
+
+## Law 2 — Ask which way a measurement bug WOULD lean, before trusting a pleasant number.
+
+`rework.sh`'s timestamp bug reported **zero rework**. Not a random wrong number — the *flattering*
+one. And a flattering bug is the one that survives longest, because nothing about it prompts you to
+look. You do not go hunting for the reason your metrics say you're doing great.
+
+**This is failure mode D's mechanism in one sentence.** "Finished work isn't trusted" is not caused
+by an absence of instruments; it is caused by instruments whose errors point toward comfort. An
+instrument that flatters you is worse than no instrument, because no instrument at least leaves
+you appropriately uncertain.
+
+**So:** before believing a good measurement, ask what its failure mode would look like. If the
+answer is "it would look like this," the number is worth nothing until you have tested the path
+that produces it. Every metric in this kit gets a fixture with a KNOWN NON-ZERO answer
+(`T-1 rework=2`), never only a known-zero one — a metric that can only be shown to report 0 has
+not been shown to report anything.

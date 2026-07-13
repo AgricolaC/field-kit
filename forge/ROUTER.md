@@ -67,3 +67,9 @@ anything in this repo, run `forge/scripts/sync.sh` — `claude plugin update` co
 
 The ledger of record is **`~/dev/claude-kit/forge/IDEAS.md`** (git-tracked). Never write to the
 cached copy; `sync.sh` destroys it.
+
+When a skill won't fire and you don't know why, run **`forge/scripts/check-plugins.sh`** before
+debugging anything else. Plugin state has two sources of truth — `settings.json` declares intent,
+`plugins/installed_plugins.json` holds reality — and they diverge silently in both directions
+(enabled-but-never-installed; flipped-underneath-you). The script diffs them and prints the fix.
+Five seconds beats an hour of editing a description that was never the problem.
