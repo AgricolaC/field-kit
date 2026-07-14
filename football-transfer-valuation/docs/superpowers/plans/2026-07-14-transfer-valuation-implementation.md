@@ -931,6 +931,9 @@ is unaffected and still from the row-1 tracer.
 from __future__ import annotations
 
 import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src"))
 
 from valuation.adjustments import AdjustmentFactor
 from valuation.comparables import load_comparables
