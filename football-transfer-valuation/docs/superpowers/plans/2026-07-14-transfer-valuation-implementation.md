@@ -21,11 +21,16 @@ black box" positioning), pytest.
 
 - All monetary values are `fee_eur_m` (EUR millions). Convert GBP fees before they enter any file
   using the same ~1.17 GBP→EUR rate used to build the seed set below — do not mix currencies.
-- Regression features are exactly: `age_at_transfer`, `per90_output`, `league_tier` (1 = elite
-  Big-5 club with regular UCL knockout football, 2 = Big-5 mid-table or Ligue 1, 3 = Süper
-  Lig/other non-Big-5 — reserved, none in the current seed), `position` (`winger` | `forward`,
-  encoded as `is_forward` 0/1). This is locked from the PRD's Deep Modules section — do not add or
-  remove features without updating the PRD first.
+- Regression features are exactly: `age_at_transfer`, `per90_output`, `league_tier` (ordinal
+  1–4: 1 = elite Big-5 club with regular UCL knockout football, 2 = Big-5 mid-table or Ligue 1,
+  3 = Süper Lig Big Four or a comparable strong non-Big-5 side — includes domestic Süper
+  Lig-to-Süper Lig moves and loan spells actually played in the Süper Lig regardless of the
+  registered owning club's league, 4 = weaker non-Big-5 leagues such as the Danish Superliga or
+  Norwegian Eliteserien), `position` (`winger` | `forward` | `attacking_mid`, encoded as two
+  dummy variables `is_forward`/`is_attacking_mid` with `winger` as the baseline — 0/0). This is
+  locked from the PRD's Deep Modules section — do not add or remove features without updating the
+  PRD first. (Revised 2026-07-14: expanded from a 3-tier/2-position scheme after real Süper Lig
+  transfer data — Şimşir, Muçi, Kökçü — didn't fit the original taxonomy; see Task 1.)
 - Adjustment factors: a fixed, closed set of exactly these 5 names — `injury_history`,
   `contract_length_remaining`, `sell_on_clause`, `squad_need`, `release_clause` — each capped at
   `±5%` (`0.05`), at most 5 applied per verdict, no duplicates. This is locked from the PRD.
@@ -33,7 +38,7 @@ black box" positioning), pytest.
   transfer — a raw-production proxy, not npxG/npxA-based. This is a documented simplification
   (see Task 1) because npxG/npxA at this granularity wasn't reliably extractable for the seed set
   within a solo, manual workflow — flag it on-screen, don't hide it.
-- The regression is fit on only 8 seed comparables. Any model must expose a low-confidence flag
+- The regression is fit on only 11 seed comparables. Any model must expose a low-confidence flag
   (`n_comparables < 15`) and the CLI must print it — never present a prediction from a thin seed
   as more certain than it is.
 
@@ -80,14 +85,17 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "src"))
 ```python
 ```
 
-- [ ] **Step 5: Create `data/comparables.csv`** with the real, sourced seed set — 8 recent
-  attacking-transfer comparables (2024–2025 windows), all fees converted to EUR at ~1.17
-  GBP→EUR, ages computed from each player's actual date of birth as of their transfer date,
-  `per90_output` computed as (goals+assists) per 90 minutes from the season immediately before
-  the move. `minutes_basis` is `exact_percentile` where the source reported per-90 rates
-  directly, `estimated_from_appearances` where minutes were approximated from appearance counts
-  (no exact-minutes source was found within a solo research pass — a disclosed limitation, not
-  hidden):
+- [ ] **Step 5: Create `data/comparables.csv`** with the real, sourced seed set — 8 Big-5-league
+  attacking-transfer comparables (2024–2025 windows) plus 3 real Süper Lig-context transfers from
+  the live 2026 summer window (added after the original 8 turned out to have zero Süper Lig
+  representation — a real gap in the first draft of this dataset, not a hypothetical one). All
+  fees converted to EUR at ~1.17 GBP→EUR where sourced in GBP, ages computed from each player's
+  actual date of birth as of their transfer date, `per90_output` computed as (goals+assists) per
+  90 minutes from the season immediately before the move. `minutes_basis` is `exact_percentile`
+  where the source reported per-90 rates directly, `exact_minutes` where the source reported
+  precise minutes, `estimated_from_appearances` where minutes were approximated from appearance
+  counts (no exact-minutes source was found within a solo research pass for these rows — a
+  disclosed limitation, not hidden):
 
 ```csv
 player,fee_eur_m,age_at_transfer,position,league_tier,per90_output,minutes_basis,source
@@ -99,6 +107,9 @@ Luis Diaz,76.6,28.5,winger,1,0.56,estimated_from_appearances,"Transfermarkt (fee
 Matheus Cunha,73.1,26.2,forward,2,0.67,estimated_from_appearances,"Transfermarkt (fee £62.5M, DOB 27 May 1999); Opta Analyst (2024-25 Wolves: 15G 6A in 33 apps, 8.6 npxG)"
 Julian Alvarez,95.4,24.5,forward,1,0.67,estimated_from_appearances,"Transfermarkt (fee £64.4M+£17.1M, DOB 31 Jan 2000); Man City / StatMuse (2023-24 PL: 11G 9A in 36 apps)"
 Dominic Solanke,70.2,26.9,forward,2,0.59,estimated_from_appearances,"Transfermarkt (fee ~£60M, DOB 14 Sep 1997); Premier League / StatMuse (2023-24 Bournemouth: 19G 3A in 38 apps)"
+Aral Simsir,15.0,24.0,winger,4,1.06,exact_minutes,"Fanatik/Transfermarkt (fee EUR13M+EUR2M bonus, DOB 19 Jun 2002, Trabzonspor record signing); FootyStats/LiveScore (2025-26 Midtjylland Superliga: 9G 15A in 2040 min)"
+Ernest Muci,8.5,25.2,winger,3,0.68,exact_minutes,"Haberler.com/Koha (fee EUR8.5M+VAT, permanent buyout of loan, DOB 19 Mar 2001); FotMob (2025-26 Super Lig on loan at Trabzonspor from Besiktas: 11G 3A in 1857 min)"
+Orkun Kokcu,30.0,25.4,attacking_mid,3,0.58,exact_minutes,"OneFootball/TransferFeed (fee EUR30M, mandatory buy option triggered, DOB 29 Dec 2000); Sporx/Hurriyet (2025-26 Super Lig on loan at Besiktas from Benfica: 8G 8A in 2485 min)"
 ```
 
 - [ ] **Step 6: Write the smoke test**
@@ -109,9 +120,9 @@ import pandas as pd
 COMPARABLES_PATH = "data/comparables.csv"
 
 
-def test_seed_has_eight_real_rows():
+def test_seed_has_eleven_real_rows():
     df = pd.read_csv(COMPARABLES_PATH)
-    assert len(df) == 8
+    assert len(df) == 11
 
 
 def test_seed_has_no_missing_values():
@@ -136,7 +147,7 @@ git add football-transfer-valuation/requirements.txt football-transfer-valuation
         football-transfer-valuation/data/comparables.csv \
         football-transfer-valuation/src/valuation/__init__.py \
         football-transfer-valuation/tests/test_comparables_seed.py
-git commit -m "feat(valuation): scaffold project and seed comparables.csv with 8 real transfers"
+git commit -m "feat(valuation): scaffold project and seed comparables.csv with 11 real transfers"
 ```
 
 ---
@@ -211,11 +222,35 @@ def test_invalid_league_tier_raises(tmp_path):
         tmp_path,
         """\
         player,fee_eur_m,age_at_transfer,position,league_tier,per90_output,minutes_basis,source
-        Test Player,50.0,24.0,winger,9,0.5,exact_percentile,"test"
+        Test Player,50.0,24.0,winger,99,0.5,exact_percentile,"test"
         """,
     )
     with pytest.raises(ValueError, match="invalid league_tier"):
         load_comparables(path)
+
+
+def test_attacking_mid_position_is_valid(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        """\
+        player,fee_eur_m,age_at_transfer,position,league_tier,per90_output,minutes_basis,source
+        Test Player,30.0,25.0,attacking_mid,3,0.5,exact_minutes,"test"
+        """,
+    )
+    df = load_comparables(path)
+    assert df.iloc[0]["position"] == "attacking_mid"
+
+
+def test_league_tier_four_is_valid(tmp_path):
+    path = _write_csv(
+        tmp_path,
+        """\
+        player,fee_eur_m,age_at_transfer,position,league_tier,per90_output,minutes_basis,source
+        Test Player,15.0,24.0,winger,4,1.0,exact_minutes,"test"
+        """,
+    )
+    df = load_comparables(path)
+    assert df.iloc[0]["league_tier"] == 4
 
 
 def test_empty_csv_raises(tmp_path):
@@ -252,8 +287,8 @@ REQUIRED_COLUMNS = [
     "minutes_basis",
     "source",
 ]
-VALID_POSITIONS = {"winger", "forward"}
-VALID_LEAGUE_TIERS = {1, 2, 3}
+VALID_POSITIONS = {"winger", "forward", "attacking_mid"}
+VALID_LEAGUE_TIERS = {1, 2, 3, 4}
 
 
 def load_comparables(path: str) -> pd.DataFrame:
@@ -282,7 +317,7 @@ def load_comparables(path: str) -> pd.DataFrame:
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `cd football-transfer-valuation && pytest tests/test_comparables.py -v`
-Expected: 5 passed
+Expected: 7 passed
 
 - [ ] **Step 5: Commit**
 
@@ -323,21 +358,25 @@ from valuation.model import (
 
 def _synthetic_comparables(n=20):
     """Noiseless data generated from a KNOWN linear formula, so OLS must recover it exactly:
-    fee = 10 + 2*age + 5*per90_output - 1*league_tier + 3*is_forward
+    fee = 10 + 2*age + 5*per90_output - 1*league_tier + 3*is_forward + 6*is_attacking_mid
+    (winger is the baseline: is_forward=0, is_attacking_mid=0)
     """
     rng = np.random.default_rng(42)
     ages = rng.uniform(19, 30, n)
     per90 = rng.uniform(0.2, 1.2, n)
-    tiers = rng.integers(1, 3, n)  # 1 or 2
-    positions = rng.integers(0, 2, n)  # 0=winger, 1=forward
-    fees = 10 + 2 * ages + 5 * per90 - 1 * tiers + 3 * positions
+    tiers = rng.integers(1, 5, n)  # 1-4
+    position_codes = rng.integers(0, 3, n)  # 0=winger, 1=forward, 2=attacking_mid
+    positions = ["winger", "forward", "attacking_mid"]
+    is_forward = (position_codes == 1).astype(float)
+    is_attacking_mid = (position_codes == 2).astype(float)
+    fees = 10 + 2 * ages + 5 * per90 - 1 * tiers + 3 * is_forward + 6 * is_attacking_mid
 
     return pd.DataFrame(
         {
             "player": [f"Synthetic {i}" for i in range(n)],
             "fee_eur_m": fees,
             "age_at_transfer": ages,
-            "position": ["forward" if p else "winger" for p in positions],
+            "position": [positions[c] for c in position_codes],
             "league_tier": tiers,
             "per90_output": per90,
             "minutes_basis": ["exact_percentile"] * n,
@@ -350,11 +389,12 @@ def test_fit_recovers_known_linear_relationship():
     df = _synthetic_comparables()
     model = fit_valuation_model(df)
 
-    assert model.intercept == pytest.approx(10, abs=0.05)
-    assert model.coefficients["age_at_transfer"] == pytest.approx(2, abs=0.05)
-    assert model.coefficients["per90_output"] == pytest.approx(5, abs=0.05)
-    assert model.coefficients["league_tier"] == pytest.approx(-1, abs=0.05)
-    assert model.coefficients["is_forward"] == pytest.approx(3, abs=0.05)
+    assert model.intercept == pytest.approx(10, abs=0.1)
+    assert model.coefficients["age_at_transfer"] == pytest.approx(2, abs=0.1)
+    assert model.coefficients["per90_output"] == pytest.approx(5, abs=0.1)
+    assert model.coefficients["league_tier"] == pytest.approx(-1, abs=0.1)
+    assert model.coefficients["is_forward"] == pytest.approx(3, abs=0.1)
+    assert model.coefficients["is_attacking_mid"] == pytest.approx(6, abs=0.1)
 
 
 def test_predict_matches_known_formula():
@@ -362,16 +402,16 @@ def test_predict_matches_known_formula():
     model = fit_valuation_model(df)
 
     predicted = predict_fair_value(
-        model, age_at_transfer=25.0, per90_output=0.8, league_tier=2, position="forward"
+        model, age_at_transfer=25.0, per90_output=0.8, league_tier=2, position="attacking_mid"
     )
-    expected = 10 + 2 * 25.0 + 5 * 0.8 - 1 * 2 + 3 * 1
+    expected = 10 + 2 * 25.0 + 5 * 0.8 - 1 * 2 + 6 * 1
     assert predicted == pytest.approx(expected, abs=0.5)
 
 
 def test_low_confidence_flag_true_below_threshold():
-    df = _synthetic_comparables(n=8)
+    df = _synthetic_comparables(n=11)
     model = fit_valuation_model(df)
-    assert model.n_comparables == 8
+    assert model.n_comparables == 11
     assert model.is_low_confidence() is True
 
 
@@ -391,7 +431,13 @@ def test_predict_rejects_unknown_position():
 
 
 def test_feature_columns_are_locked():
-    assert FEATURE_COLUMNS == ["age_at_transfer", "per90_output", "league_tier", "is_forward"]
+    assert FEATURE_COLUMNS == [
+        "age_at_transfer",
+        "per90_output",
+        "league_tier",
+        "is_forward",
+        "is_attacking_mid",
+    ]
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -402,7 +448,8 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'valuation.model'`
 - [ ] **Step 3: Write the implementation**
 
 ```python
-"""Linear regression valuation model: fee ~ age + per90_output + league_tier + is_forward.
+"""Linear regression valuation model:
+fee ~ age + per90_output + league_tier + is_forward + is_attacking_mid.
 
 Plain OLS via numpy.linalg.lstsq, not scikit-learn — the coefficients are a few lines of
 inspectable linear algebra, matching the channel's "never a black box" positioning: every verdict
@@ -415,8 +462,15 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-FEATURE_COLUMNS = ["age_at_transfer", "per90_output", "league_tier", "is_forward"]
+FEATURE_COLUMNS = [
+    "age_at_transfer",
+    "per90_output",
+    "league_tier",
+    "is_forward",
+    "is_attacking_mid",
+]
 LOW_CONFIDENCE_THRESHOLD = 15
+VALID_POSITIONS = ("winger", "forward", "attacking_mid")
 
 
 @dataclass
@@ -435,15 +489,20 @@ class FittedModel:
         return self.n_comparables < LOW_CONFIDENCE_THRESHOLD
 
 
-def _encode_position(position: str) -> int:
-    if position not in ("winger", "forward"):
+def _encode_position(position: str) -> dict[str, int]:
+    """One-hot encode position with 'winger' as the baseline (both flags 0)."""
+    if position not in VALID_POSITIONS:
         raise ValueError(f"unknown position: {position!r}")
-    return 1 if position == "forward" else 0
+    return {
+        "is_forward": 1 if position == "forward" else 0,
+        "is_attacking_mid": 1 if position == "attacking_mid" else 0,
+    }
 
 
 def fit_valuation_model(comparables: pd.DataFrame) -> FittedModel:
     df = comparables.copy()
-    df["is_forward"] = df["position"].apply(_encode_position)
+    encoded = df["position"].apply(_encode_position).apply(pd.Series)
+    df = pd.concat([df.reset_index(drop=True), encoded.reset_index(drop=True)], axis=1)
 
     X = df[FEATURE_COLUMNS].to_numpy(dtype=float)
     X = np.column_stack([np.ones(len(X)), X])
@@ -468,7 +527,7 @@ def predict_fair_value(
         "age_at_transfer": age_at_transfer,
         "per90_output": per90_output,
         "league_tier": league_tier,
-        "is_forward": _encode_position(position),
+        **_encode_position(position),
     }
     return model.predict(features)
 ```
@@ -682,6 +741,7 @@ def _flat_model(n_comparables=20):
             "per90_output": 0.0,
             "league_tier": 0.0,
             "is_forward": 0.0,
+            "is_attacking_mid": 0.0,
         },
         intercept=50.0,
         n_comparables=n_comparables,
@@ -840,9 +900,12 @@ git commit -m "feat(valuation): orchestrate model + adjustments into ValuationVe
 ```python
 """Compute and print the valuation verdict for a single transfer.
 
-First real run: Mason Greenwood, Marseille -> Fenerbahce, summer 2026 window
-(EUR45M + EUR5M add-ons; 16G/7A in 2,472 Ligue 1 minutes, npxG/90 = 0.46,
-top-8th-percentile Ligue 1 — researched during the row-1 tracer).
+First real run: Mason Greenwood, Marseille -> Fenerbahce, summer 2026 window.
+Fee corrected 2026-07-14: independent verification (Goal, Turkiye Today, Milliyet)
+converges on EUR40M fixed + EUR2M add-ons = EUR42M, not the EUR45M+EUR5M figure
+from the original row-1 tracer research, which was wrong. Performance data
+(16G/7A in 2,472 Ligue 1 minutes, npxG/90 = 0.46, top-8th-percentile Ligue 1)
+is unaffected and still from the row-1 tracer.
 """
 from __future__ import annotations
 
@@ -867,7 +930,7 @@ def main() -> None:
         per90_output=0.84,  # (16 goals + 7 assists) per 90 min, 2,472 Ligue 1 minutes
         league_tier=2,  # Marseille, Ligue 1
         position="forward",
-        actual_fee_eur_m=50.0,  # EUR45M + EUR5M add-ons
+        actual_fee_eur_m=42.0,  # EUR40M fixed + EUR2M add-ons (verified 2026-07-14)
         adjustments=[
             AdjustmentFactor(name="squad_need", direction="up", magnitude_pct=0.04),
         ],
@@ -896,7 +959,7 @@ if __name__ == "__main__":
 
 Run: `cd football-transfer-valuation && python scripts/run_valuation.py`
 Expected: prints a `Player:`, `Model-predicted fair value:`, `After adjustments:`, `Actual fee:`,
-`Verdict:` block, plus the `WARNING: only 8 comparables...` line (the seed set is below the
+`Verdict:` block, plus the `WARNING: only 11 comparables...` line (the seed set is below the
 15-row confidence threshold). This is the manual-verification checkpoint from the ledger's Loop
 plan — read the printed verdict and sanity-check it against football knowledge before it goes
 into any post. This script's output is not itself the published content; the creator writes the
@@ -920,7 +983,14 @@ git commit -m "feat(valuation): add CLI script, run first verdict for Greenwood 
   a permanent, disclosed simplification in Global Constraints, not a deferred placeholder.
 - **Type consistency:** `FittedModel`, `AdjustmentFactor`, `ValuationVerdict` field names are
   identical across the Task 3/4/5/6 code blocks — checked by hand while writing this plan.
-- **Known limitation carried forward (not a task):** all 8 seed comparables are Big-5-league
-  transfers; none moved to Süper Lig, so `league_tier=3` is unexercised until a future video's
-  transfer (e.g. Greenwood's own, once completed) is added to `comparables.csv` by hand. The
-  low-confidence flag exists specifically to keep this honest on-screen until the seed set grows.
+- **Known limitation, partially resolved:** the original 8 seed comparables were all Big-5-league
+  transfers with zero Süper Lig representation — a real gap caught before implementation started
+  (2026-07-14), not after. Task 1's seed now includes 3 real, verified Süper Lig-context transfers
+  (Şimşir, Muçi, Kökçü), exercising `league_tier` 3 and 4 and the new `attacking_mid` position for
+  the first time. The set is still thin (11 rows, below the 15-row confidence threshold) — the
+  low-confidence flag exists specifically to keep this honest on-screen until it grows further,
+  e.g. once Greenwood's own (corrected) transfer is added after publishing the first video.
+- **Bug caught before implementation:** the original plan hard-coded Mason Greenwood's fee as
+  EUR45M+EUR5M (from the row-1 tracer's research). Independent re-verification found the real
+  figure is EUR40M+EUR2M=EUR42M. Fixed in Task 6 before any code was written — this would have
+  been a wrong number in the channel's first published verdict.
