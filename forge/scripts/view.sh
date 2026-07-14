@@ -25,10 +25,27 @@ fi
 [ -f "$LEDGER" ] || { echo "REFUSE: ledger not found: $LEDGER" >&2; exit 1; }
 
 if [ -z "$TAG" ]; then
-  # Discovery mode — implemented in Task 2. Until then, refuse loudly rather than
-  # pretend: an empty-but-exit-0 mode would pass vacuously.
-  echo "REFUSE: discovery mode not implemented yet" >&2
-  exit 1
+  awk -F'|' '
+    function cell(n,   s) { s=$n; gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+    !/^\|/ { next }
+    { id = cell(2) }
+    id == "ID" || id ~ /^-+$/ || id == "" { next }
+    {
+      proj = cell(10)
+      if (proj == "") { untagged++; next }
+      n = split(proj, tags, ",")
+      for (i = 1; i <= n; i++) {
+        t = tags[i]; gsub(/^[ \t]+|[ \t]+$/, "", t)
+        if (t != "") count[t]++
+      }
+    }
+    END {
+      for (t in count) printf "%-20s %d\n", t, count[t] | "sort"
+      close("sort")
+      printf "%-20s %d\n", "(untagged)", untagged + 0
+    }
+  ' "$LEDGER"
+  exit 0
 fi
 
 awk -F'|' -v tag="$TAG" '

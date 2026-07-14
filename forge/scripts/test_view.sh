@@ -53,6 +53,15 @@ check "long pitch truncated"            "0"     "$?"
 bash "$VIEW" "$TMP/nope.md" x >/dev/null 2>&1
 check "missing ledger exits 1"          "1"     "$?"
 
+# 6. discovery mode: distinct tags with correct counts, comma-lists split, untagged last
+disc() { bash "$VIEW" "$FIX"; }
+disc | grep -Eq '^claude-kit +2$';   check "discovery: claude-kit 2" "0" "$?"
+disc | grep -Eq '^venture +2$';      check "discovery: venture 2"    "0" "$?"
+disc | grep -Eq '^football +1$';     check "discovery: football 1"   "0" "$?"
+disc | grep -Eq '^etsy-sheets +1$';  check "discovery: etsy-sheets 1" "0" "$?"
+disc | grep -Eq '^\(untagged\) +1$'; check "discovery: untagged 1"   "0" "$?"
+check "discovery: untagged is last line" "(untagged)" "$(disc | tail -1 | awk '{print $1}')"
+
 rm -rf "$TMP"
 echo "---"; echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
