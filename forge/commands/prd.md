@@ -5,7 +5,7 @@ allowed-tools: Bash(bash:*), Read, Write, Edit
 
 ## Gate check — run this FIRST, before anything else
 
-!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/prd-gate.sh" "$(bash "${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh")" "$1" "$PWD"`
+!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/prd-gate.sh" "$1" "$PWD"`
 
 This enforces three things, in order:
 1. **The Prime Rule** — no PRD for an idea that hasn't survived a tracer (`go` row).

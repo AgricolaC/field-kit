@@ -51,15 +51,19 @@ else
   echo "FAIL: seeded ledger carries rows that are not the installer's"; fail=$((fail+1))
 fi
 
-# 4. The composed pre-exec line from prd.md — nested substitution and all — must run end to end
+# 4. The composed pre-exec line from prd.md — simplified — must run end to end
 #    and REFUSE an unknown idea. Exit 1 here is SUCCESS: the gate worked instead of crashing.
-check "the /prd pre-exec line refuses an unknown idea (not crashes)" 1 \
+check "the /prd pre-exec line (simplified) refuses an unknown idea (not crashes)" 1 \
+  run 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/prd-gate.sh" NOPE-1 /tmp'
+check "the /prd pre-exec line (legacy nested) refuses an unknown idea (not crashes)" 1 \
   run 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/prd-gate.sh" "$(bash "${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh")" NOPE-1 /tmp'
 
 # 5. Law 1 — the ACCEPT case is the load-bearing one. A gate that is merely broken-closed passes
 #    every refuse-test above while rejecting the universe. This is the test that proves it says YES.
 printf '%s\n' '| GO-1 | 2026-07-13 | portable | go | tool | closed | ok | solo |' >> "$LEDGER"
-check "the /prd pre-exec line ACCEPTS a go row" 0 \
+check "the /prd pre-exec line (simplified) ACCEPTS a go row" 0 \
+  run 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/prd-gate.sh" GO-1 /tmp'
+check "the /prd pre-exec line (legacy nested) ACCEPTS a go row" 0 \
   run 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/prd-gate.sh" "$(bash "${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh")" GO-1 /tmp'
 
 # 6. Bootstrapping must never clobber a ledger. The kill-reasons in it are the compounding asset.

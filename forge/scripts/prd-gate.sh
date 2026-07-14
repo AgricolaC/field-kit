@@ -16,9 +16,19 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-LEDGER="${1:-}"
-ID="${2:-}"
-ROOT="${3:-$PWD}"
+# Resolve ledger and ID based on arguments.
+# Support both:
+#   prd-gate.sh <ledger> <id> [root]
+#   prd-gate.sh <id> [root]
+if [ -f "${1:-}" ] || [[ "${1:-}" == */* ]] || [[ "${1:-}" == *.md ]]; then
+  LEDGER="$1"
+  ID="${2:-}"
+  ROOT="${3:-$PWD}"
+else
+  LEDGER=$(bash "$HERE/init-ledger.sh")
+  ID="${1:-}"
+  ROOT="${2:-$PWD}"
+fi
 
 if [ -z "$LEDGER" ] || [ -z "$ID" ]; then
   echo "REFUSE: no idea ID given. Usage: /prd <IDEA-ID>" >&2

@@ -5,7 +5,7 @@ allowed-tools: Bash(bash:*), Read, Write, Edit
 
 ## Gate check — run this FIRST
 
-!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.sh" "$(bash "${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh")" "$1"`
+!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.sh" "$1"`
 
 Read the exit status:
 
