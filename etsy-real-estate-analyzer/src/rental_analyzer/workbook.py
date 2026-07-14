@@ -189,4 +189,54 @@ def build_workbook() -> openpyxl.Workbook:
     calc_ws["B5"] = f"=IRR(H{first_year_row}:H{last_row})"
     calc_ws["B6"] = f"=H{first_year_row}+NPV(Inputs!$B$17,H{first_year_row + 1}:H{last_row})"
 
+    dashboard_ws = wb.create_sheet("Dashboard")
+    # Each label looks up the English/Spanish column based on Inputs!B1, via a
+    # 2-column lookup on the Labels sheet — this is the language-toggle mechanism
+    # every user-facing sheet must use.
+    dashboard_ws["A1"] = (
+        '=IF(Inputs!B1="English",'
+        'VLOOKUP("label_noi",Labels!A:C,2,FALSE),'
+        'VLOOKUP("label_noi",Labels!A:C,3,FALSE))'
+    )
+    dashboard_ws["B1"] = "=Calculations!B1"
+    dashboard_ws["A2"] = (
+        '=IF(Inputs!B1="English",'
+        'VLOOKUP("label_cap_rate",Labels!A:C,2,FALSE),'
+        'VLOOKUP("label_cap_rate",Labels!A:C,3,FALSE))'
+    )
+    dashboard_ws["B2"] = "=Calculations!B2"
+    dashboard_ws["A3"] = (
+        '=IF(Inputs!B1="English",'
+        'VLOOKUP("label_dscr",Labels!A:C,2,FALSE),'
+        'VLOOKUP("label_dscr",Labels!A:C,3,FALSE))'
+    )
+    dashboard_ws["B3"] = "=Calculations!B3"
+    dashboard_ws["A4"] = (
+        '=IF(Inputs!B1="English",'
+        'VLOOKUP("label_coc_return",Labels!A:C,2,FALSE),'
+        'VLOOKUP("label_coc_return",Labels!A:C,3,FALSE))'
+    )
+    dashboard_ws["B4"] = "=Calculations!B4"
+    dashboard_ws["A5"] = (
+        '=IF(Inputs!B1="English",'
+        'VLOOKUP("label_irr",Labels!A:C,2,FALSE),'
+        'VLOOKUP("label_irr",Labels!A:C,3,FALSE))'
+    )
+    dashboard_ws["B5"] = "=Calculations!B5"
+    dashboard_ws["A6"] = (
+        '=IF(Inputs!B1="English",'
+        'VLOOKUP("label_npv",Labels!A:C,2,FALSE),'
+        'VLOOKUP("label_npv",Labels!A:C,3,FALSE))'
+    )
+    dashboard_ws["B6"] = "=Calculations!B6"
+
+    sample_ws = wb.create_sheet("Sample Data")
+    sample_ws["A1"] = _label("title_sample", labels)
+    sample_ws["A3"] = _label("label_currency_symbol", labels)
+    sample_ws["B3"] = "$"
+    sample_ws["A4"] = _label("label_purchase_price", labels)
+    sample_ws["B4"] = 350_000.0
+    sample_ws["A5"] = _label("label_monthly_rent", labels)
+    sample_ws["B5"] = 2_600.0
+
     return wb
