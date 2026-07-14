@@ -1,4 +1,0 @@
-openpyxl>=3.1
-formulas>=1.2
-numpy-financial>=1.0
-pytest>=7.4
