@@ -103,4 +103,90 @@ def build_workbook() -> openpyxl.Workbook:
     inputs_ws.add_data_validation(rental_type_dv)
     rental_type_dv.add(inputs_ws["B2"])
 
+    calc_ws = wb.create_sheet("Calculations")
+    calc_ws["A1"] = _label("label_noi", labels)
+    calc_ws["B1"] = (
+        "=(Inputs!B8*12*(1-Inputs!B12))-(Inputs!B13*12)"
+    )
+    calc_ws["A2"] = _label("label_cap_rate", labels)
+    calc_ws["B2"] = "=B1/Inputs!B4"
+    calc_ws["A3"] = _label("label_dscr", labels)
+    calc_ws["B3"] = (
+        "=B1/(-PMT(Inputs!B6/12,Inputs!B7*12,Inputs!B4*(1-Inputs!B5))*12)"
+    )
+    calc_ws["A4"] = _label("label_coc_return", labels)
+    calc_ws["B4"] = (
+        "=(B1-(-PMT(Inputs!B6/12,Inputs!B7*12,Inputs!B4*(1-Inputs!B5))*12))"
+        "/(Inputs!B4*Inputs!B5)"
+    )
+    calc_ws["A5"] = _label("label_irr", labels)
+    calc_ws["A6"] = _label("label_npv", labels)
+
+    # Multi-year cash flow projection table backing IRR/NPV (B5/B6 below). Year
+    # 0 is the initial cash outlay; years 1-30 are annual operating cash flow
+    # with compounding rent/expense growth. The terminal sale value and the
+    # remaining loan payoff are injected only into the row matching the
+    # selected holding period (Inputs!B14) — every other row's cash flow (H)
+    # is forced to 0 via the IF(A<=Inputs!$B$14, ...) guard, which is
+    # mathematically inert for IRR/NPV (verified: zero-padding a cash flow
+    # series does not change its IRR or NPV root). 30 years is a fixed cap
+    # matching the default max loan term; a holding period beyond 30 years is
+    # out of scope (YAGNI, matches the PRD's competitive-parity-only
+    # calculation engine) and is not guarded against.
+    MAX_PROJECTION_YEARS = 30
+    calc_ws["A8"] = "Year"
+    calc_ws["B8"] = "Annual Rent"
+    calc_ws["C8"] = "Annual Opex"
+    calc_ws["D8"] = "NOI"
+    calc_ws["E8"] = "Debt Service"
+    calc_ws["F8"] = "Terminal Sale Value"
+    calc_ws["G8"] = "Remaining Loan Balance"
+    calc_ws["H8"] = "Cash Flow"
+
+    first_year_row = 9
+    calc_ws.cell(row=first_year_row, column=1, value=0)
+    calc_ws.cell(row=first_year_row, column=8, value="=-Inputs!B4*Inputs!B5")
+
+    for offset in range(1, MAX_PROJECTION_YEARS + 1):
+        row = first_year_row + offset
+        prev_row = row - 1
+        calc_ws.cell(row=row, column=1, value=f"=A{prev_row}+1")
+        if offset == 1:
+            calc_ws.cell(row=row, column=2, value="=Inputs!B8*12")
+            calc_ws.cell(row=row, column=3, value="=Inputs!B13*12")
+        else:
+            calc_ws.cell(row=row, column=2, value=f"=B{prev_row}*(1+Inputs!$B$15)")
+            calc_ws.cell(row=row, column=3, value=f"=C{prev_row}*(1+Inputs!$B$16)")
+        calc_ws.cell(row=row, column=4, value=f"=B{row}*(1-Inputs!$B$12)-C{row}")
+        calc_ws.cell(
+            row=row,
+            column=5,
+            value=(
+                f"=IF(A{row}<=Inputs!$B$7,"
+                "(-PMT(Inputs!$B$6/12,Inputs!$B$7*12,Inputs!$B$4*(1-Inputs!$B$5)))*12,0)"
+            ),
+        )
+        calc_ws.cell(
+            row=row, column=6, value=f"=IF(A{row}=Inputs!$B$14,D{row}/Inputs!$B$18,0)"
+        )
+        calc_ws.cell(
+            row=row,
+            column=7,
+            value=(
+                f"=IF(A{row}=Inputs!$B$14,"
+                "Inputs!$B$4*(1-Inputs!$B$5)*"
+                "(((1+Inputs!$B$6/12)^(Inputs!$B$7*12)-(1+Inputs!$B$6/12)^(A"
+                f"{row}*12))/((1+Inputs!$B$6/12)^(Inputs!$B$7*12)-1)),0)"
+            ),
+        )
+        calc_ws.cell(
+            row=row,
+            column=8,
+            value=f"=IF(A{row}<=Inputs!$B$14,D{row}-E{row}+F{row}-G{row},0)",
+        )
+
+    last_row = first_year_row + MAX_PROJECTION_YEARS
+    calc_ws["B5"] = f"=IRR(H{first_year_row}:H{last_row})"
+    calc_ws["B6"] = f"=H{first_year_row}+NPV(Inputs!$B$17,H{first_year_row + 1}:H{last_row})"
+
     return wb
