@@ -731,8 +731,10 @@ from rental_analyzer.calculations import (
     cap_rate,
     cash_on_cash,
     dscr,
+    irr_npv,
     mortgage_payment,
     noi,
+    project_cash_flows,
 )
 from rental_analyzer.workbook import build_workbook
 
@@ -744,6 +746,11 @@ LOAN_TERM_YEARS = 30
 MONTHLY_RENT = 1_800.0
 VACANCY_RATE = 0.05
 MONTHLY_OPEX = 500.0
+HOLDING_PERIOD_YEARS = 10
+RENT_GROWTH = 0.02
+EXPENSE_GROWTH = 0.02
+EXIT_CAP_RATE = 0.065
+DISCOUNT_RATE = 0.08
 
 
 def _evaluate_workbook(tmp_path):
@@ -814,6 +821,55 @@ def test_excel_cash_on_cash_matches_python_oracle(tmp_path):
     )
     result = _cell_value(solution, "Calculations", "B4")
     assert result == pytest.approx(expected, rel=1e-6)
+
+
+def test_excel_irr_matches_python_oracle(tmp_path):
+    solution = _evaluate_workbook(tmp_path)
+    cash_flows = project_cash_flows(
+        purchase_price=PURCHASE_PRICE,
+        down_payment_pct=DOWN_PAYMENT_PCT,
+        annual_rate=ANNUAL_RATE,
+        loan_term_years=LOAN_TERM_YEARS,
+        monthly_rent=MONTHLY_RENT,
+        vacancy_rate=VACANCY_RATE,
+        monthly_operating_expenses=MONTHLY_OPEX,
+        holding_period_years=HOLDING_PERIOD_YEARS,
+        rent_growth=RENT_GROWTH,
+        expense_growth=EXPENSE_GROWTH,
+        exit_cap_rate=EXIT_CAP_RATE,
+    )
+    expected_irr, _ = irr_npv(cash_flows, discount_rate=DISCOUNT_RATE)
+    result = _cell_value(solution, "Calculations", "B5")
+    assert result == pytest.approx(expected_irr, rel=1e-5)
+
+
+def test_excel_npv_matches_python_oracle(tmp_path):
+    solution = _evaluate_workbook(tmp_path)
+    cash_flows = project_cash_flows(
+        purchase_price=PURCHASE_PRICE,
+        down_payment_pct=DOWN_PAYMENT_PCT,
+        annual_rate=ANNUAL_RATE,
+        loan_term_years=LOAN_TERM_YEARS,
+        monthly_rent=MONTHLY_RENT,
+        vacancy_rate=VACANCY_RATE,
+        monthly_operating_expenses=MONTHLY_OPEX,
+        holding_period_years=HOLDING_PERIOD_YEARS,
+        rent_growth=RENT_GROWTH,
+        expense_growth=EXPENSE_GROWTH,
+        exit_cap_rate=EXIT_CAP_RATE,
+    )
+    _, expected_npv = irr_npv(cash_flows, discount_rate=DISCOUNT_RATE)
+    result = _cell_value(solution, "Calculations", "B6")
+    assert result == pytest.approx(expected_npv, rel=1e-4)
+
+
+def test_excel_year_beyond_holding_period_has_zero_cash_flow(tmp_path):
+    # Year 11 (row 20) is past the 10-year holding period in the default
+    # Inputs — its cash flow must be zeroed out, not carry a phantom debt
+    # service payment past the property's sale.
+    solution = _evaluate_workbook(tmp_path)
+    result = _cell_value(solution, "Calculations", "H20")
+    assert result == pytest.approx(0.0, abs=0.01)
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -843,16 +899,91 @@ wb` line:
         "=(B1-(-PMT(Inputs!B6/12,Inputs!B7*12,Inputs!B4*(1-Inputs!B5))*12))"
         "/(Inputs!B4*Inputs!B5)"
     )
+    calc_ws["A5"] = _label("label_irr", labels)
+    calc_ws["A6"] = _label("label_npv", labels)
+
+    # Multi-year cash flow projection table backing IRR/NPV (B5/B6 below). Year
+    # 0 is the initial cash outlay; years 1-30 are annual operating cash flow
+    # with compounding rent/expense growth. The terminal sale value and the
+    # remaining loan payoff are injected only into the row matching the
+    # selected holding period (Inputs!B14) — every other row's cash flow (H)
+    # is forced to 0 via the IF(A<=Inputs!$B$14, ...) guard, which is
+    # mathematically inert for IRR/NPV (verified: zero-padding a cash flow
+    # series does not change its IRR or NPV root). 30 years is a fixed cap
+    # matching the default max loan term; a holding period beyond 30 years is
+    # out of scope (YAGNI, matches the PRD's competitive-parity-only
+    # calculation engine) and is not guarded against.
+    MAX_PROJECTION_YEARS = 30
+    calc_ws["A8"] = "Year"
+    calc_ws["B8"] = "Annual Rent"
+    calc_ws["C8"] = "Annual Opex"
+    calc_ws["D8"] = "NOI"
+    calc_ws["E8"] = "Debt Service"
+    calc_ws["F8"] = "Terminal Sale Value"
+    calc_ws["G8"] = "Remaining Loan Balance"
+    calc_ws["H8"] = "Cash Flow"
+
+    first_year_row = 9
+    calc_ws.cell(row=first_year_row, column=1, value=0)
+    calc_ws.cell(row=first_year_row, column=8, value="=-Inputs!B4*Inputs!B5")
+
+    for offset in range(1, MAX_PROJECTION_YEARS + 1):
+        row = first_year_row + offset
+        prev_row = row - 1
+        calc_ws.cell(row=row, column=1, value=f"=A{prev_row}+1")
+        if offset == 1:
+            calc_ws.cell(row=row, column=2, value="=Inputs!B8*12")
+            calc_ws.cell(row=row, column=3, value="=Inputs!B13*12")
+        else:
+            calc_ws.cell(row=row, column=2, value=f"=B{prev_row}*(1+Inputs!$B$15)")
+            calc_ws.cell(row=row, column=3, value=f"=C{prev_row}*(1+Inputs!$B$16)")
+        calc_ws.cell(row=row, column=4, value=f"=B{row}*(1-Inputs!$B$12)-C{row}")
+        calc_ws.cell(
+            row=row,
+            column=5,
+            value=(
+                f"=IF(A{row}<=Inputs!$B$7,"
+                "(-PMT(Inputs!$B$6/12,Inputs!$B$7*12,Inputs!$B$4*(1-Inputs!$B$5)))*12,0)"
+            ),
+        )
+        calc_ws.cell(
+            row=row, column=6, value=f"=IF(A{row}=Inputs!$B$14,D{row}/Inputs!$B$18,0)"
+        )
+        calc_ws.cell(
+            row=row,
+            column=7,
+            value=(
+                f"=IF(A{row}=Inputs!$B$14,"
+                "Inputs!$B$4*(1-Inputs!$B$5)*"
+                "(((1+Inputs!$B$6/12)^(Inputs!$B$7*12)-(1+Inputs!$B$6/12)^(A"
+                f"{row}*12))/((1+Inputs!$B$6/12)^(Inputs!$B$7*12)-1)),0)"
+            ),
+        )
+        calc_ws.cell(
+            row=row,
+            column=8,
+            value=f"=IF(A{row}<=Inputs!$B$14,D{row}-E{row}+F{row}-G{row},0)",
+        )
+
+    last_row = first_year_row + MAX_PROJECTION_YEARS
+    calc_ws["B5"] = f"=IRR(H{first_year_row}:H{last_row})"
+    calc_ws["B6"] = f"=H{first_year_row}+NPV(Inputs!$B$17,H{first_year_row + 1}:H{last_row})"
 ```
 
 Note: Excel's `PMT` function returns a negative value for an outgoing payment by convention —
 negating it (`-PMT(...)`) matches `calculations.py`'s `mortgage_payment()`, which returns a
 positive number. This sign convention must stay consistent everywhere `PMT` is used later.
 
+Note: this exact projection/IRR/NPV design (31-row table, `IRR`/`NPV` Excel functions, the
+zero-padding argument) was smoke-tested standalone against the `formulas` library and the
+`numpy_financial` oracle before being added to this plan — `IRR`/`NPV` were not previously in the
+plan's verified-Excel-function list (only `PMT`/`VLOOKUP`/`IF` were) and needed independent
+confirmation. Both matched the oracle to float precision for the fixed sample scenario.
+
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `cd etsy-real-estate-analyzer && .venv/bin/pytest tests/test_workbook_calculations.py -v`
-Expected: 4 passed
+Expected: 7 passed
 
 - [ ] **Step 5: Commit**
 
@@ -919,6 +1050,24 @@ def test_sample_data_sheet_exists_and_is_distinct_from_inputs(tmp_path):
     assert "Sample Data" in wb.sheetnames
     sample_ws = wb["Sample Data"]
     assert sample_ws["B4"].value == 350_000.0  # a different purchase price than the live Inputs
+
+
+def test_dashboard_shows_irr_and_npv(tmp_path):
+    solution = _evaluate_workbook(tmp_path)
+    irr_label = _cell_value(solution, "Dashboard", "A5")
+    npv_label = _cell_value(solution, "Dashboard", "A6")
+    assert irr_label == "Internal Rate of Return"
+    assert npv_label == "Net Present Value"
+    # cross-check against Calculations!B5/B6 rather than re-deriving the
+    # oracle value here — Task 5's own tests already verify those cells
+    # against the Python oracle; this test only verifies the Dashboard wires
+    # to the right cells.
+    assert _cell_value(solution, "Dashboard", "B5") == pytest.approx(
+        _cell_value(solution, "Calculations", "B5"), rel=1e-9
+    )
+    assert _cell_value(solution, "Dashboard", "B6") == pytest.approx(
+        _cell_value(solution, "Calculations", "B6"), rel=1e-9
+    )
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -960,6 +1109,18 @@ wb` line:
         'VLOOKUP("label_coc_return",Labels!A:C,3,FALSE))'
     )
     dashboard_ws["B4"] = "=Calculations!B4"
+    dashboard_ws["A5"] = (
+        '=IF(Inputs!B1="English",'
+        'VLOOKUP("label_irr",Labels!A:C,2,FALSE),'
+        'VLOOKUP("label_irr",Labels!A:C,3,FALSE))'
+    )
+    dashboard_ws["B5"] = "=Calculations!B5"
+    dashboard_ws["A6"] = (
+        '=IF(Inputs!B1="English",'
+        'VLOOKUP("label_npv",Labels!A:C,2,FALSE),'
+        'VLOOKUP("label_npv",Labels!A:C,3,FALSE))'
+    )
+    dashboard_ws["B6"] = "=Calculations!B6"
 
     sample_ws = wb.create_sheet("Sample Data")
     sample_ws["A1"] = _label("title_sample", labels)
@@ -974,7 +1135,7 @@ wb` line:
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `cd etsy-real-estate-analyzer && .venv/bin/pytest tests/test_workbook_dashboard.py -v`
-Expected: 3 passed
+Expected: 4 passed
 
 - [ ] **Step 5: Commit**
 
@@ -1050,6 +1211,17 @@ git commit -m "feat(rental-analyzer): add final workbook export script"
 
 ## Self-Review Notes
 
+- **Addendum 2026-07-14 (pre-execution):** the original version of this plan built
+  `project_cash_flows()`/`irr_npv()` in Task 3 but never wired them into the actual Excel
+  workbook — Task 5's `Calculations` sheet only had NOI/Cap Rate/DSCR/CoC, contradicting the
+  PRD's explicit "multi-year IRR/NPV projection" user story and Global Constraints list. Caught in
+  the pre-flight plan review before any task was dispatched. Operator chose to fix it now rather
+  than defer it: Task 5 gained a 31-row (year 0-30) cash flow projection table plus `IRR`/`NPV`
+  Excel formulas, and Task 6 gained matching Dashboard rows. The `IRR`/`NPV` Excel functions were
+  not previously in this plan's verified-in-`formulas`-library function list — they were
+  smoke-tested standalone against the `numpy_financial` oracle before this addendum was written,
+  confirming both match to float precision for the fixed sample scenario, including the
+  zero-padded-tail case (years beyond the holding period).
 - **Spec coverage:** PRD's Deep Module 1 (Language/Label Lookup Engine) → Tasks 1, 4, 6. Deep
   Module 2 (Inputs/Assumptions, incl. LTR/STR toggle) → Task 4. Deep Module 3 (Calculation
   Engine) → Tasks 2, 3, 5. Deep Module 4 (Calculator/Dashboard) → Task 6. Deep Module 5 (Sample
@@ -1064,9 +1236,10 @@ git commit -m "feat(rental-analyzer): add final workbook export script"
 - **Known gaps, deliberately out of this plan's scope (not hidden):**
   - **STR (Airbnb) income model**: Task 4 creates the `Inputs!B2` rental-type toggle and the
     nightly-rate/occupancy/cleaning-fee input cells, but Task 5's `Calculations!B1` NOI formula
-    only implements the LTR path. A follow-up task must add an `IF(Inputs!B2="Long-term", ...,
-    ...)` branch to every Calculations formula before this ships — do not treat the STR toggle as
-    functional until that lands.
+    (and the year 1-30 rent/opex columns B/C in the projection table added alongside it) only
+    implement the LTR path. A follow-up task must add an `IF(Inputs!B2="Long-term", ..., ...)`
+    branch to every Calculations formula — including each projection-table row, not just B1-B4 —
+    before this ships. Do not treat the STR toggle as functional until that lands.
   - **Google Sheets mirror**: this plan builds and tests the `.xlsx` only. Per the PRD, the same
     file must also work in Google Sheets — manually import `dist/rental-property-analyzer.xlsx`
     and check every formula (especially `PMT` and the `VLOOKUP`-based language toggle) computes
