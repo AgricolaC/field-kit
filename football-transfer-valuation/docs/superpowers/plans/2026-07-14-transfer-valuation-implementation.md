@@ -590,6 +590,20 @@ def test_multiple_adjustments_stack():
     assert result == pytest.approx(102.0)
 
 
+def test_exactly_five_factors_succeeds():
+    factors = [
+        AdjustmentFactor(name=name, direction="up", magnitude_pct=0.01)
+        for name in [
+            "injury_history",
+            "contract_length_remaining",
+            "sell_on_clause",
+            "squad_need",
+            "release_clause",
+        ]
+    ]
+    apply_adjustments(100.0, factors)  # exactly 5 must succeed
+
+
 def test_more_than_five_factors_raises():
     factors = [
         AdjustmentFactor(name=name, direction="up", magnitude_pct=0.01)
@@ -601,13 +615,20 @@ def test_more_than_five_factors_raises():
             "release_clause",
         ]
     ]
-    # a 6th, duplicate-free factor is impossible with only 5 allowed names, so
-    # re-use a valid factor list of exactly 5 (should pass) then assert 6 raises
-    # by constructing an oversized list from the same allowed names is not
-    # representable without duplicates — assert the boundary instead.
-    apply_adjustments(100.0, factors)  # exactly 5 must succeed
-    with pytest.raises(ValueError, match="duplicate adjustment factor"):
+    # The count check fires before the duplicate check (cheaper check first), so a
+    # 6-item list — even one built by duplicating an existing factor — raises on
+    # count, not on the duplicate.
+    with pytest.raises(ValueError, match="at most 5 adjustment factors allowed"):
         apply_adjustments(100.0, factors + [factors[0]])
+
+
+def test_duplicate_factor_name_raises():
+    factors = [
+        AdjustmentFactor(name="squad_need", direction="up", magnitude_pct=0.02),
+        AdjustmentFactor(name="squad_need", direction="down", magnitude_pct=0.01),
+    ]
+    with pytest.raises(ValueError, match="duplicate adjustment factor"):
+        apply_adjustments(100.0, factors)
 
 
 def test_unknown_factor_name_raises():
@@ -697,7 +718,7 @@ def apply_adjustments(predicted_fair_value: float, factors: list[AdjustmentFacto
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `cd football-transfer-valuation && pytest tests/test_adjustments.py -v`
-Expected: 9 passed
+Expected: 11 passed
 
 - [ ] **Step 5: Commit**
 
