@@ -1,0 +1,12 @@
+player,fee_eur_m,age_at_transfer,position,league_tier,per90_output,minutes_basis,source
+Pedro Neto,63.2,24.4,winger,2,0.58,estimated_from_appearances,"Transfermarkt (fee £54M+£2.6M, DOB 9 Mar 2000); StatMuse (2023-24 Wolves PL: 2G 9A in 20 apps)"
+Michael Olise,58.5,22.6,winger,2,1.13,exact_percentile,"Transfermarkt (fee £45M+£5M, DOB 12 Dec 2001); Crystal Palace FC / Opta (2023-24 PL per-90 percentiles: 0.71 G/90, 0.42 A/90)"
+Desire Doue,50.0,19.1,winger,2,0.31,estimated_from_appearances,"Press reports (fee EUR50M); Wikipedia (DOB 3 Jun 2005); StatMuse (2023-24 Rennes: 4G 6A in 42 apps)"
+Bryan Mbeumo,83.1,25.9,forward,2,0.84,estimated_from_appearances,"Transfermarkt (fee £65M+£6M, DOB 7 Aug 1999); Opta Analyst / Premier League (2024-25 Brentford: 20G 7A, 0.53 G/90)"
+Luis Diaz,76.6,28.5,winger,1,0.56,estimated_from_appearances,"Transfermarkt (fee £60M+£5.5M, DOB 13 Jan 1997); Premier League / StatMuse (2024-25 Liverpool PL: 13G 5A in 36 apps)"
+Matheus Cunha,73.1,26.2,forward,2,0.67,estimated_from_appearances,"Transfermarkt (fee £62.5M, DOB 27 May 1999); Opta Analyst (2024-25 Wolves: 15G 6A in 33 apps, 8.6 npxG)"
+Julian Alvarez,95.4,24.5,forward,1,0.67,estimated_from_appearances,"Transfermarkt (fee £64.4M+£17.1M, DOB 31 Jan 2000); Man City / StatMuse (2023-24 PL: 11G 9A in 36 apps)"
+Dominic Solanke,70.2,26.9,forward,2,0.59,estimated_from_appearances,"Transfermarkt (fee ~£60M, DOB 14 Sep 1997); Premier League / StatMuse (2023-24 Bournemouth: 19G 3A in 38 apps)"
+Aral Simsir,15.0,24.0,winger,4,1.06,exact_minutes,"Fanatik/Transfermarkt (fee EUR13M+EUR2M bonus, DOB 19 Jun 2002, Trabzonspor record signing); FootyStats/LiveScore (2025-26 Midtjylland Superliga: 9G 15A in 2040 min)"
+Ernest Muci,8.5,25.2,winger,3,0.68,exact_minutes,"Haberler.com/Koha (fee EUR8.5M+VAT, permanent buyout of loan, DOB 19 Mar 2001); FotMob (2025-26 Super Lig on loan at Trabzonspor from Besiktas: 11G 3A in 1857 min)"
+Orkun Kokcu,30.0,25.4,attacking_mid,3,0.58,exact_minutes,"OneFootball/TransferFeed (fee EUR30M, mandatory buy option triggered, DOB 29 Dec 2000); Sporx/Hurriyet (2025-26 Super Lig on loan at Besiktas from Benfica: 8G 8A in 2485 min)"
