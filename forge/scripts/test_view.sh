@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Test harness for view.sh. Run: bash forge/scripts/test_view.sh
+set -uo pipefail
+HERE="$(dirname "$0")"
+VIEW="$HERE/view.sh"
+GATE="$HERE/gate.sh"
+HANDOFF="$HERE/handoff.sh"
+TMP=$(mktemp -d)
+pass=0; fail=0
+
+FIX="$TMP/IDEAS.md"
+cat > "$FIX" <<'EOF'
+| ID | Date | Pitch (one line) | Status | Type | Loop | Verdict / Why | Scope | Project |
+|----|------|------------------|--------|------|------|---------------|-------|---------|
+| T1 | 2026-07-15 | kit go row | go | tool | closed | fixture | solo | claude-kit |
+| T2 | 2026-07-15 | football venture row | grilled | tool | | | | football,venture |
+| T3 | 2026-07-15 | second kit row with a very long pitch that keeps going well past the eighty character mark to exercise truncation | logged | tool | | | | claude-kit |
+| T4 | 2026-07-15 | legacy row, pre-Project format | parked | tool | | old 9-field | |
+| T5 | 2026-07-15 | etsy row | logged | tool | | | | etsy-sheets,venture |
+EOF
+
+check() { # name, expected, actual
+  if [ "$2" = "$3" ]; then echo "PASS: $1"; pass=$((pass+1));
+  else echo "FAIL: $1 (expected [$2], got [$3])"; fail=$((fail+1)); fi
+}
+
+ids_matched()  { bash "$VIEW" "$FIX" "$1" | awk '/^== UNTAGGED/{u=1} /^  /{if(!u) printf "%s,", $1}' | sed 's/,$//'; }
+ids_untagged() { bash "$VIEW" "$FIX" "$1" | awk '/^== UNTAGGED/{u=1;next} /^  /{if(u) printf "%s,", $1}' | sed 's/,$//'; }
+
+# 1. single-tag filter returns exactly the matching rows (known non-zero)
+check "claude-kit matches T1,T3"        "T1,T3" "$(ids_matched claude-kit)"
+
+# 2. multi-tag row matches under EITHER tag
+check "football matches T2"             "T2"    "$(ids_matched football)"
+check "venture matches T2,T5"           "T2,T5" "$(ids_matched venture)"
+
+# 3. legacy/untagged row surfaces in EVERY filtered view, never dropped
+check "untagged shows T4 (claude-kit)"  "T4"    "$(ids_untagged claude-kit)"
+check "untagged shows T4 (football)"    "T4"    "$(ids_untagged football)"
+
+# 4. zero-match control (Law 2): nonexistent tag matches nothing, header says 0,
+#    untagged still present
+check "nosuch matches nothing"          ""      "$(ids_matched nosuch)"
+bash "$VIEW" "$FIX" nosuch | grep -q '^== nosuch (0 matched) ==$'
+check "nosuch header says 0 matched"    "0"     "$?"
+check "untagged shows T4 (nosuch)"      "T4"    "$(ids_untagged nosuch)"
+
+# 5. long pitch is truncated with ellipsis
+bash "$VIEW" "$FIX" claude-kit | grep -q '\.\.\.$'
+check "long pitch truncated"            "0"     "$?"
+
+# missing ledger refuses
+bash "$VIEW" "$TMP/nope.md" x >/dev/null 2>&1
+check "missing ledger exits 1"          "1"     "$?"
+
+rm -rf "$TMP"
+echo "---"; echo "passed=$pass failed=$fail"
+[ "$fail" -eq 0 ]
