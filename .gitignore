@@ -12,3 +12,13 @@ settings.reference.json
 **/.env
 **/*.key
 **/*.pem
+
+# OS cruft
+.DS_Store
+**/.DS_Store
+
+# Python artifacts (any subproject, e.g. football-transfer-valuation/)
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
