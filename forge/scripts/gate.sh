@@ -56,7 +56,10 @@ case "$loop" in
     ;;
   manual:*)
     plan="${loop#manual:}"
-    plan="$(echo "$plan" | xargs)"   # trim
+    # Trim with sed, NOT xargs: xargs parses quotes, so an apostrophe in the plan text
+    # ("each post's replies") reads as an unterminated quote, empties the plan, and the
+    # gate REFUSES legitimate input. Fails closed, but fails wrong.
+    plan="$(echo "$plan" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
     if [ -z "$plan" ]; then
       echo "REFUSE: '$ID' has an unclosable loop but no verification plan." >&2
       echo "        Criterion 6: name WHAT you will check by hand, HOW OFTEN, and HOW LONG." >&2
