@@ -264,3 +264,72 @@ line of any other machine — while passing all 27 of my tests, because my tests
 **So:** for anything that ships — a plugin, a package, a container — the load-bearing test is the
 one run from a *foreign* root. `env HOME=$(mktemp -d)` is ten seconds and it found both bugs.
 Ask not "do my tests pass" but "would they pass on a machine that isn't mine."
+
+---
+
+## 2026-07-15 — Check reach before writing accept-cases, when the tracer targets a second tool
+
+The "port claude-kit to Codex skills" tracer (IDEAS.md row 9) wrote sharp accept-cases first,
+per Law 1: implicit-trigger rate on a fresh Codex session, refusal-until-verified behavior,
+an unrelated-prompt control. All three require actually driving Codex. Nobody checked, before
+writing them, whether Codex was reachable from this machine. It wasn't — no `codex` binary, no
+`~/.codex` auth, and `codex login` is an interactive OAuth flow that only a human can complete.
+The tracer burned its timebox discovering this instead of testing the assumption it was aimed at.
+
+The mechanical half (port `axiom-falsify` to `.agents/skills/axiom-falsify/SKILL.md`, description
+verbatim, plant a grep-able marker line) went fine — 15 minutes, verified by grep. The empirical
+half never ran a single trial. **Parked, not killed**: the riskiest assumption is still untested,
+not falsified — "0 for 5 trigger rate" and "never got to try" are different outcomes and only one
+of them is evidence.
+
+**Rule:** when a tracer bullet's accept-cases require driving a *second* agentic tool or product
+(a different CLI, another vendor's API, a second machine), the first kill gate is "can I reach the
+system under test at all" — checked and answered *before* the accept-cases are written, not
+discovered mid-timebox. This is a distinct gate from the domain kill criteria (trigger rate,
+sandbox survival, whatever the idea is actually about): reach is infrastructure, the domain
+criteria are the experiment. Collapsing them wastes the timebox on the wrong question.
+
+**So:** for any tracer whose subject is "does X work under tool Y," open with `which <tool>` /
+an auth check for Y, before drafting A1/A2/R1. If Y isn't reachable, that's not a finding about
+the idea — it's a precondition, and it should PARK the tracer with a named unblock step, not
+consume the box.
+
+---
+
+## 2026-07-15 — A grill that only interrogates the delta has not grilled — it has defended
+
+**Confidence: provisional** (one observed instance; mechanism sound). **Not yet a skill edit — see promotion condition.**
+
+**The problem:** the grill of IDEAS.md row #11 (split the ledger per-project) logged five weak
+spots against the proposed change and **zero** against the incumbent single-ledger design. The
+status quo's own cost — the attention tax of scanning unrelated rows on every load — was the
+operator's *opening complaint*, and it never got scored. Caught by external review; the review's
+other [MAJOR] finding ("the filter option was never offered") was itself refuted against the
+transcript (it WAS on the ballot, then abandoned in the follow-up argument), so what survives is
+precisely the asymmetry, in its narrower form: options were symmetric, the *argumentation* wasn't.
+
+**Why this is Law 2 one level up:** the instrument (an adversarial grill) has a failure mode that
+points toward comfort. For an existing system, the pleasant answer is always "no change needed" —
+it costs no work and validates the current design. Anything that interrogates only deltas is
+conservative *by construction*, regardless of how adversarial each individual objection sounds.
+Five sharp objections to the change and none to the incumbent is not rigor; it is advocacy with
+rigor's affect.
+
+**Rule (candidate SYMMETRY RULE for grilling-a-spec):** for every failure mode logged against a
+proposal, also log (a) its cheapest mitigation and that mitigation's cost, and (b) the
+corresponding failure mode of the status quo. The status quo is an idea too; it does not get
+grandfathered past the criteria.
+
+**Deliberately NOT edited into the shared skill yet.** One incident is a prediction that this
+generalizes, not an observation that it does (slidev precedent: machinery admitted on prediction
+was removed on observation; ROUTER precedent: a plausible fix stays a note until a defect
+demonstrates need). **Promotion condition:** the next grill that produces ≥3 objections to a
+change with zero scored against the incumbent promotes this rule into
+`forge/skills/grilling-a-spec/SKILL.md` — and the skill edit ships with a Law 1 accept-case:
+a fixture grill with known asymmetry the rule must flag, plus a symmetric grill it must pass.
+
+**So:** when reviewing any comparative judgment (grill, design review, referee report), count the
+objections per side before trusting the verdict. N-to-zero is a smell independent of how good the
+N objections are — and separately, when relaying a reviewer's finding onward, keep its epistemic
+bucket honest: "the option was never offered" (refuted) and "the option was offered then
+abandoned" (confirmed, narrower) are different claims, and only one of them was true here.
