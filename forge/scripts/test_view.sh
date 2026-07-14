@@ -62,6 +62,19 @@ disc | grep -Eq '^etsy-sheets +1$';  check "discovery: etsy-sheets 1" "0" "$?"
 disc | grep -Eq '^\(untagged\) +1$'; check "discovery: untagged 1"   "0" "$?"
 check "discovery: untagged is last line" "(untagged)" "$(disc | tail -1 | awk '{print $1}')"
 
+# 7. gate.sh regression on Project-bearing rows: indices $5/$7 unshifted
+bash "$GATE" "$FIX" T1 >/dev/null 2>&1; check "gate PASSes tagged go row"      "0" "$?"
+bash "$GATE" "$FIX" T2 >/dev/null 2>&1; check "gate REFUSEs tagged grilled row" "1" "$?"
+
+# 8. handoff.sh regression: reads Scope at $9, not the tag at $10
+bash "$HANDOFF" "$FIX" T1 >/dev/null 2>&1; check "handoff reads solo (exit 2)" "2" "$?"
+
+# 9. foreign root (Law 3): no-path invocation resolves FORGE_LEDGER, not a repo path
+FH="$TMP/fakehome"; mkdir -p "$FH"
+got=$(env HOME="$FH" FORGE_LEDGER="$FIX" bash "$VIEW" claude-kit \
+      | awk '/^== UNTAGGED/{u=1} /^  /{if(!u) printf "%s,", $1}' | sed 's/,$//')
+check "foreign-root resolve via FORGE_LEDGER" "T1,T3" "$got"
+
 rm -rf "$TMP"
 echo "---"; echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
