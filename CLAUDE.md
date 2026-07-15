@@ -30,6 +30,8 @@ is a deliberate reference artifact.
 
 ## Working on the kit
 
+**Use the dispatcher locally:** test commands via `bash forge/bin/forge <verb>`.
+
 **Run forge's tests** — one suite, or all at once:
 
 ```bash
