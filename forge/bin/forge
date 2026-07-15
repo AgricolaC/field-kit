@@ -54,6 +54,17 @@ case "$verb" in
     fi
     print_cognitive prd-writer "$id"
     ;;
+  handoff)
+    id="${1:-}"
+    [ -n "$id" ] || { echo "forge handoff: need an idea id" >&2; usage; exit 2; }
+    ledger=$(resolve_ledger) || exit 1
+    out=$(bash "$FORGE_ROOT/scripts/handoff.sh" "$ledger" "$id" 2>&1); rc=$?
+    case "$rc" in
+      0) echo "$out"; echo; print_skill handoff-builder ;;   # SPLIT
+      2) echo "$out" ;;                                        # SOLO (legitimate, exit 0)
+      *) echo "$out" >&2; exit 1 ;;                            # REFUSE
+    esac
+    ;;
   *)
     echo "forge: unknown verb '$verb'" >&2
     usage

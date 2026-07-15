@@ -81,6 +81,20 @@ check "prd on GO emits prd-writer skill" "name: prd-writer" "$(echo "$p" | grep 
 FORGE_LEDGER="$FIX" bash "$FORGE" prd >/dev/null 2>&1
 check "prd without id exits 2" "2" "$?"
 
+# --- Task 6: handoff tri-state ---
+FORGE_LEDGER="$FIX" bash "$FORGE" handoff T3 >/dev/null 2>&1   # non-GO -> REFUSE
+check "handoff refuses non-GO with exit 1" "1" "$?"
+
+s=$(FORGE_LEDGER="$FIX" bash "$FORGE" handoff T1 2>&1); rc=$?   # GO/solo -> SOLO
+check "handoff solo exits 0" "0" "$rc"
+check "handoff solo says SOLO" "1" "$(echo "$s" | grep -c '^SOLO')"
+check "handoff solo does NOT emit builder skill" "0" "$(echo "$s" | grep -c '^name: handoff-builder')"
+
+x=$(FORGE_LEDGER="$FIX" bash "$FORGE" handoff T7 2>&1); rc=$?   # GO/split -> SPLIT
+check "handoff split exits 0" "0" "$rc"
+check "handoff split says SPLIT" "1" "$(echo "$x" | grep -c '^SPLIT')"
+check "handoff split emits builder skill" "1" "$(echo "$x" | grep -c '^name: handoff-builder')"
+
 echo
 echo "dispatch: $pass passed, $fail failed"
 exit $fail
