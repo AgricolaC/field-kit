@@ -139,6 +139,10 @@ The ledger of record is **`${FORGE_LEDGER:-~/.claude/forge/IDEAS.md}`**, resolve
 `${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh`. It lives OUTSIDE the plugin because `sync.sh`
 destroys the cached copy on every edit. Set `FORGE_LEDGER` to a git-tracked file to version it.
 
+View it per-project with `/forge:ls [tag]` (backed by `scripts/view.sh`). One file,
+filtered views: the Project column (field 10) holds comma-separated kebab tags, and
+untagged legacy rows surface in every view rather than disappearing.
+
 When a skill won't fire and you don't know why, run **`scripts/check-plugins.sh`** before
 debugging anything else. Plugin state has two sources of truth — `settings.json` declares intent,
 `plugins/installed_plugins.json` holds reality — and they diverge silently in both directions

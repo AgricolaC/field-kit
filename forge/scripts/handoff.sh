@@ -43,8 +43,9 @@ if ! gate_out=$(bash "$HERE/gate.sh" "$LEDGER" "$ID" 2>&1); then
   exit 1
 fi
 
-# Scope is the LAST column (field 9). It is appended rather than inserted so that gate.sh's
-# Status=$5 / Loop=$7 indices stay valid — inserting mid-table would silently shift them.
+# Scope is field 9; Project (field 10) is appended AFTER it. Both trail the gate-read
+# fields, so gate.sh's Status=$5 / Loop=$7 and this script's Scope=$9 stay valid —
+# inserting a column mid-table would silently shift them.
 row=$(awk -F'|' -v id="$ID" '
   { t = $2; gsub(/^[ \t]+|[ \t]+$/, "", t) }
   t == id { print; exit }
