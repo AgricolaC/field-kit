@@ -39,9 +39,15 @@ it lives outside the plugin, and why you ask the script where it is instead of a
 
 1. Ask ONLY for the one-line pitch, if not already obvious from what the user said.
 2. Ask ONLY the type: `research` or `tool`. (This selects kill criterion 5 later.)
-3. Append a row to the resolved ledger path with status `logged`. Leave Loop and
-   Verdict empty.
-4. Say what was logged, in one sentence. Then STOP.
+3. Derive the Project tag — do NOT ask in the normal case. Use the session repo's name
+   (`basename "$(git rev-parse --show-toplevel)"`), falling back to the working directory's
+   basename; ask only when neither gives a signal. Tags are lowercase-kebab, comma-separated
+   if the operator names more (e.g. `football,venture`); no pipes, no spaces.
+4. Append a row to the resolved ledger path with status `logged` and Project set to the
+   derived tag (field 10 — APPENDED after Scope; the column order is a contract). Leave
+   Loop and Verdict empty.
+5. Say what was logged AND the tag, in one sentence — "logged #12, tagged `claude-kit`" —
+   so a wrong inference is visible immediately and correctable as a one-cell edit. Then STOP.
 
 Do not offer to research it. Do not ask if they want to start. If they want to start,
 they will say so — and then the next step is `/grill`, not code.
