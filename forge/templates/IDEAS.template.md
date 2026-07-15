@@ -16,12 +16,15 @@ Column meanings:
   here (criterion 6). `/prd` refuses without it.
 - **Scope** — `solo` or `split`. Set at TRACER time, on GO. Decides whether the bulk stages go to
   the cheap harness. `/handoff` refuses a `go` row that never set it.
+- **Project** — comma-separated kebab tags (no pipes, no spaces; commas only as separators).
+  Empty = untagged/legacy; untagged rows surface in every `/forge:ls` view. Cross-cutting tags
+  (`venture`) coexist with specific ones (`football`) — a row is findable by either.
 
-> **Column order is a contract.** `gate.sh` reads Status and Loop by INDEX (fields 5 and 7), and
-> `handoff.sh` reads Scope (field 9). New columns get APPENDED. Inserting one mid-table silently
-> shifts the indices and the gate starts reading the wrong cell — which fails closed, refuses
-> everything, and still passes every refuse-test. See Law 1.
+> **Column order is a contract.** `gate.sh` reads Status and Loop by INDEX (fields 5 and 7),
+> `handoff.sh` reads Scope (field 9), and `view.sh` reads Project (field 10). New columns get
+> APPENDED. Inserting one mid-table silently shifts the indices and the gate starts reading the
+> wrong cell — which fails closed, refuses everything, and still passes every refuse-test. See Law 1.
 
-| ID | Date | Pitch (one line) | Status | Type | Loop | Verdict / Why | Scope |
-|----|------|------------------|--------|------|------|---------------|-------|
-| EX-1 | 2026-07-13 | Example row — delete me | killed | tool | closed | Riskiest assumption failed: API had no such hook | |
+| ID | Date | Pitch (one line) | Status | Type | Loop | Verdict / Why | Scope | Project |
+|----|------|------------------|--------|------|------|---------------|-------|---------|
+| EX-1 | 2026-07-13 | Example row — delete me | killed | tool | closed | Riskiest assumption failed: API had no such hook | | |
