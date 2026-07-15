@@ -469,3 +469,33 @@ fi
 
 ### Open Questions
 - None.
+
+---
+
+## 2026-07-15 | strategy | Cross-harness persistence lives in the file substrate, not an inter-harness wire
+
+**Domain**: `strategy`
+**Confidence**: `validated`
+**Related Skills**: `forge:handoff`, `forge:grilling-a-spec`
+
+### The Problem
+The north star: forge should persist across harnesses, agents, and repositories — a Codex, Antigravity, or local-LLM user as strongly integrated as a Claude user. Three consecutive ideas (IDEAS.md #15 programmatic Antigravity handoff, #16 bolt-on ralph execution engine, #17 auto re-poking loop) all attacked this by trying to AUTOMATE TRANSPORT between harnesses — driving work from one tool into another and back.
+
+### The Resolution
+Abandon automated inter-harness transport as a category error; merge #15/#16/#17 into one killed idea (#15). "Persist across harnesses" decomposes into three separable problems: (1) portable logic — re-express skills/gates in each harness's native trigger format; (2) portable state — the ledger, PRDs, and artifacts, already harness-neutral markdown + POSIX bash; (3) automated transport between harnesses — the mirage. Problems 1+2 deliver the vision; 3 is unnecessary.
+
+### The Reasoning
+Harnesses do not expose drivable surfaces to each other. The F1 audit found Antigravity exposes only `ANTIGRAVITY_AGENT` / `ANTIGRAVITY_TRAJECTORY_ID` / `ANTIGRAVITY_EDITOR_APP_ROOT` to the shell — no headless entrypoint, no scriptable run-brief-then-signal. With no substrate to invoke there is no bridge to build and nothing to re-poke. But the repo crosses the airgap for free: any agent in any harness can open the repo, read the ledger's stage/state, and continue. The files ARE the persistence layer; the human (or git) is the transport. The handoff is a CONVENTION, not a wire.
+
+### The Generalized Rule
+> **When state already lives in harness-neutral files, cross-tool persistence comes from making the state portable and re-expressing invocation per tool — NOT from wiring the tools together. Don't build a bridge across an airgap the files already cross.**
+
+### The Artifact
+The ledger + markdown artifacts + POSIX bash gates, resolved OUTSIDE any single plugin (`init-ledger.sh`), readable and runnable from any harness. Native invocation ports (per-harness skill/command wrappers) remain the open work — see IDEAS.md #9.
+
+### Constraints Imposed
+- Gates and state stay POSIX-bash + plain markdown; no Claude-only constructs in the substrate layer.
+- Auto-triggering of skills does not port uniformly; harnesses without implicit skill-firing fall back to explicit commands (#9's open risk).
+
+### Open Questions
+- REVIVAL CONDITION: this reverses if a user has a configuration enabling DIRECT communication between harnesses — a harness with a headless CLI/API, an MCP bridge, or a shared orchestrator. Given such a surface, automated transport becomes a real substrate and #15/#17 return to the table. The kill is conditional on today's harness isolation, not permanent.
