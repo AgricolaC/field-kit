@@ -36,6 +36,13 @@ check "refuses go with garbage scope"          1 "$HDR
 check "refuses unknown id"                     1 "$HDR" "NOPE-9"
 check "refuses missing args"                   1 "$HDR" ""
 
+# Pipe-injection (Law 1). A '|' in a free-text cell adds a column, shifting 'split' into the
+# Scope slot: WITHOUT a guard this row reads go|closed|split and misroutes to SPLIT (exit 0).
+# handoff gates via gate.sh FIRST, whose live column-count guard REFUSES the off-count row —
+# so the misroute is caught before the Scope read. This locks in that transitive protection.
+check "refuses pipe-injected false-SPLIT"      1 "$HDR
+| X-1 | d | a | go | b | closed | c | split | zzz |" "X-1"
+
 rm -rf "$TMP"
 echo "---"; echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

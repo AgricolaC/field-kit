@@ -24,12 +24,26 @@ fi
 
 [ -f "$LEDGER" ] || { echo "REFUSE: ledger not found: $LEDGER" >&2; exit 1; }
 
+# Column-count contract (mirrors gate.sh's guard, adapted for a read-only VIEW). A '|' in a
+# free-text cell shifts every column after it, so a positional cell(10) read of Project lands
+# in the WRONG cell — inventing a phantom tag AND dropping the row from its real project's
+# view. That silent misattribution is this filter's nearest failure mode, so off-count rows
+# are surfaced in a MALFORMED bucket instead of parsed. Three cases, by column count:
+#   NF == hdr_nf      well-formed — parse Project normally.
+#   NF == hdr_nf - 1  LEGACY row from before the Project column existed — untagged, never
+#                     malformed (a pipe injection only ADDS columns, so it can never forge
+#                     this exact count). Dropping these is the one thing the view must not do.
+#   otherwise         malformed (pipe-injected or truncated) — show it, don't read its cells.
+hdr_nf=$(awk -F'|' '/^[[:space:]]*\|/{print NF; exit}' "$LEDGER")
+
 if [ -z "$TAG" ]; then
-  awk -F'|' '
+  awk -F'|' -v hdrnf="$hdr_nf" '
     function cell(n,   s) { s=$n; gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     !/^\|/ { next }
     { id = cell(2) }
     id == "ID" || id ~ /^-+$/ || id == "" { next }
+    hdrnf != "" && NF == hdrnf - 1 { untagged++; next }
+    hdrnf != "" && NF != hdrnf     { malformed++; next }
     {
       proj = cell(10)
       if (proj == "") { untagged++; next }
@@ -43,12 +57,13 @@ if [ -z "$TAG" ]; then
       for (t in count) printf "%-20s %d\n", t, count[t] | "sort"
       close("sort")
       printf "%-20s %d\n", "(untagged)", untagged + 0
+      if (malformed > 0) printf "%-20s %d\n", "(malformed)", malformed
     }
   ' "$LEDGER"
   exit 0
 fi
 
-awk -F'|' -v tag="$TAG" '
+awk -F'|' -v tag="$TAG" -v hdrnf="$hdr_nf" '
   function cell(n,   s) { s=$n; gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
   function line(   p) {
     p = cell(4); if (length(p) > 80) p = substr(p, 1, 77) "..."
@@ -57,6 +72,8 @@ awk -F'|' -v tag="$TAG" '
   !/^\|/ { next }
   { id = cell(2) }
   id == "ID" || id ~ /^-+$/ || id == "" { next }
+  hdrnf != "" && NF == hdrnf - 1 { u[++nu] = $0; next }
+  hdrnf != "" && NF != hdrnf     { mal[++nmal] = $0; next }
   {
     proj = cell(10)
     if (proj == "") { u[++nu] = $0; next }
@@ -71,5 +88,14 @@ awk -F'|' -v tag="$TAG" '
     for (i = 1; i <= nm; i++) { $0 = m[i]; line() }
     printf "== UNTAGGED (%d) ==\n", nu + 0
     for (i = 1; i <= nu; i++) { $0 = u[i]; line() }
+    if (nmal > 0) {
+      printf "== MALFORMED (%d) ==\n", nmal
+      # ID (field 2) sits BEFORE any free-text cell, so it is the one value still reliable
+      # in a pipe-shifted row. Do not read cell(4/5/6) here — they are exactly what shifted.
+      for (i = 1; i <= nmal; i++) {
+        $0 = mal[i]
+        printf "  %-5s a '\''|'\'' in a text cell shifted its columns (%d cols, header has %d) — fix the row\n", cell(2), NF, hdrnf
+      }
+    }
   }
 ' "$LEDGER"

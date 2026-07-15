@@ -48,6 +48,6 @@ the tracer's result against it.
 
 ## Then stop
 
-Write both outputs to the idea's row in the ledger (resolve it with `bash "${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge}/scripts/init-ledger.sh"`), set status to `grilled`, and STOP.
+Write both outputs to the idea's row in the ledger (resolve it with `bash "${CLAUDE_PLUGIN_ROOT:?forge: set CLAUDE_PLUGIN_ROOT to the plugin dir (Antigravity: export it, see README)}/scripts/init-ledger.sh"`), set status to `grilled`, and STOP.
 Do not design. Do not plan. The next step is `/tracer`, and the deep adversarial work happens
 at PRD time — **after** the idea has earned it.

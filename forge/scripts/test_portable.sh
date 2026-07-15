@@ -60,7 +60,9 @@ check "the /prd pre-exec line (legacy nested) refuses an unknown idea (not crash
 
 # 5. Law 1 — the ACCEPT case is the load-bearing one. A gate that is merely broken-closed passes
 #    every refuse-test above while rejecting the universe. This is the test that proves it says YES.
-printf '%s\n' '| GO-1 | 2026-07-13 | portable | go | tool | closed | ok | solo |' >> "$LEDGER"
+# 9-column row (trailing Project cell): the seeded header carries Project, and gate.sh's
+# column-count guard REFUSES any row whose count differs — an 8-column fixture is malformed.
+printf '%s\n' '| GO-1 | 2026-07-13 | portable | go | tool | closed | ok | solo | claude-kit |' >> "$LEDGER"
 check "the /prd pre-exec line (simplified) ACCEPTS a go row" 0 \
   run 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/prd-gate.sh" GO-1 /tmp'
 check "the /prd pre-exec line (legacy nested) ACCEPTS a go row" 0 \

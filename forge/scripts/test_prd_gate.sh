@@ -57,6 +57,12 @@ check "refuses split + STUB artifact"               1 "$SPLIT" "P-1"
 check "refuses not-go regardless of scope"          1 "$HDR
 | L-1 | d | p | logged | tool |  |  | split |" "L-1"
 
+# Pipe-injection (Law 1). An extra '|' shifts 'split' into the Scope slot; without a guard the
+# row reads go|closed|split and prd-gate would proceed on a forged scope. prd-gate composes
+# gate.sh FIRST, whose column-count guard REFUSES the off-count row before the $9 read.
+check "refuses pipe-injected false-SPLIT"           1 "$HDR
+| X-9 | d | a | go | b | closed | c | split | zzz |" "X-9"
+
 rm -rf "$TMP"
 echo "---"; echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

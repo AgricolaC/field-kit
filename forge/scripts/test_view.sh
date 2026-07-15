@@ -75,6 +75,33 @@ got=$(env HOME="$FH" FORGE_LEDGER="$FIX" bash "$VIEW" claude-kit \
       | awk '/^== UNTAGGED/{u=1} /^  /{if(!u) printf "%s,", $1}' | sed 's/,$//')
 check "foreign-root resolve via FORGE_LEDGER" "T1,T3" "$got"
 
+# 10. PIPE-INJECTION GUARD (Law 1). A '|' in a free-text cell shifts every column
+#     after it, so a positional cell(10) read of Project lands in the WRONG cell —
+#     inventing a phantom tag AND dropping the row from its real project's view.
+#     Silent row-dropping is this filter's NEAREST failure mode (see view.sh header),
+#     so the guard must make a malformed row VISIBLE, never drop or misattribute it.
+MAL="$TMP/malformed.md"
+cat > "$MAL" <<'EOF'
+| ID | Date | Pitch (one line) | Status | Type | Loop | Verdict / Why | Scope | Project |
+|----|------|------------------|--------|------|------|---------------|-------|---------|
+| M1 | d | clean kit row | logged | tool | | | | claude-kit |
+| M2 | d | rust | go benchmark | logged | tool | | | | claude-kit |
+EOF
+# discovery: the clean row's real tag shows; the malformed row must NOT create a
+# phantom tag, and must be counted in a visible (malformed) bucket.
+disc_mal() { bash "$VIEW" "$MAL"; }
+disc_mal | grep -Eq '^claude-kit +1$';  check "malformed: clean row still tagged"   "0" "$?"
+disc_mal | grep -Eq '^go benchmark';    check "malformed: no phantom tag invented"  "1" "$?"
+disc_mal | grep -Eq '^\(malformed\) +1$'; check "malformed: counted in discovery"   "0" "$?"
+# filter: the malformed row must surface (never silently dropped), under a MALFORMED
+# section, and must NOT be smuggled into the claude-kit matched list by a shifted read.
+bash "$VIEW" "$MAL" claude-kit | grep -Eq '^== MALFORMED \(1\) =='
+check "malformed: filter shows MALFORMED section" "0" "$?"
+bash "$VIEW" "$MAL" claude-kit | awk '/^== MALFORMED/{m=1} m&&/M2/{print;exit}' | grep -q M2
+check "malformed: M2 surfaced in filter"          "0" "$?"
+matched=$(bash "$VIEW" "$MAL" claude-kit | awk '/^== claude-kit/{c=1;next} /^==/{c=0} c&&/^  /{print $1}')
+check "malformed: only clean M1 in matched list"  "M1" "$matched"
+
 rm -rf "$TMP"
 echo "---"; echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

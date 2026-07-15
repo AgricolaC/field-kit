@@ -88,6 +88,20 @@ And the check is not a formality. The failure you won't catch isn't bad research
 research-*shaped* emptiness — the template back with its `<placeholders>` intact, or four lines of
 confident nothing. It reads fine when you skim it. Then the PRD gets built on it.
 
+### Running forge under Antigravity: export `CLAUDE_PLUGIN_ROOT`
+
+Forge's gates shell out through `$CLAUDE_PLUGIN_ROOT`. **Claude Code sets that variable for you**;
+Antigravity does not (it exposes no workspace-root handle, and anchoring to the agent's CWD is
+fragile). So before running any forge command under Antigravity, export it to your checkout:
+
+```bash
+export CLAUDE_PLUGIN_ROOT="/path/to/your/claude-kit/forge"
+```
+
+The scripts **fail loudly with this instruction** if it's unset — they will never silently resolve
+to some other machine's path. (An earlier `:-$HOME/dev/claude-kit/forge` fallback did exactly that,
+which only ever worked on the author's laptop; it's gone.)
+
 ## The ledger
 
 Append-only, and it lives **outside the plugin**. The gates resolve it through

@@ -24,7 +24,7 @@ All of that is downstream, and doing it here is failure mode A wearing a product
 **Never a relative path, and never a path inside the plugin.** Resolve it — every time — with:
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge}/scripts/init-ledger.sh"
+bash "${CLAUDE_PLUGIN_ROOT:?forge: set CLAUDE_PLUGIN_ROOT to the plugin dir (Antigravity: export it, see README)}/scripts/init-ledger.sh"
 ```
 
 which echoes the ledger path and seeds it on first use. It resolves `$FORGE_LEDGER` if set,
@@ -56,3 +56,6 @@ they will say so — and then the next step is `/grill`, not code.
 
 When asked what to work on, show the ledger sorted by status. The only question that
 matters is criterion 4: **"is it first?"** — not "is it good?"
+
+This is the whole-ledger, status-sorted pass. If the user wants one project's rows instead
+("show me the claude-kit rows", "what's tagged X") — that is `ledger-view`'s job, not this one.

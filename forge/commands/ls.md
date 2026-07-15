@@ -5,7 +5,7 @@ allowed-tools: Bash(bash:*)
 
 ## Ledger view
 
-!`bash "${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge}/scripts/view.sh" $ARGUMENTS`
+!`bash "${CLAUDE_PLUGIN_ROOT:?forge: set CLAUDE_PLUGIN_ROOT to the plugin dir (Antigravity: export it, see README)}/scripts/view.sh" $ARGUMENTS`
 
 Relay the output above verbatim in a code block — it is already compact by design.
 Do not re-read the full ledger to "add detail"; the whole point of the view is not

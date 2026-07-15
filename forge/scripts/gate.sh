@@ -22,7 +22,7 @@ fi
 
 [ -f "$LEDGER" ] || {
   echo "REFUSE: ledger not found: $LEDGER" >&2
-  echo "        Seed it with: bash \"\${CLAUDE_PLUGIN_ROOT:-\$HOME/dev/claude-kit/forge}/scripts/init-ledger.sh\"" >&2
+  echo "        Seed it with: bash \"\${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh\"" >&2
   exit 1
 }
 

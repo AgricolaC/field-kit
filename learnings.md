@@ -90,8 +90,8 @@ A component whose job is to say "no" will hide a total failure behind a green re
 ## 2026-07-13 — The ledger cannot live where the plugin runs
 
 **Rule:** the ledger of record is `${FORGE_LEDGER:-~/.claude/forge/IDEAS.md}`, resolved at every
-call site by `${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge}/scripts/init-ledger.sh`. Never a relative path, and never a
-path under `${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge}`.
+call site by `${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh`. Never a relative path, and never a
+path under `${CLAUDE_PLUGIN_ROOT}`.
 
 **Why:** the plugin executes from `~/.claude/plugins/cache/claude-kit/forge/<version>/`, and
 `sync.sh` destroys and recreates that directory on every edit. A skill told to append to a
@@ -352,8 +352,53 @@ closed` and **passed the PRD gate** — the exact Law-1 accept-case failure the 
 whose column count differs (fail closed, and it survives new columns being appended). Regression-
 checked against the real 10-column ledger + a new accept/reject fixture in `test_gate.sh`.
 
-**STILL VULNERABLE (same `awk -F'|'` idiom, not yet fixed):** `prd-gate.sh`, `handoff.sh`,
-`view.sh`. This is one systemic defect wearing four costumes. The durable fix is belt-and-suspenders:
-strip/forbid `|` in the pitch on write (idea-ledger skill) AND the fail-closed column-count guard on
-read in every gate. Each read-side fix must ship with a Law-1 fixture (the pipe-injected row it must
-now refuse, plus a legit row it must still accept).
+**Resolved (2026-07-15, item-1 audit).** The "one defect in four costumes" framing over-counted:
+a *static* scan for the `awk -F'|'` idiom flags four scripts, but only the ones that read a
+positional cell **without gating first** are actually reachable-vulnerable. Empirically (crafted
+pipe-injected rows run against each script):
+
+- `gate.sh` — guarded (column count vs. live header, fail closed). ✓
+- `prd-gate.sh` and `handoff.sh` — **were never reachable-vulnerable.** Both call `gate.sh`
+  *before* their own `$9` Scope read (prd-gate.sh:39, handoff.sh:40); the guard rejects the
+  off-count row first, so the Scope read is never reached on a malformed row. Verified: a row
+  crafted to read `go | closed | split` after a shift → REFUSE, not misroute. This transitive
+  protection is now **locked by a characterization test** in each suite, so a future refactor that
+  drops the `gate.sh` call re-opens the hole loudly.
+- `view.sh` — **was genuinely vulnerable and is now fixed.** It never gates (it iterates all rows
+  for display), so a pipe-shifted `cell(10)` read invented a phantom Project tag and dropped the
+  row from its real project's view — the "silent row-dropping" its own header names as the nearest
+  failure mode. Fix: classify by column count — `NF == hdr-1` is a LEGACY pre-Project row (kept as
+  untagged; a pipe only ever ADDS columns so it can't forge this count), `NF != hdr` otherwise is
+  malformed → surfaced in a visible `MALFORMED` bucket, never parsed positionally, never dropped.
+
+**Lesson:** "contains the risky idiom" ≠ "is exploitable." A positional read is only dangerous if
+it is reachable on an unguarded row; a script that composes a guarded gate first inherits the guard.
+Audit for the reachable read, not the grep hit. The write-side belt (strip/forbid `|` in the pitch
+in the idea-ledger skill) is still worth adding as defense-in-depth, but is no longer load-bearing.
+
+---
+
+## 2026-07-15 — A `${VAR:-default}` fallback whose default is an author path is false portability
+
+**Confirmed (F1 audit).** Commit 6e15e9e ("Antigravity compatibility") replaced bare
+`${CLAUDE_PLUGIN_ROOT}` with `${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge}` across ~16 shipped
+files. The intent was portability; the effect was the opposite. `CLAUDE_PLUGIN_ROOT` is
+**harness-provided** — Claude Code sets it, Antigravity does not (it exposes no workspace-root var,
+and CWD-anchoring is fragile). So the fallback fires *precisely* under Antigravity, where it
+resolves to the author's `$HOME/dev/claude-kit` — a path that exists on exactly one machine. On
+anyone else's checkout it points at nothing and forge dies on the first line: the exact bug
+`test_portable.sh`'s hardcode scanner exists to catch, now shipping *as* the portability fix. The
+scanner and the fallback were two portability mechanisms fighting; the scanner was right.
+
+**Fix:** a fallback default may never be an absolute author path. Two cases:
+- **Executable call sites** (`commands/*.md` exec lines, `skills/*/SKILL.md` bash blocks): use
+  `${CLAUDE_PLUGIN_ROOT:?forge: set CLAUDE_PLUGIN_ROOT …}`. `:?` fails **loud and non-zero** with
+  the fix instruction when unset, instead of silently resolving to a wrong directory. Claude Code
+  always sets the var, so the guard never fires there — behavior unchanged.
+- **Prose / comments / help-text**: just `${CLAUDE_PLUGIN_ROOT}`, no default. (Watch for *escaped*
+  occurrences — `gate.sh`'s echo had `\$HOME/dev/claude-kit` and slipped past a grep for the
+  unescaped literal. Scan for `dev/claude-kit`, not the full expansion.)
+
+Antigravity users export it once (documented in the README). **Lesson:** "fails predictably with a
+fix message" beats "works on my laptop, silently wrong everywhere else." A comforting default that
+only the author's environment satisfies is a lie the test suite should — and here did — reject.
