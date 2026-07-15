@@ -44,6 +44,16 @@ case "$verb" in
     [ "$verb" = tracer ] && dir=tracer-bullet
     print_cognitive "$dir" "$id"
     ;;
+  prd)
+    id="${1:-}"
+    [ -n "$id" ] || { echo "forge prd: need an idea id" >&2; usage; exit 2; }
+    ledger=$(resolve_ledger) || exit 1
+    if ! gate_out=$(bash "$FORGE_ROOT/scripts/prd-gate.sh" "$ledger" "$id" "$PWD" 2>&1); then
+      echo "$gate_out" >&2
+      exit 1
+    fi
+    print_cognitive prd-writer "$id"
+    ;;
   *)
     echo "forge: unknown verb '$verb'" >&2
     usage

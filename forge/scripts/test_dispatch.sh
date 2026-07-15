@@ -70,6 +70,17 @@ check "tracer emits tracer skill" "name: tracer-bullet" \
 FORGE_LEDGER="$FIX" bash "$FORGE" grill >/dev/null 2>&1
 check "grill without id exits 2" "2" "$?"
 
+# --- Task 5: prd + pre-gate ---
+FORGE_LEDGER="$FIX" bash "$FORGE" prd T3 >/dev/null 2>&1   # T3 is 'logged', not GO
+check "prd refuses non-GO with exit 1" "1" "$?"
+
+p=$(FORGE_LEDGER="$FIX" bash "$FORGE" prd T1 2>/dev/null); rc=$?   # T1 is GO/solo
+check "prd on GO exits 0" "0" "$rc"
+check "prd on GO emits prd-writer skill" "name: prd-writer" "$(echo "$p" | grep -m1 '^name: prd-writer')"
+
+FORGE_LEDGER="$FIX" bash "$FORGE" prd >/dev/null 2>&1
+check "prd without id exits 2" "2" "$?"
+
 echo
 echo "dispatch: $pass passed, $fail failed"
 exit $fail
