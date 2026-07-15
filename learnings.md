@@ -402,3 +402,70 @@ scanner and the fallback were two portability mechanisms fighting; the scanner w
 Antigravity users export it once (documented in the README). **Lesson:** "fails predictably with a
 fix message" beats "works on my laptop, silently wrong everywhere else." A comforting default that
 only the author's environment satisfies is a lie the test suite should — and here did — reject.
+
+---
+
+## 2026-07-15 | data | Filtered views beat physical sharding for flat-file stores
+
+**Domain**: `data`
+**Confidence**: `validated`
+**Related Skills**: `none`
+
+### The Problem
+When scanning a single `IDEAS.md` ledger across multiple projects, visual clutter caused friction. The initial proposal was to physically split the file into per-project ledgers.
+
+### The Resolution
+Keep a single physical file, append a `Project` tag column, and use a filtered view (`forge ls <project>`) for daily work.
+
+### The Reasoning
+Physical separation introduces structural risks: silent env-var misrouting, non-unique IDs across files, and loss of a single comparison set for gates. The actual pain point was visual clutter, not data storage limits. A filtered view solves the visual problem while keeping the single-file invariants and gate mechanisms intact.
+
+### The Generalized Rule
+> **A filtered view is structurally safer than physically sharding a flat-file data store. Solve visual friction in the view layer, not the storage layer.**
+
+### The Artifact
+```bash
+# E.g., adding a tag column and using grep for the view
+grep "| project-name |" IDEAS.md
+```
+
+### Constraints Imposed
+- Gates and core scripts must continue to read the full unified file.
+
+### Open Questions
+- None.
+
+---
+
+## 2026-07-15 | pipeline | Heuristic checks are rejection filters, not validators
+
+**Domain**: `pipeline`
+**Confidence**: `validated`
+**Related Skills**: `axiom-falsify`
+
+### The Problem
+The artifact gate checked if research contained citations (matching a regex). A fabricated citation `src/ghost.py:999` passed this syntactic check, creating false confidence in a hallucinated artifact. We needed to check if the file/line actually resolved.
+
+### The Resolution
+Implement resolution as a strict REJECTION filter: if a repo-relative cite points at nothing, refuse the artifact. However, deliberately decline to bless an artifact as "true" just because its cites resolve.
+
+### The Reasoning
+It is easy to verify that a file/line doesn't exist (a fabrication). It is impossible via grep to verify that the text at a real file/line actually supports the artifact's semantic claim. Blessing an artifact because its cites resolve manufactures false trust. It is safer to use the check only to catch obvious fabrications (fail closed).
+
+### The Generalized Rule
+> **Automated heuristic checks should be designed as rejection filters, not validators. They can prove something is fabricated, but cannot prove it is true.**
+
+### The Artifact
+```bash
+# check-artifact.sh snippet
+if [ ! -f "$ROOT/$cpath" ]; then
+  bad_cites="$bad_cites $cite (no such file)"
+fi
+# Refuse if bad_cites is non-empty. Never explicitly print "cites are verified true."
+```
+
+### Constraints Imposed
+- Checkers must output "REFUSE: reason" on failure, but should avoid language like "VERIFIED" on success when they only checked syntax.
+
+### Open Questions
+- None.
