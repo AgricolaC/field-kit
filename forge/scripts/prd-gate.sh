@@ -54,7 +54,7 @@ if [ "$scope" = "split" ]; then
     echo "        Either run /handoff and do the research, or re-scope this idea to 'solo'." >&2
     exit 1
   fi
-  art_out=$(bash "$HERE/check-artifact.sh" "$art" 2>&1) || {
+  art_out=$(bash "$HERE/check-artifact.sh" "$art" "$ROOT" 2>&1) || {
     echo "REFUSE: '$ID' is 'split' and its research artifact did not survive inspection:" >&2
     echo "$art_out" >&2
     echo "        Send it back to the cheap harness. Do not write a PRD on this, and do not" >&2

@@ -3,6 +3,9 @@
 set -uo pipefail
 G="$(dirname "$0")/prd-gate.sh"
 TMP=$(mktemp -d); mkdir -p "$TMP/docs/research"
+mkdir -p "$TMP/src"
+seq 420 > "$TMP/src/trainer.py"   # REAL artifact cites src/trainer.py:412
+seq 100 > "$TMP/src/loop.py"      # REAL artifact cites src/loop.py:88
 pass=0; fail=0
 
 check() { # name, expected, ledger, id
@@ -62,6 +65,22 @@ check "refuses not-go regardless of scope"          1 "$HDR
 # gate.sh FIRST, whose column-count guard REFUSES the off-count row before the $9 read.
 check "refuses pipe-injected false-SPLIT"           1 "$HDR
 | X-9 | d | a | go | b | closed | c | split | zzz |" "X-9"
+
+printf '%s\n' '# Research: fab
+
+## Question this research must answer
+Does the loader expose a per-step hook?
+
+## Findings
+Yes, at src/ghost.py:42, with enough words in this finding to clear the eighty-word thinness
+floor so the unresolvable citation is the only thing that can cause a refusal here.
+
+## Constraints discovered
+It fires after the step.
+
+## Open questions
+None that block.' > "$TMP/docs/research/P-1-research.md"
+check "refuses split whose artifact cites a ghost file" 1 "$SPLIT" "P-1"
 
 rm -rf "$TMP"
 echo "---"; echo "passed=$pass failed=$fail"
