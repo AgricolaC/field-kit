@@ -32,6 +32,25 @@ check "row_lookup miss is empty" ""    "$(row_lookup "$FIX" NOPE)"
 check "print_skill emits grill"  "name: grilling-a-spec" \
       "$(print_skill grilling-a-spec | grep -m1 '^name: grilling-a-spec')"
 
+# --- Task 2: skeleton (self-resolve, usage, missing assets) ---
+FORGE_LEDGER="$FIX" bash "$FORGE" nosuchverb >/dev/null 2>&1
+check "unknown verb exits 2" "2" "$?"
+
+FORGE_LEDGER="$FIX" bash "$FORGE" >/dev/null 2>&1
+check "no verb exits 2" "2" "$?"
+
+# Stripped copy: bin/ present, skills/ absent -> exit 3.
+STRIP="$TMP/strip"; mkdir -p "$STRIP/bin" "$STRIP/scripts"
+cp "$ROOT/bin/forge" "$ROOT/bin/lib.sh" "$STRIP/bin/"
+cp "$ROOT/scripts/init-ledger.sh" "$STRIP/scripts/" 2>/dev/null || true
+FORGE_LEDGER="$FIX" bash "$STRIP/bin/forge" grill T1 >/dev/null 2>&1
+check "missing skills exits 3" "3" "$?"
+
+# Symlinked invocation still resolves the REAL root (skills found).
+ln -s "$ROOT/bin/forge" "$TMP/forge-link"
+FORGE_LEDGER="$FIX" bash "$TMP/forge-link" grill T1 >/dev/null 2>&1
+check "symlinked invocation resolves root (not 3)" "0" "$( [ $? -eq 3 ] && echo 1 || echo 0 )"
+
 echo
 echo "dispatch: $pass passed, $fail failed"
 exit $fail

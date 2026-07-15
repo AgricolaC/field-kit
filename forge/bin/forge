@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# forge — harness-neutral dispatcher for the forge workflow.
+#   forge <idea|grill|tracer|prd|handoff|ls> [args]
+# Works with CLAUDE_PLUGIN_ROOT unset; resolves its own root, symlink-safe.
+set -uo pipefail
+
+# Resolve this script's real location through any chain of symlinks (bash 3.2 safe).
+self="${BASH_SOURCE[0]}"
+while [ -h "$self" ]; do
+  d="$(cd -P "$(dirname "$self")" && pwd)"
+  self="$(readlink "$self")"
+  case "$self" in /*) ;; *) self="$d/$self" ;; esac
+done
+BIN="$(cd -P "$(dirname "$self")" && pwd)"
+FORGE_ROOT="$(cd -P "$BIN/.." && pwd)"
+export FORGE_ROOT
+
+. "$BIN/lib.sh"
+
+[ -d "$FORGE_ROOT/skills" ] || {
+  echo "forge: cannot locate skills at $FORGE_ROOT/skills" >&2
+  exit 3
+}
+
+usage() { echo "usage: forge <idea|grill|tracer|prd|handoff|ls> [args]" >&2; }
+
+verb="${1:-}"; [ $# -gt 0 ] && shift
+
+case "$verb" in
+  ""|-h|--help|help)
+    usage
+    [ -z "$verb" ] && exit 2 || exit 0
+    ;;
+  *)
+    echo "forge: unknown verb '$verb'" >&2
+    usage
+    exit 2
+    ;;
+esac
