@@ -8,11 +8,16 @@
 set -uo pipefail
 C="$(dirname "$0")/check-artifact.sh"
 TMP=$(mktemp -d)
+PROJ="$TMP/proj"
+mkdir -p "$PROJ/src"
+seq 420 > "$PROJ/src/trainer.py"   # so src/trainer.py:412 resolves
+seq 100 > "$PROJ/src/loop.py"      # so src/loop.py:88 resolves
+seq 50  > "$PROJ/src/real.py"      # a small file for the new fixtures
 pass=0; fail=0
 
 check() { # name, expected_code, content
   printf '%s\n' "$3" > "$TMP/research.md"
-  bash "$C" "$TMP/research.md" >/dev/null 2>&1
+  bash "$C" "$TMP/research.md" "$PROJ" >/dev/null 2>&1
   actual=$?
   if [ "$actual" -eq "$2" ]; then echo "PASS: $1"; pass=$((pass+1));
   else echo "FAIL: $1 (expected $2, got $actual)"; fail=$((fail+1)); fi
@@ -76,6 +81,61 @@ check "refuses when a section is missing"      1 '# Research: thing
 Long enough body here to clear the length bar, with plenty of words so that the thinness
 check does not trip, and yet the required Question and Constraints headings are simply
 not present anywhere in this document at all, which should be caught by the structure check.'
+
+BODY='## Question this research must answer
+Does the loader expose a hook we can use without forking it?
+
+## Constraints discovered
+The callback fires after the optimizer step, so pre-step state is unreachable there. This is a very important constraint.
+
+## Open questions
+Whether two runs fit in VRAM. Does not block. We need to make sure we have enough words here to clear the eighty-word thinness floor reliably without any issues.'
+
+# REFUSE: repo-relative cite to a file that does not exist
+check "refuses a fabricated (nonexistent) file:line"  1 "# Research: ghost
+
+## Findings
+The hook lives at src/ghost.py:5 and fires on every step, plenty of words here to clear
+the thinness floor so the only thing that can trip is the resolve check itself.
+
+$BODY"
+
+# REFUSE: repo-relative cite whose line is out of range
+check "refuses an out-of-range line cite"             1 "# Research: oob
+
+## Findings
+The relevant call is at src/real.py:999, and here is enough additional prose to clear the
+eighty-word thinness floor so that the out-of-range line is the only possible failure.
+
+$BODY"
+
+# ACCEPT: repo-relative cite that resolves
+check "ACCEPTS a resolvable file:line cite"           0 "# Research: ok
+
+## Findings
+The hook is at src/real.py:10, confirmed by reading it, with enough surrounding words here
+to clear the thinness floor so a passing resolve leaves nothing else to trip on.
+
+$BODY"
+
+# REFUSE: a backtick-wrapped file:line is STILL a cite and is still checked (spec clarification).
+# The backticks are escaped (\`) because the fixture is a double-quoted bash string.
+check "refuses a backtick-wrapped fabricated cite"    1 "# Research: bt
+
+## Findings
+The hook is at \`src/ghost.py:7\` per the loader, and here is enough additional prose to clear
+the eighty-word thinness floor so the backtick-wrapped unresolvable cite is the only failure.
+
+$BODY"
+
+# ACCEPT: only exempt cites (absolute path + URL) — never checked for resolution
+check "ACCEPTS exempt cites (absolute path and URL)"  0 "# Research: exempt
+
+## Findings
+See /usr/lib/python3.11/thing.py:9 and https://example.com/x.py:88 for the upstream behavior,
+with enough words here to clear the thinness floor so the exemptions are what is under test.
+
+$BODY"
 
 rm -rf "$TMP"
 echo "---"; echo "passed=$pass failed=$fail"
