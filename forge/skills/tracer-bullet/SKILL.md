@@ -139,9 +139,8 @@ Update the row:
   if criterion 6 came back NO. **A `go` row with an empty `Loop` column is invalid and
   `/prd` will refuse it** — that is criterion 6's mechanical enforcement.
   **Also set `Scope`** — see below. A `go` row with an empty `Scope` is refused by `/handoff`.
-- **KILL** → `Status: killed`, and write the reason in `Verdict / Why`. Then **delete the
-  tracer code.** Keeping it is how a killed idea returns as a half-finished folder.
-- **PARK** → `Status: parked`, and record what would have to change to revive it.
+- **KILL** → `Status: killed`. Write the reason in `Verdict / Why` using the mandatory structured format: `[Assumption: X] [Verdict: Y] [Revive: Z] [Audience: W]`. **CRITICAL:** Do NOT drop load-bearing execution specifics (test names, thresholds, marker strings, PR/branch numbers) by paraphrasing them into generic verbs. The Revive/Verdict brackets must retain the exact handles needed to restart the work. Then **delete the tracer code.** Keeping it is how a killed idea returns as a half-finished folder.
+- **PARK** → `Status: parked`. Record the block using the same mandatory `[Assumption] [Verdict] [Revive] [Audience]` format, preserving all load-bearing handles.
 
 ## On GO, also set Scope — `solo` or `split`
 

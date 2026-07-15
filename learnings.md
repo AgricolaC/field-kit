@@ -1,5 +1,7 @@
 # learnings.md
 
+> **SCOPE GUARDRAIL:** Entries must be scoped to plugin/sync/forge mechanics and axioms. Do not log project-specific learnings here.
+
 Append-only. `axiom-compounder` writes here. Every entry is a rule paid for with debugging time.
 
 ---

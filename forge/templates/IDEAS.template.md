@@ -27,4 +27,4 @@ Column meanings:
 
 | ID | Date | Pitch (one line) | Status | Type | Loop | Verdict / Why | Scope | Project |
 |----|------|------------------|--------|------|------|---------------|-------|---------|
-| EX-1 | 2026-07-13 | Example row — delete me | killed | tool | closed | Riskiest assumption failed: API had no such hook | | |
+| EX-1 | 2026-07-13 | Example row — Law 1 accept-case fixture | parked | tool | closed | [Assumption: Codex implicit-trigger rate and sandbox-survival holds.] [Verdict: Untested/Parked — blocked on interactive auth ('codex login'). Mechanical port completed, confirmed via TRACER-MARKER-1943c4fc.] [Revive: run 'codex login', then execute A1 (need 4/5), A2 (refuse-success-on-broken-script), and R1 (Law 2 bias check).] [Audience: Terminal users] | solo | claude-kit |
