@@ -56,6 +56,20 @@ out=$(FORGE_LEDGER="$FIX" bash "$FORGE" ls claude-kit 2>&1); rc=$?
 check "ls exits 0" "0" "$rc"
 check "ls shows T1 under claude-kit" "1" "$(echo "$out" | grep -c '^  *T1 ')"
 
+# --- Task 4: cognitive verbs ---
+check "idea emits idea-ledger skill" "name: idea-ledger" \
+      "$(FORGE_LEDGER="$FIX" bash "$FORGE" idea | grep -m1 '^name: idea-ledger')"
+
+g=$(FORGE_LEDGER="$FIX" bash "$FORGE" grill T1)
+check "grill emits grill skill" "name: grilling-a-spec" "$(echo "$g" | grep -m1 '^name: grilling-a-spec')"
+check "grill includes resolved row" "1" "$(echo "$g" | grep -c '| T1 |')"
+
+check "tracer emits tracer skill" "name: tracer-bullet" \
+      "$(FORGE_LEDGER="$FIX" bash "$FORGE" tracer T1 | grep -m1 '^name: tracer-bullet')"
+
+FORGE_LEDGER="$FIX" bash "$FORGE" grill >/dev/null 2>&1
+check "grill without id exits 2" "2" "$?"
+
 echo
 echo "dispatch: $pass passed, $fail failed"
 exit $fail

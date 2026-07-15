@@ -34,6 +34,16 @@ case "$verb" in
   ls)
     exec bash "$FORGE_ROOT/scripts/view.sh" "$@"
     ;;
+  idea)
+    print_skill idea-ledger
+    ;;
+  grill|tracer)
+    id="${1:-}"
+    [ -n "$id" ] || { echo "forge $verb: need an idea id" >&2; usage; exit 2; }
+    dir=grilling-a-spec
+    [ "$verb" = tracer ] && dir=tracer-bullet
+    print_cognitive "$dir" "$id"
+    ;;
   *)
     echo "forge: unknown verb '$verb'" >&2
     usage
