@@ -34,6 +34,7 @@ Logging is not starting. Go back to what you were doing.
 ## You want to actually build one
 
 ```
+/forge:ls [tag]     # Project-scoped view of the ledger. Shows tag counts, or filters by tag.
 /grill   IDEA-3     # 30–45 min. Produces: the falsifiable riskiest assumption + a named audience. Then stops.
 /tracer  IDEA-3     # Hard timebox. Produces: GO / KILL / PARK, backed by evidence. Not a prototype — a DECISION.
                     #   On GO it also sets Scope: solo or split.
@@ -115,6 +116,8 @@ ledger, seeded from `forge/templates/IDEAS.template.md`.
 Status vocabulary is a contract (`gate.sh` parses it):
 `logged` → `grilled` → `tracer` → `go` | `killed` | `parked` → `building` → `shipped`
 
+The ledger has 10 columns. The final column (field 10) is **Project**, which holds comma-separated kebab-case tags. This enables project-scoped views (`/forge:ls [tag]`) so working in one project doesn't surface another project's ideas. Legacy/untagged rows surface in every view.
+
 ---
 
 # Maintenance — read this before debugging anything
@@ -185,6 +188,8 @@ bash forge/scripts/test_all.sh
 | `test_handoff` | tri-state routing — split / solo / refuse |
 | `test_artifact` | research-shaped emptiness from the cheap harness |
 | `test_rework` | metric 2 is computable |
+| `test_view` | project-scoped ledger filters (no silent row dropping, untagged rows surface) |
+| `test_portable` | foreign-root / env-var resolution logic |
 
 **The gates are the product.** If a suite is red, the kit is not "mostly working" — it is a set of
 suggestions, and you already have plenty of those.
