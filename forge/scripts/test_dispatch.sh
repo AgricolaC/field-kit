@@ -51,6 +51,11 @@ ln -s "$ROOT/bin/forge" "$TMP/forge-link"
 FORGE_LEDGER="$FIX" bash "$TMP/forge-link" grill T1 >/dev/null 2>&1
 check "symlinked invocation resolves root (not 3)" "0" "$( [ $? -eq 3 ] && echo 1 || echo 0 )"
 
+# --- Task 3: ls passthrough ---
+out=$(FORGE_LEDGER="$FIX" bash "$FORGE" ls claude-kit 2>&1); rc=$?
+check "ls exits 0" "0" "$rc"
+check "ls shows T1 under claude-kit" "1" "$(echo "$out" | grep -c '^  *T1 ')"
+
 echo
 echo "dispatch: $pass passed, $fail failed"
 exit $fail

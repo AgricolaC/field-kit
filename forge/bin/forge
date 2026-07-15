@@ -31,6 +31,9 @@ case "$verb" in
     usage
     [ -z "$verb" ] && exit 2 || exit 0
     ;;
+  ls)
+    exec bash "$FORGE_ROOT/scripts/view.sh" "$@"
+    ;;
   *)
     echo "forge: unknown verb '$verb'" >&2
     usage
