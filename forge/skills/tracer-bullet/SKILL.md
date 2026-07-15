@@ -126,10 +126,10 @@ Record exactly one:
 The verdict is not real until it is in the ledger of record. Resolve its path with:
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh"
+bash "${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge}/scripts/init-ledger.sh"
 ```
 
-Never a relative path, and never a path under `${CLAUDE_PLUGIN_ROOT}` itself — the plugin copy in
+Never a relative path, and never a path under `${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge}` itself — the plugin copy in
 `~/.claude/plugins/cache/` is destroyed on every sync, and a verdict written there is a verdict
 you will lose.
 

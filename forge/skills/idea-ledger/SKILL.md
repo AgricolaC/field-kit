@@ -24,7 +24,7 @@ All of that is downstream, and doing it here is failure mode A wearing a product
 **Never a relative path, and never a path inside the plugin.** Resolve it — every time — with:
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh"
+bash "${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge}/scripts/init-ledger.sh"
 ```
 
 which echoes the ledger path and seeds it on first use. It resolves `$FORGE_LEDGER` if set,

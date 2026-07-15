@@ -136,7 +136,7 @@ anything in this repo, run `scripts/sync.sh` — `claude plugin update` compares
 2026-07-13: `update` printed "already at the latest version" and did not copy the edit.)
 
 The ledger of record is **`${FORGE_LEDGER:-~/.claude/forge/IDEAS.md}`**, resolved by
-`${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh`. It lives OUTSIDE the plugin because `sync.sh`
+`${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge}/scripts/init-ledger.sh`. It lives OUTSIDE the plugin because `sync.sh`
 destroys the cached copy on every edit. Set `FORGE_LEDGER` to a git-tracked file to version it.
 
 View it per-project with `/forge:ls [tag]` (backed by `scripts/view.sh`). One file,

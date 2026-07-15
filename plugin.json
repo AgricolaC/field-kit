@@ -1,0 +1,4 @@
+{
+  "name": "claude-kit",
+  "skills": ["forge/skills", "axiom/skills"]
+}

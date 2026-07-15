@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # init-ledger.sh — resolve the ledger of record, seeding it on first use. Echoes the path.
 #
-# WHY THE LEDGER CANNOT LIVE IN THE PLUGIN: ${CLAUDE_PLUGIN_ROOT} points into the version-keyed
+# WHY THE LEDGER CANNOT LIVE IN THE PLUGIN: ${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge} points into the version-keyed
 # plugin cache, and the cache is a COPY that sync.sh destroys and recreates on every edit. A
 # ledger written there vanishes the first time you fix a typo in a skill. That is not
 # hypothetical — see learnings.md, "the ledger of record".
