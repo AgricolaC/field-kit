@@ -90,8 +90,8 @@ A component whose job is to say "no" will hide a total failure behind a green re
 ## 2026-07-13 — The ledger cannot live where the plugin runs
 
 **Rule:** the ledger of record is `${FORGE_LEDGER:-~/.claude/forge/IDEAS.md}`, resolved at every
-call site by `${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh`. Never a relative path, and never a
-path under `${CLAUDE_PLUGIN_ROOT}`.
+call site by `${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge}/scripts/init-ledger.sh`. Never a relative path, and never a
+path under `${CLAUDE_PLUGIN_ROOT:-$HOME/dev/claude-kit/forge}`.
 
 **Why:** the plugin executes from `~/.claude/plugins/cache/claude-kit/forge/<version>/`, and
 `sync.sh` destroys and recreates that directory on every edit. A skill told to append to a
@@ -335,3 +335,25 @@ objections per side before trusting the verdict. N-to-zero is a smell independen
 N objections are — and separately, when relaying a reviewer's finding onward, keep its epistemic
 bucket honest: "the option was never offered" (refuted) and "the option was offered then
 abandoned" (confirmed, narrower) are different claims, and only one of them was true here.
+
+---
+
+## Pipe-injection in ledger rows: positional field extraction over a delimiter the data can contain
+
+**Confirmed bug (2026-07-15, gate-stress-test).** The gates parse ledger rows with `awk -F'|'` and
+read columns by fixed position (Status = field 5, Loop = field 7). But `|` is the markdown-table
+delimiter AND is allowed inside free-text cells. A pitch containing a pipe — e.g. `"Rust | Go
+benchmark"`, which the `idea-ledger` skill will happily write verbatim (it only forbids pipes in
+the Project tag, not the pitch) — shifts every column after it. Common outcome: a *false-refuse* (a
+real `go` idea blocked). Dangerous outcome, reproduced: a crafted killed-idea row read as `go |
+closed` and **passed the PRD gate** — the exact Law-1 accept-case failure the kit exists to prevent.
+
+**Fixed in `gate.sh` only:** the gate now reads the header's column count live and REFUSES any row
+whose column count differs (fail closed, and it survives new columns being appended). Regression-
+checked against the real 10-column ledger + a new accept/reject fixture in `test_gate.sh`.
+
+**STILL VULNERABLE (same `awk -F'|'` idiom, not yet fixed):** `prd-gate.sh`, `handoff.sh`,
+`view.sh`. This is one systemic defect wearing four costumes. The durable fix is belt-and-suspenders:
+strip/forbid `|` in the pitch on write (idea-ledger skill) AND the fail-closed column-count guard on
+read in every gate. Each read-side fix must ship with a Law-1 fixture (the pipe-injected row it must
+now refuse, plus a legit row it must still accept).

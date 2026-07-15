@@ -22,7 +22,7 @@ fi
 
 [ -f "$LEDGER" ] || {
   echo "REFUSE: ledger not found: $LEDGER" >&2
-  echo "        Seed it with: bash \"\${CLAUDE_PLUGIN_ROOT}/scripts/init-ledger.sh\"" >&2
+  echo "        Seed it with: bash \"\${CLAUDE_PLUGIN_ROOT:-\$HOME/dev/claude-kit/forge}/scripts/init-ledger.sh\"" >&2
   exit 1
 }
 
@@ -37,6 +37,20 @@ row=$(awk -F'|' -v id="$ID" '
 ' "$LEDGER")
 
 [ -n "$row" ] || { echo "REFUSE: no ledger row for '$ID'. Run /idea first." >&2; exit 1; }
+
+# A '|' inside any free-text cell (a pitch like "Rust | Go benchmark") shifts every column after
+# it, so a positional read of Status/Loop silently lands in the WRONG cell — and a crafted pitch
+# can make a killed idea's row read as 'go | closed' and sail through. Guard: a data row must have
+# exactly as many columns as the header. If it doesn't, it's malformed — REFUSE (fail closed)
+# rather than misread. The header count is read live, so this survives new columns being appended.
+hdr_nf=$(awk -F'|' '/^[[:space:]]*\|/{print NF; exit}' "$LEDGER")
+row_nf=$(echo "$row" | awk -F'|' '{print NF}')
+if [ -n "$hdr_nf" ] && [ "$row_nf" -ne "$hdr_nf" ]; then
+  echo "REFUSE: row for '$ID' has $row_nf columns but the header has $hdr_nf — the row is malformed." >&2
+  echo "        A '|' in a text cell (e.g. the pitch) shifts every column; the gate refuses rather" >&2
+  echo "        than misread status. Remove the pipe from the pitch, then retry." >&2
+  exit 1
+fi
 
 field() { echo "$row" | awk -F'|' -v n="$1" '{gsub(/^[ \t]+|[ \t]+$/,"",$n); print $n}'; }
 status=$(field 5)

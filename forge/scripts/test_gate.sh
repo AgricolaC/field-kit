@@ -31,6 +31,9 @@ check "ACCEPTS go with manual + plan"     0 "$HDR
 | X-1 | d | p | go | game | manual: playtest 30min weekly |  |" "X-1"
 check "ACCEPTS manual plan w/ apostrophe" 0 "$HDR
 | X-1 | d | p | go | tool | manual: check each post's replies weekly, ~10 min |  |" "X-1"
+# A '|' in the pitch shifts columns; a killed idea crafted to line up 'go | closed' must NOT pass.
+check "refuses pipe-injected false-GO"    1 "$HDR
+| X-1 | d | x | go | y | closed | z | killed | tool | closed | real |" "X-1"
 
 rm -rf "$TMP"
 echo "---"; echo "passed=$pass failed=$fail"
