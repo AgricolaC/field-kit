@@ -95,6 +95,10 @@ check "handoff split exits 0" "0" "$rc"
 check "handoff split says SPLIT" "1" "$(echo "$x" | grep -c '^SPLIT')"
 check "handoff split emits builder skill" "1" "$(echo "$x" | grep -c '^name: handoff-builder')"
 
+# --- Fix: cognitive verbs resolve CLAUDE_PLUGIN_ROOT ---
+i=$(FORGE_LEDGER="$FIX" bash "$FORGE" idea)
+check "cognitive output has no unresolved CLAUDE_PLUGIN_ROOT" "0" "$(echo "$i" | grep -c 'CLAUDE_PLUGIN_ROOT')"
+
 echo
 echo "dispatch: $pass passed, $fail failed"
 exit $fail

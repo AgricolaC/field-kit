@@ -18,7 +18,7 @@ row_lookup() {
 print_skill() {
   local f="$FORGE_ROOT/skills/$1/SKILL.md"
   [ -f "$f" ] || { echo "forge: skill not found: $f" >&2; exit 3; }
-  cat "$f"
+  sed "s|\${CLAUDE_PLUGIN_ROOT[^}]*}|$FORGE_ROOT|g" "$f"
 }
 
 # print_cognitive <skill-dir> <id> — skill body + a resolved-context footer for the host agent.
