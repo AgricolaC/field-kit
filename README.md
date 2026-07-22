@@ -1,11 +1,11 @@
-# claude-kit
+# field-kit
 
 A local Claude Code marketplace holding two plugins:
 
 | Plugin | What it does |
 |---|---|
-| **forge** | Conducts an idea from first thought to shipped code, through gates that mechanically refuse to let you skip steps. |
-| **axiom** | Mathematical rigor for ML research: formalization gates, falsification, socratic interrogation, ablation discipline. |
+| **forge** (`forge@field-kit`) | Conducts an idea from first thought to shipped code, through gates that mechanically refuse to let you skip steps. |
+| **rigor** (`rigor@field-kit`) | Mathematical rigor for ML research: formalization gates, falsification, socratic interrogation, ablation discipline. Skills still named `axiom-*` (e.g. `axiom-falsify`); they live under the `axiom/` directory on disk. |
 
 ---
 
@@ -168,13 +168,26 @@ time.
 ## Setting this up on a new machine
 
 Restoring `settings.snapshot.json` is **not sufficient** — it records *intent*, and intent is
-exactly what doesn't materialize on its own:
+exactly what doesn't materialize on its own.
+
+**Local authoring machine** (this checkout; marketplace name is `field-kit` from
+`.claude-plugin/marketplace.json`, even if the folder is still named `claude-kit`):
 
 ```bash
-claude plugin marketplace add AgricolaC/claude-kit   # the GitHub source, NOT a local path
-claude plugin install axiom@claude-kit
-claude plugin install forge@claude-kit
+claude plugin marketplace add /Users/berkcalisir/dev/claude-kit   # directory source; path may still be named claude-kit
+claude plugin install forge@field-kit
+claude plugin install rigor@field-kit
 bash scripts/check-plugins.sh            # confirm reality matches intent
+```
+
+**GitHub / second machine** (when public — use the remote that exists; marketplace **name** after
+add is `field-kit`, not the GitHub repo folder name):
+
+```bash
+claude plugin marketplace add AgricolaC/claude-kit   # or whatever remote owns marketplace.json
+claude plugin install forge@field-kit
+claude plugin install rigor@field-kit
+bash scripts/check-plugins.sh
 ```
 
 **Use the GitHub source on a second machine, not `~/dev/claude-kit`.** The local-directory
@@ -182,12 +195,16 @@ registration on *this* machine is deliberate: it's the authoring loop, and it's 
 `sync.sh` push an edit into the cache without a commit→push→update round trip. A machine that
 only *consumes* the kit has no such need and should track the remote.
 
+Skill names remain `axiom-*` under plugin `rigor` (e.g. `/axiom-falsify`); install id is
+`rigor@field-kit`.
+
 If you also want the ledger git-tracked on that machine, clone the repo and symlink it (see
 **The ledger**). Otherwise forge just seeds a fresh one and works.
 
-> ⚠️ `claude plugin uninstall` resolves by **bare name**, not by marketplace. With two plugins
-> named `axiom`, `uninstall axiom@local` removes `axiom@claude-kit` — the wrong one — and reports
-> success. Always verify `installed_plugins.json` afterward.
+> ⚠️ `claude plugin uninstall` resolves by **bare name**, not by marketplace. Prefer fully-qualified
+> ids (`uninstall rigor@field-kit`, `uninstall forge@field-kit`). With two plugins of the same bare
+> name, a bare uninstall can remove the wrong one and still report success. Always verify
+> `installed_plugins.json` afterward.
 
 ## Tests
 

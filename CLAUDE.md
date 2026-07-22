@@ -4,10 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-`claude-kit` is a personal Claude Code kit — plugins plus repo-maintenance tooling. Two plugins
-ship from here: **forge** (an idea-lifecycle workflow — log → grill → tracer → PRD → build, with
-mechanical gates between stages) and **axiom** (rigor skills for ML/research work: falsify, defend,
-compressor, referee, and more).
+**field-kit** is a personal Claude Code marketplace (repo folder may still be `claude-kit`) — plugins
+plus repo-maintenance tooling. Two plugins ship from here: **forge** (`forge@field-kit`: idea-
+lifecycle workflow — log → grill → tracer → PRD → build, with mechanical gates between stages) and
+**rigor** (`rigor@field-kit`: rigor skills for ML/research work — falsify, defend, compressor,
+referee, and more). Skills remain named `axiom-*` and live under `axiom/` on disk.
 
 `projects/` holds separate, self-contained side projects with their own `src/`, docs, and PRDs, and
 is gitignored. **This file does not cover them.** If one needs its own guidance, add a *nested*
@@ -18,8 +19,8 @@ than folding its internals into this root file.
 
 | Path | What it is |
 |---|---|
-| `forge/` | Idea-lifecycle plugin. `ROUTER.md`, `HARNESSES.md`, `bin/forge` (harness-neutral dispatcher), `commands/`, `skills/`, `scripts/` (gates + `test_*.sh`), `templates/`. |
-| `axiom/` | The rigor-skills plugin (`skills/`). |
+| `forge/` | Idea-lifecycle plugin (`forge@field-kit`). `ROUTER.md`, `HARNESSES.md`, `bin/forge` (harness-neutral dispatcher), `commands/`, `skills/`, `scripts/` (gates + `test_*.sh`), `templates/`. |
+| `axiom/` | On-disk home of the **rigor** plugin (`rigor@field-kit`); skill names stay `axiom-*`. |
 | `scripts/` | Repo-maintenance tooling: `sync.sh`, `check-plugins.sh`. |
 | `learnings.md` | Compounding log of hard-won gotchas (plugins, sync, forge mechanics). |
 | `.claude/` | Repo-local settings live here (`settings.local.json`). |
@@ -70,15 +71,15 @@ bash forge/scripts/test_gate.sh     # a single suite
 Suites in `test_all.sh`: `gate`, `prd_gate`, `handoff`, `artifact`, `rework`, `view`,
 `portable`, `dispatch`.
 
-**After editing anything under `forge/` or `axiom/`, run `scripts/sync.sh`.** The plugin runs from a
-**copy** in `~/.claude/plugins/cache/`, keyed by version — *not* a live mount. `claude plugin update`
-compares version *numbers*, not file contents, so it reports "already at the latest version" and
-keeps serving the stale copy. `sync.sh` uninstall+reinstalls to force a fresh copy; skills reload in
-a **new** session.
+**After editing anything under `forge/` or `axiom/` (the rigor plugin tree), run `scripts/sync.sh`.**
+The plugin runs from a **copy** in `~/.claude/plugins/cache/`, keyed by version — *not* a live mount.
+`claude plugin update` compares version *numbers*, not file contents, so it reports "already at the
+latest version" and keeps serving the stale copy. `sync.sh` uninstall+reinstalls to force a fresh
+copy; skills reload in a **new** session.
 
-**Axiom skill descriptions:** frontmatter `description` is always-on ambient cost. Keep it to when /
-triggers / disambiguation only; procedure stays in the skill body. After axiom (or forge) edits, run
-`scripts/sync.sh` and start a **new** session.
+**rigor (`axiom-*`) skill descriptions:** frontmatter `description` is always-on ambient cost. Keep
+it to when / triggers / disambiguation only; procedure stays in the skill body. After rigor/axiom
+(or forge) edits, run `scripts/sync.sh` and start a **new** session.
 
 **When a skill won't fire,** run `scripts/check-plugins.sh` before debugging anything else. Plugin
 state has three layers that drift silently: the living plan (`settings.snapshot.json`), live
