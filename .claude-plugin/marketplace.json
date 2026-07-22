@@ -1,12 +1,12 @@
 {
-  "name": "claude-kit",
+  "name": "field-kit",
   "owner": {
     "name": "Berk",
     "email": "ahmetberkc2000@gmail.com"
   },
   "plugins": [
     {
-      "name": "axiom",
+      "name": "rigor",
       "source": "./axiom",
       "description": "Mathematical rigor toolkit for ML research: formalization gates, falsification, socratic interrogation, and ablation discipline"
     },
