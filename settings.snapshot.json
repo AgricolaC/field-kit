@@ -1,27 +1,19 @@
 {
-  "_comment": "POINT-IN-TIME SNAPSHOT taken 2026-07-13. This is a reference copy, NOT a live config. Do not symlink or copy ~/.claude/settings.json into this repo — see .gitignore. Re-snapshot by hand, transcribing only the keys below.",
-  "_comment_scope": "Captures the plugin keys only (model/theme/effort omitted as personal). Secrets, env, and permissions are deliberately NOT mirrored here.",
-  "_comment_restore": "THIS FILE DECLARES INTENT, NOT RUNTIME STATE. Restoring it is NOT sufficient. enabledPlugins/extraKnownMarketplaces are declarations; the runtime reads ~/.claude/plugins/known_marketplaces.json + installed_plugins.json, which do NOT materialize on their own. After restoring, you MUST run: `claude plugin marketplace add ~/dev/claude-kit` then `claude plugin install axiom@claude-kit forge@claude-kit` (one at a time). Skipping this reproduces exactly the failure that opened the 2026-07-13 session: enable flags pointing at plugins the runtime had never heard of, and not one skill loading.",
-  "_comment_verify": "Then run `bash scripts/check-plugins.sh` to confirm runtime reality matches this intent.",
+  "_comment": "LIVING PLAN of the user-global plugin set. Not a live config and not a historical archive — refresh this file in the same session whenever you install, uninstall, or flip a user-scoped plugin.",
+  "_comment_scope": "User-global enabledPlugins + extraKnownMarketplaces only. Model/theme/effort are personal and omitted. Project-local enables (.claude/settings.local.json) are OUT OF SCOPE — check-plugins will not and should not track them.",
+  "_comment_protocol": "After any global plugin change: (1) update this file to match ~/.claude/settings.json enabledPlugins for the global set, (2) run bash scripts/check-plugins.sh until OK. Do not leave the snapshot stale on purpose.",
+  "_comment_restore": "THIS FILE DECLARES INTENT, NOT RUNTIME STATE. Restoring the keys is not enough. After copying intent into settings.json you MUST still: claude plugin marketplace add ~/dev/claude-kit (if needed), then claude plugin install <plugin>@<marketplace> for each enabled entry. Skipping that reproduces the 2026-07-13 failure: enable flags pointing at plugins the runtime never installed.",
+  "_comment_verify": "bash scripts/check-plugins.sh — diffs this plan vs live settings vs installed_plugins.json + known_marketplaces.json.",
 
   "enabledPlugins": {
     "superpowers@claude-plugins-official": true,
-    "superpowers@superpowers-marketplace": false,
     "github@claude-plugins-official": true,
     "context7@claude-plugins-official": true,
-    "skill-creator@claude-plugins-official": true,
-    "plugin-dev@claude-plugins-official": true,
-    "security-guidance@claude-plugins-official": true,
     "hookify@claude-plugins-official": true,
-    "code-simplifier@claude-plugins-official": false,
     "claude-md-management@claude-plugins-official": true,
-    "code-review@claude-plugins-official": false,
-    "pr-review-toolkit@claude-plugins-official": true,
-    "explanatory-output-style@claude-plugins-official": true,
-    "learning-output-style@claude-plugins-official": true,
-    "vercel@claude-plugins-official": false,
+    "forge@claude-kit": true,
     "axiom@claude-kit": true,
-    "forge@claude-kit": true
+    "security-guidance@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "claude-kit": {

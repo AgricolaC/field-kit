@@ -86,8 +86,15 @@ at the worst possible moment.
 | 6 | PRD | Claude, **strongest** | **free** | `superpowers:brainstorming` via `/prd` | `PRD.md` |
 | 7 | Kanban | Claude, strong | moderate | `superpowers:writing-plans` | tickets + contract tests + **skeletons** |
 | 8 | Implement | cheap; fresh ctx/ticket | **ruthless** | `superpowers:executing-plans`, `subagent-driven-development`, `using-git-worktrees` | tests green |
-| 9 | QA + review | Claude, **strongest**, **fresh context** | free | `pr-review-toolkit` agents, `axiom-referee` | human sign-off |
+| 9 | QA + review | Claude, **strongest**, **fresh context** | free | `superpowers:requesting-code-review`, `axiom-referee` | human sign-off |
 | 10 | Codify | Claude, cheap | cheap | `axiom-compounder` | `learnings.md` |
+
+**Stage 9 — deep review (optional, not ambient).** Default review is
+`superpowers:requesting-code-review` (one subagent). For a hard PR — multi-file risk, error-handling
+surface, type design, or test-gap anxiety — temporarily install
+`pr-review-toolkit@claude-plugins-official`, run `/review-pr` (or named agents), then uninstall.
+Do **not** leave it user-global: six specialist agents with proactive descriptions tax every session
+and push multi-agent review into ordinary turns.
 
 ### OPEN ITEM (a gap, not a plan) — Stage 9 varies the CONTEXT, but not the MODEL
 

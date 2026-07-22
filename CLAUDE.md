@@ -28,6 +28,33 @@ Note: live Claude Code config files (`settings.json`, `.claude/settings.json`) a
 purpose — see `.gitignore`. Never commit a live config into the repo; only `settings.snapshot.json`
 is a deliberate reference artifact.
 
+### Snapshot protocol (living plan)
+
+`settings.snapshot.json` is the **living plan** of the **user-global** plugin set — not an archive
+and not runtime state.
+
+- **In scope:** user-scoped `enabledPlugins` + `extraKnownMarketplaces`.
+- **Out of scope:** project-local enables in `.claude/settings.local.json` (kit meta tools,
+  portfolio stack, etc.).
+- **When to refresh:** same session as any global install / uninstall / enable flip. Then run
+  `bash scripts/check-plugins.sh` until it reports OK.
+- **Restore** is still two steps: copy intent into `~/.claude/settings.json`, then actually
+  `claude plugin install` each enabled plugin (declarations do not install).
+
+### Skill routing (collision note)
+
+When more than one skill could match, pick by utterance class — do not stack them:
+
+| Utterance class | First skill | Stop condition |
+|---|---|---|
+| New **product** idea ("I have an idea", "what if I built", "I want to make") | `forge:idea-ledger` | Log and stop — no research, design, or planning unless the user advances a ledger row |
+| New **ML/math mechanism** ("implement" a loss, architecture, algorithm) | `axiom-formalize` | Spec + user approval before code |
+| **Feature** work in an existing codebase | `superpowers` (brainstorming → plans → TDD) | Normal build loop |
+
+Forge log-only wins over brainstorming/formalize on pure idea capture. Do not formalize or
+brainstorm past a forge log unless the user is clearly past the kill gates (named IDEA, grill,
+tracer GO).
+
 ## Working on the kit
 
 **Use the dispatcher locally:** test commands via `bash forge/bin/forge <verb>`.
@@ -48,8 +75,9 @@ keeps serving the stale copy. `sync.sh` uninstall+reinstalls to force a fresh co
 a **new** session.
 
 **When a skill won't fire,** run `scripts/check-plugins.sh` before debugging anything else. Plugin
-state has two sources of truth — declared intent vs. installed reality — and they drift apart
-silently; the script diffs them and prints the fix.
+state has three layers that drift silently: the living plan (`settings.snapshot.json`), live
+intent (`~/.claude/settings.json`), and runtime install (`installed_plugins.json` /
+`known_marketplaces.json`). The script diffs them and prints the fix.
 
 **The forge ledger of record** lives at `${FORGE_LEDGER:-~/.claude/forge/IDEAS.md}`, resolved by
 `forge/scripts/init-ledger.sh`. It lives *outside* the plugin because `sync.sh` destroys the cached

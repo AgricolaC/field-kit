@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
-# check-plugins.sh — does plugin REALITY match plugin INTENT?
+# check-plugins.sh — does the LIVING PLAN match live INTENT and runtime REALITY?
 #
-# Plugin state has two sources of truth and they diverge silently in BOTH directions:
+# Three layers (project-local .claude/settings.local.json is deliberately out of scope):
 #
+#   PLAN     settings.snapshot.json          living plan of the user-global set
 #   INTENT   ~/.claude/settings.json         enabledPlugins / extraKnownMarketplaces
-#   REALITY  ~/.claude/plugins/installed_plugins.json + known_marketplaces.json
+#   REALITY  plugins/installed_plugins.json + known_marketplaces.json
 #
-# settings.json only DECLARES. Nothing materializes it. So you get two failure shapes:
-#   - enabled-but-not-installed  -> the flag points at a plugin the runtime never heard of,
-#                                   and not one skill loads. No restart fixes it. (2026-07-13)
-#   - flipped-underneath-you     -> a plugin silently goes false and you never notice.
+# settings.json only DECLARES. Nothing materializes it. Failure shapes:
+#   - plan↔intent drift          -> snapshot not refreshed, or live flipped under you
+#   - enabled-but-not-installed  -> flag points at a plugin the runtime never installed
+#                                   (2026-07-13: zero skills load; restart does not fix it)
+#   - marketplace missing        -> install cannot resolve
 #
+# Protocol: after any global plugin change, update settings.snapshot.json and re-run this.
 # Both cost a debugging session. This costs five seconds. Run it whenever something feels off.
 set -uo pipefail
 # Lives at repo root (scripts/), NOT inside a plugin. It reads settings.snapshot.json, which is a
@@ -38,13 +41,20 @@ intent   = settings.get("enabledPlugins", {})
 declared = snapshot.get("enabledPlugins", {})
 problems = 0
 
-# 1. Has INTENT drifted from the plan? (the "flipped underneath you" case)
+# 1. Has live INTENT drifted from the living PLAN?
 for name, want in declared.items():
     got = intent.get(name)
     if got is None:
         print(f"  DRIFT  {name}: absent from settings.json (plan says {want})"); problems += 1
     elif got != want:
         print(f"  DRIFT  {name}: settings.json says {got}, plan says {want}"); problems += 1
+
+# 1b. Live has a global enable the plan does not know about? (forgot to refresh snapshot)
+for name, on in intent.items():
+    if on and name not in declared:
+        print(f"  DRIFT  {name}: enabled in settings.json but absent from living plan"
+              f" — refresh settings.snapshot.json")
+        problems += 1
 
 # 2. Has REALITY drifted from intent? (the "enabled but never installed" case — the big one)
 for name, on in intent.items():
@@ -61,7 +71,7 @@ for mk in snapshot.get("extraKnownMarketplaces", {}):
         print(f"  BROKEN marketplace '{mk}' declared but not registered with the runtime.")
         problems += 1
 
-print("  OK — runtime reality matches declared intent." if not problems
-      else f"\n  {problems} problem(s). Intent and reality have diverged.")
+print("  OK — living plan, live intent, and runtime reality agree." if not problems
+      else f"\n  {problems} problem(s). Plan, intent, and reality have diverged.")
 sys.exit(1 if problems else 0)
 PY
