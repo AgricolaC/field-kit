@@ -1,6 +1,6 @@
 ---
 name: axiom-falsify
-description: Use when making any claim that code "works", "passes", or "is done", or when asked to "test this", "verify it", "run it", "prove it". This skill goes beyond verification-before-completion by mandating terminal-verified proof and a specific claim escalation ladder — Claude cannot declare success, only the terminal can. Use for any non-trivial code correctness claim.
+description: Use on any claim that code "works", "passes", or "is done", or when asked to "test this", "verify it", "run it", "prove it". Terminal-verified proof only — Claude cannot declare success. Stronger than generic verification-before-completion; use for non-trivial correctness claims.
 ---
 
 # axiom-falsify — Empirical Auditor

@@ -1,6 +1,6 @@
 ---
 name: axiom-align
-description: Use when a paper, pseudocode, theorem, or algorithm spec exists alongside code and you need to verify fidelity — or when writing new code from a source. Trigger on phrases like "does this match the paper", "implement Algorithm 2", "cite which equation each line comes from", "check if the code follows the paper". Distinct from code-review (which checks quality) and axiom-falsify (which checks if code runs): this checks referential fidelity between code and an external source.
+description: Use when verifying or writing code against a paper, pseudocode, theorem, or algorithm spec. Triggers: "does this match the paper", "implement Algorithm N", "cite which equation", "check if the code follows the paper". Referential fidelity only — not quality review and not runtime proof (axiom-falsify).
 ---
 
 # axiom-align — Code ↔ Source Reconciliation

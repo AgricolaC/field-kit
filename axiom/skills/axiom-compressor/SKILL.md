@@ -1,6 +1,6 @@
 ---
 name: axiom-compressor
-description: Use when the conversation grows long, when shifting from conceptual research to active code implementation, when the user says "let's start fresh", "new session", "context dump", or "compress this", or when there are more than 3 distinct unresolved threads. This skill halts the current thread, performs a compression cycle, and outputs a single dense prompt the user can paste into a fresh session. A bloated context is a degraded reasoner; compression is discipline.
+description: Use when context is long, shifting from research to implementation, there are >3 unresolved threads, or the user says "start fresh", "new session", "context dump", "compress this". Halts the thread and outputs one dense pasteable restart prompt.
 ---
 
 # axiom-compressor — Context Compressor

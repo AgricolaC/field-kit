@@ -1,6 +1,6 @@
 ---
 name: axiom-ablate
-description: Use when designing or auditing code that contains multiple mechanisms stacked together (normalizations, auxiliary losses, regularizers, stability tricks, architectural embellishments) and you need to make each independently toggleable for ablation studies. Trigger on "make this ablatable", "I need to run ablations", "which part is load-bearing", "add config flags for each mechanism". This skill is code-design only — it makes ablations a config change rather than a refactor, but does not decide which ablations to run.
+description: Use when multi-mechanism code (normalizations, aux losses, regularizers, stability tricks, architectural extras) needs independent toggles for ablation studies. Triggers: "make this ablatable", "run ablations", "which part is load-bearing", "add config flags for each mechanism". Code-design only — does not choose which ablations to run.
 ---
 
 # axiom-ablate — Ablation-Ready Code Design

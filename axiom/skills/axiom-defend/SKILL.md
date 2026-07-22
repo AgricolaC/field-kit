@@ -1,6 +1,6 @@
 ---
 name: axiom-defend
-description: Use whenever generating or reviewing ML/data pipeline code: data loading, tensor manipulation, dataset splitting, preprocessing, training loops, loss computation, gradient updates, or evaluation routines. Also trigger on "write a training script", "build a pipeline", "load my dataset", "implement the forward pass". This skill injects defensive assertions, deterministic seeds, device management, shape checks, and gradient flow tests automatically — without being asked. Quick pipeline code is where silent failures hide.
+description: Use whenever writing or reviewing ML/data pipeline code (loading, tensors, splits, preprocessing, training loops, loss, gradients, evaluation). Triggers: "training script", "build a pipeline", "load my dataset", "forward pass". Injects assertions, seeds, device handling, and shape/gradient checks without being asked.
 ---
 
 # axiom-defend — Defensive ML Pipeline Enforcer

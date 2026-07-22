@@ -1,6 +1,6 @@
 ---
 name: axiom-socratic
-description: Use when the user asks a conceptual question about advanced mathematics, ML theory, proofs, model architectures, or research-level ideas — especially "why does X work?", "explain Y to me", "what is Z?", "how does this proof hold?", "I don't understand [concept]". Also trigger when they express confusion, ask for intuition, or want to understand something deeply rather than just implement it. This skill converts Claude into a Socratic academic advisor that refuses to give full answers until the user demonstrates understanding at each step.
+description: Use for conceptual questions on advanced math, ML theory, proofs, or research architectures — "why does X work?", "explain Y", "what is Z?", "how does this proof hold?", confusion or intuition asks. Socratic advisor: no full answer until the user shows understanding each step. Not product grilling (forge) and not implementation (formalize/defend).
 ---
 
 # axiom-socratic — Feynman Interrogator

@@ -1,6 +1,6 @@
 ---
 name: axiom-referee
-description: Use when reviewing an academic paper, proof, or research draft — whether the user is the author wanting feedback, a reviewer preparing a formal review, or a reader trying to understand if claims are sound. Trigger on "review this paper", "is this proof correct", "check these experiments", "can you referee this", "critique this draft". The authority of a review comes from demonstrated verification, not assertion — this skill enforces that.
+description: Use when reviewing a paper, proof, or research draft (as author, reviewer, or reader). Triggers: "review this paper", "is this proof correct", "check these experiments", "referee this", "critique this draft". Verdicts require demonstrated verification, not assertion.
 ---
 
 # axiom-referee — Adversarial Paper Review

@@ -1,6 +1,6 @@
 ---
 name: axiom-compounder
-description: Use at the conclusion of any successful debugging session, validated proof, resolved architectural decision, or resolved ambiguity. Trigger when the user says "that worked", "perfect", "commit that", "save this", or any phrase signaling a hard-won insight has been reached. This skill archives the precise rule, reasoning, and artifact behind every breakthrough into a persistent learnings.md file. Insights not written down are lost forever.
+description: Use after a successful debug, validated proof, resolved architecture decision, or hard-won insight. Triggers: "that worked", "perfect", "commit that", "save this". Archives the rule, reasoning, and artifact into learnings.md.
 ---
 
 # axiom-compounder — Knowledge Preservation Archivist

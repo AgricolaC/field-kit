@@ -1,6 +1,6 @@
 ---
 name: axiom-formalize
-description: Use BEFORE writing any implementation code when a new algorithm, loss function, model architecture, graph transformation, or mathematical operation is introduced — even casually. Trigger when the user says "implement X", "can you code Y", "how does Z work" for any non-trivial ML/math concept. This skill locks implementation until the math is fully specified and the user has explicitly approved it. Never skip this skill to "just show a quick example" — there are no quick examples in rigorous research.
+description: Use BEFORE implementing any new ML/math concept (algorithm, loss, architecture, graph transform, mathematical op) — even casually. Triggers: "implement X", "can you code Y", "how does Z work" for research/math (not product UI). Locks code until the math is specified and the user approves. No "quick examples."
 ---
 
 # axiom-formalize — Math-Before-Code Gate
