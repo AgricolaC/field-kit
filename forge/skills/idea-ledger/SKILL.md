@@ -38,6 +38,10 @@ it lives outside the plugin, and why you ask the script where it is instead of a
 ## Procedure
 
 1. Ask ONLY for the one-line pitch, if not already obvious from what the user said.
+   **Pitch cells may not contain `|`.** The ledger is a pipe-delimited markdown table; a pipe
+   inside Pitch (or any free-text cell) shifts every column after it and can forge a false
+   Status/Loop for the gates. Before writing: replace `|` with `/` or `or` (e.g. `Rust / Go
+   benchmark`). Never write a raw pipe into a data cell.
 2. Ask ONLY the type: `research` or `tool`. (This selects kill criterion 5 later.)
 3. Derive the Project tag — do NOT ask in the normal case. Use the session repo's name
    (`basename "$(git rev-parse --show-toplevel)"`), falling back to the working directory's

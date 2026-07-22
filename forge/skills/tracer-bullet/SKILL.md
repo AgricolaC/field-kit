@@ -142,6 +142,17 @@ Update the row:
 - **KILL** → `Status: killed`. Write the reason in `Verdict / Why` using the mandatory structured format: `[Assumption: X] [Verdict: Y] [Revive: Z] [Audience: W]`. **CRITICAL:** Do NOT drop load-bearing execution specifics (test names, thresholds, marker strings, PR/branch numbers) by paraphrasing them into generic verbs. The Revive/Verdict brackets must retain the exact handles needed to restart the work. Then **delete the tracer code.** Keeping it is how a killed idea returns as a half-finished folder.
 - **PARK** → `Status: parked`. Record the block using the same mandatory `[Assumption] [Verdict] [Revive] [Audience]` format, preserving all load-bearing handles.
 
+### Density rule for terminal Verdict / Why (KILL / PARK / SHIPPED)
+
+The ledger is re-read on every `/idea` / `/grill` / `/tracer` / `/prd`. Multi-paragraph
+grill/tracer transcripts in a *terminal* row are pure token tax after the decision is made.
+
+- **One dense line** in the structured brackets above — not a session diary.
+- Keep handles (A1/A2, marker strings, revive steps). Drop narrative scaffolding
+  ("GRILL 2026-…", "Criterion 1 YES:", "the operator explicitly rejected…").
+- Kit-level insights that generalize belong in `learnings.md`, not duplicated in the cell.
+- Free-text cells still **must not contain `|`** (same rule as idea-ledger pitches).
+
 ## On GO, also set Scope — `solo` or `split`
 
 **Decide this HERE, and nowhere else.** You have just spent a timeboxed spike with your hands in

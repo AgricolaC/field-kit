@@ -204,6 +204,7 @@ bash forge/scripts/test_all.sh
 | `test_rework` | metric 2 is computable |
 | `test_view` | project-scoped ledger filters (no silent row dropping, untagged rows surface) |
 | `test_portable` | foreign-root / env-var resolution logic |
+| `test_dispatch` | harness-neutral `forge <verb>` dispatcher |
 
 **The gates are the product.** If a suite is red, the kit is not "mostly working" — it is a set of
 suggestions, and you already have plenty of those.

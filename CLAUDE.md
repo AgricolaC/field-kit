@@ -67,8 +67,8 @@ bash forge/scripts/test_all.sh      # everything
 bash forge/scripts/test_gate.sh     # a single suite
 ```
 
-Suites in `test_all.sh`: `gate`, `prd_gate`, `handoff`, `artifact`, `rework`, `portable`,
-`dispatch`. (`test_view.sh` exists but is not wired into `test_all`.)
+Suites in `test_all.sh`: `gate`, `prd_gate`, `handoff`, `artifact`, `rework`, `view`,
+`portable`, `dispatch`.
 
 **After editing anything under `forge/` or `axiom/`, run `scripts/sync.sh`.** The plugin runs from a
 **copy** in `~/.claude/plugins/cache/`, keyed by version — *not* a live mount. `claude plugin update`

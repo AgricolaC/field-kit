@@ -499,3 +499,35 @@ The ledger + markdown artifacts + POSIX bash gates, resolved OUTSIDE any single 
 
 ### Open Questions
 - REVIVAL CONDITION: this reverses if a user has a configuration enabling DIRECT communication between harnesses — a harness with a headless CLI/API, an MCP bridge, or a shared orchestrator. Given such a surface, automated transport becomes a real substrate and #15/#17 return to the table. The kill is conditional on today's harness isolation, not permanent.
+
+---
+
+## 2026-07-22 | data | Terminal ledger cells are a density budget, not a diary
+
+**Domain**: `data`
+**Confidence**: `validated`
+**Related Skills**: `forge:tracer-bullet`, `forge:idea-ledger`
+
+### The Problem
+Every forge stage reloads `IDEAS.md`. Terminal rows (killed/parked/shipped) kept multi-paragraph grill/tracer transcripts in Verdict/Why — row #10 alone was ~2300 characters of process narrative. Active stages paid that tax forever.
+
+### The Resolution
+Condense terminal Verdict/Why to one dense structured line (`[Assumption] [Verdict] [Revive] [Audience]`), keep load-bearing handles, archive generalizable insight in `learnings.md`. Write-side: forbid `|` in free-text cells (pipe-injection defense-in-depth); density rule lives in tracer-bullet + IDEAS template header.
+
+### The Reasoning
+The riskiest assumption of idea #10 held: compressed reasons retain stop/revive power. What does *not* retain power is session diary prose after the decision is closed — it only costs tokens on every future load. Gates never read field 8, so compression is safe for mechanics; the constraint is operator recall, not parsing.
+
+### The Generalized Rule
+> **Append-only logs that are re-read on every command need a density budget for terminal records. Keep handles; delete narrative scaffolding once the decision is closed.**
+
+### The Artifact
+- `forge/skills/tracer-bullet/SKILL.md` — Density rule section
+- `forge/skills/idea-ledger/SKILL.md` — pitch pipe-strip
+- IDEAS.md rows #9–#22 condensed; #10 shipped
+
+### Constraints Imposed
+- Do not delete killed/parked rows; condense them.
+- Do not put `|` in Pitch, Verdict/Why, or Loop free text.
+
+### Open Questions
+- None.

@@ -24,6 +24,10 @@ Column meanings:
 > `handoff.sh` reads Scope (field 9), and `view.sh` reads Project (field 10). New columns get
 > APPENDED. Inserting one mid-table silently shifts the indices and the gate starts reading the
 > wrong cell — which fails closed, refuses everything, and still passes every refuse-test. See Law 1.
+>
+> **No `|` inside free-text cells** (Pitch, Verdict/Why, Loop plans). Pipes are the delimiter;
+> a pipe in data shifts columns and can forge a false Status for the gates. Write `/` or `or`.
+> Terminal (killed/parked/shipped) Verdict/Why is one dense structured line — not a transcript.
 
 | ID | Date | Pitch (one line) | Status | Type | Loop | Verdict / Why | Scope | Project |
 |----|------|------------------|--------|------|------|---------------|-------|---------|
