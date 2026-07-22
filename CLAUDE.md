@@ -18,7 +18,7 @@ than folding its internals into this root file.
 
 | Path | What it is |
 |---|---|
-| `forge/` | The idea-lifecycle plugin. `ROUTER.md` (stages + gates), `commands/`, `skills/`, `scripts/` (gate/view/handoff + `test_*.sh` suites), `templates/`. |
+| `forge/` | Idea-lifecycle plugin. `ROUTER.md`, `HARNESSES.md`, `bin/forge` (harness-neutral dispatcher), `commands/`, `skills/`, `scripts/` (gates + `test_*.sh`), `templates/`. |
 | `axiom/` | The rigor-skills plugin (`skills/`). |
 | `scripts/` | Repo-maintenance tooling: `sync.sh`, `check-plugins.sh`. |
 | `learnings.md` | Compounding log of hard-won gotchas (plugins, sync, forge mechanics). |
@@ -53,7 +53,8 @@ When more than one skill could match, pick by utterance class — do not stack t
 
 Forge log-only wins over brainstorming/formalize on pure idea capture. Do not formalize or
 brainstorm past a forge log unless the user is clearly past the kill gates (named IDEA, grill,
-tracer GO).
+tracer GO). Superpowers is a **separate marketplace plugin**, not shipped under `forge/`. Depend on
+it via settings; do not copy its skills into this repo.
 
 ## Working on the kit
 
@@ -66,13 +67,18 @@ bash forge/scripts/test_all.sh      # everything
 bash forge/scripts/test_gate.sh     # a single suite
 ```
 
-Suites: `gate`, `view`, `prd_gate`, `portable`, `handoff`, `rework`, `artifact`.
+Suites in `test_all.sh`: `gate`, `prd_gate`, `handoff`, `artifact`, `rework`, `portable`,
+`dispatch`. (`test_view.sh` exists but is not wired into `test_all`.)
 
 **After editing anything under `forge/` or `axiom/`, run `scripts/sync.sh`.** The plugin runs from a
 **copy** in `~/.claude/plugins/cache/`, keyed by version — *not* a live mount. `claude plugin update`
 compares version *numbers*, not file contents, so it reports "already at the latest version" and
 keeps serving the stale copy. `sync.sh` uninstall+reinstalls to force a fresh copy; skills reload in
 a **new** session.
+
+**Axiom skill descriptions:** frontmatter `description` is always-on ambient cost. Keep it to when /
+triggers / disambiguation only; procedure stays in the skill body. After axiom (or forge) edits, run
+`scripts/sync.sh` and start a **new** session.
 
 **When a skill won't fire,** run `scripts/check-plugins.sh` before debugging anything else. Plugin
 state has three layers that drift silently: the living plan (`settings.snapshot.json`), live
@@ -83,10 +89,15 @@ intent (`~/.claude/settings.json`), and runtime install (`installed_plugins.json
 `forge/scripts/init-ledger.sh`. It lives *outside* the plugin because `sync.sh` destroys the cached
 copy on every edit. View it per-project with `/forge:ls [tag]`.
 
+**Stage 9 review:** default is `superpowers:requesting-code-review`. For hard PRs only, temporarily
+install `pr-review-toolkit@claude-plugins-official`, review, then uninstall — never leave it
+user-global (proactive multi-agent tax). See `forge/ROUTER.md`.
+
 ## Pointers, not copies
 
 Read these rather than re-deriving them:
 
 - **Forge stages, gates, and the harness-allocation philosophy → `forge/ROUTER.md`.**
+- **Multi-harness explicit floor (`forge <verb>`) → `forge/HARNESSES.md`.**
 - **Hard-won gotchas (sync, plugin state, forge internals) → `learnings.md`.** Check it *first* when
   a kit/plugin/forge issue bites, before debugging from scratch.
