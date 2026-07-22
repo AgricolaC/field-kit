@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sync.sh [plugin ...] — force Claude Code to re-read a claude-kit plugin from this repo.
+# sync.sh [plugin ...] — force Claude Code to re-read a field-kit plugin from this repo.
 #
 # WHY THIS EXISTS: the plugin cache is keyed by name/version, and it is a COPY of the
 # source directory, not a symlink. `claude plugin update` compares VERSION NUMBERS, not
@@ -11,14 +11,14 @@
 set -uo pipefail
 
 PLUGINS=("$@")
-[ ${#PLUGINS[@]} -eq 0 ] && PLUGINS=(forge axiom)
+[ ${#PLUGINS[@]} -eq 0 ] && PLUGINS=(forge rigor)
 
 for p in "${PLUGINS[@]}"; do
-  echo "==> syncing ${p}@claude-kit"
+  echo "==> syncing ${p}@field-kit"
   # Always use the FULLY QUALIFIED id: `claude plugin uninstall` resolves by bare name and
   # will happily remove a different marketplace's plugin of the same name.
-  claude plugin uninstall "${p}@claude-kit" >/dev/null 2>&1
-  claude plugin install   "${p}@claude-kit" >/dev/null 2>&1 \
+  claude plugin uninstall "${p}@field-kit" >/dev/null 2>&1
+  claude plugin install   "${p}@field-kit" >/dev/null 2>&1 \
     && echo "    ok" || { echo "    FAILED — reinstall by hand before trusting anything"; exit 1; }
 done
 

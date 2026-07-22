@@ -2,7 +2,7 @@
   "_comment": "LIVING PLAN of the user-global plugin set. Not a live config and not a historical archive — refresh this file in the same session whenever you install, uninstall, or flip a user-scoped plugin.",
   "_comment_scope": "User-global enabledPlugins + extraKnownMarketplaces only. Model/theme/effort are personal and omitted. Project-local enables (.claude/settings.local.json) are OUT OF SCOPE — check-plugins will not and should not track them.",
   "_comment_protocol": "After any global plugin change: (1) update this file to match ~/.claude/settings.json enabledPlugins for the global set, (2) run bash scripts/check-plugins.sh until OK. Do not leave the snapshot stale on purpose.",
-  "_comment_restore": "THIS FILE DECLARES INTENT, NOT RUNTIME STATE. Restoring the keys is not enough. After copying intent into settings.json you MUST still: claude plugin marketplace add ~/dev/claude-kit (if needed), then claude plugin install <plugin>@<marketplace> for each enabled entry. Skipping that reproduces the 2026-07-13 failure: enable flags pointing at plugins the runtime never installed.",
+  "_comment_restore": "THIS FILE DECLARES INTENT, NOT RUNTIME STATE. Restoring the keys is not enough. After copying intent into settings.json you MUST still: claude plugin marketplace add <path-to-this-repo> (if needed), then claude plugin install forge@field-kit and rigor@field-kit. Skipping that reproduces the 2026-07-13 failure: enable flags pointing at plugins the runtime never installed.",
   "_comment_verify": "bash scripts/check-plugins.sh — diffs this plan vs live settings vs installed_plugins.json + known_marketplaces.json.",
 
   "enabledPlugins": {
@@ -11,12 +11,12 @@
     "context7@claude-plugins-official": true,
     "hookify@claude-plugins-official": true,
     "claude-md-management@claude-plugins-official": true,
-    "forge@claude-kit": true,
-    "axiom@claude-kit": true,
+    "forge@field-kit": true,
+    "rigor@field-kit": true,
     "security-guidance@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
-    "claude-kit": {
+    "field-kit": {
       "source": {
         "source": "directory",
         "path": "/Users/berkcalisir/dev/claude-kit"
