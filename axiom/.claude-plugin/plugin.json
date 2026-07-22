@@ -1,5 +1,5 @@
 {
-  "name": "axiom",
+  "name": "rigor",
   "description": "Mathematical rigor toolkit for ML research: formalization gates, falsification, socratic interrogation, and ablation discipline",
   "version": "1.0.0",
   "author": {
