@@ -206,6 +206,27 @@ If you also want the ledger git-tracked on that machine, clone the repo and syml
 > name, a bare uninstall can remove the wrong one and still report success. Always verify
 > `installed_plugins.json` afterward.
 
+## Grok (native field-kit)
+
+Grok may **hitchhike** forge/rigor from `~/.claude/plugins/cache` when Claude plugins
+exist on the same machine. That is **not** the supported install. Cold Grok (no Claude)
+needs a native install from this repo.
+
+```bash
+# from the repo root (private clone)
+bash scripts/install-grok.sh
+export PATH="$PATH:$(pwd)/forge/bin"   # explicit floor: forge ls | grill | prd | ...
+bash scripts/check-grok.sh             # must exit 0 — kit skills under ~/.grok, not ~/.claude
+```
+
+`install-grok.sh` runs `grok plugin install` for `./forge` and `./axiom` (plugin id **rigor**),
+then disables **only** Claude-path `forge`/`rigor` in `~/.grok/config.toml` so dual-harness
+boxes do not load two kit sources. Other Claude hitchhikes (e.g. superpowers) are left alone.
+
+After pulling skill/command edits, re-run `bash scripts/install-grok.sh` (Grok installs a copy).
+
+Ledger path is unchanged (`forge/scripts/init-ledger.sh` → `~/.claude/forge/IDEAS.md` by default).
+
 ## Tests
 
 ```bash

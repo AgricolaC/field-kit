@@ -94,6 +94,8 @@ copy on every edit. View it per-project with `/forge:ls [tag]`.
 install `pr-review-toolkit@claude-plugins-official`, review, then uninstall — never leave it
 user-global (proactive multi-agent tax). See `forge/ROUTER.md`.
 
+**Grok:** hitchhiking Claude’s plugin cache is not a supported install. On Grok (including dual-harness machines), run `bash scripts/install-grok.sh` and `bash scripts/check-grok.sh`. See README “Grok (native field-kit)” and idea #23 PRD.
+
 ## Pointers, not copies
 
 Read these rather than re-deriving them:

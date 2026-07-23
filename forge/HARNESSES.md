@@ -23,6 +23,7 @@ The dispatcher self-resolves its root, so `CLAUDE_PLUGIN_ROOT` need not be set.
 |---|---|---|---|
 | Claude Code | yes (also native slash commands) | yes (native) | `.claude-plugin/plugin.json` |
 | Codex | yes | UNVERIFIED — conformance-time | `.agents/skills.json` + PATH |
+| Grok Build | yes | unmeasured (bonus) | `scripts/install-grok.sh` + `grok plugin install` (`./forge`, `./axiom`); verify `scripts/check-grok.sh` |
 | Antigravity | yes (shell exposed) | UNVERIFIED — conformance-time | rules/command file → `forge <verb>` |
 | Local LLM | yes | n/a | the `forge` CLI itself |
 
@@ -38,4 +39,4 @@ For each harness, record PASS/FAIL:
    If all pass, the harness has full explicit parity.
 2. **Auto-fire (BONUS):** with no command typed, does describing the task ("grill this idea")
    cause the host agent to invoke the skill on its own? Record the observed rate over 5 prompts
-   (this is #9's untested assumption; a "no" is a documented downgrade, not a failure).
+   (this is #9's untested assumption; a "no" is a documented downgrade, not a failure). For Grok, auto-fire is optional measurement, not a port failure.
