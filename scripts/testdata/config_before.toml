@@ -1,0 +1,5 @@
+[plugins]
+disabled = [
+    "user/54c3a520/context7",
+]
+enabled = []
