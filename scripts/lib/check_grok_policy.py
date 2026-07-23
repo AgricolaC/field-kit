@@ -98,21 +98,8 @@ def evaluate(inspect: dict[str, Any], home: str | None = None) -> tuple[int, lis
         return 1, msgs
 
     # Need at least one forge-side and one rigor-side skill present.
-    forge_names = {
-        "grilling-a-spec",
-        "handoff-builder",
-        "idea-ledger",
-        "ledger-view",
-        "prd-writer",
-        "tracer-bullet",
-        "grill",
-        "handoff",
-        "idea",
-        "ls",
-        "prd",
-        "tracer",
-    }
     rigor_names = {n for n in KIT_SKILL_NAMES if n.startswith("axiom-")}
+    forge_names = KIT_SKILL_NAMES - rigor_names
     present = {s.get("name") for s in skills}
     if not (present & forge_names):
         msgs.append("FAIL: no forge kit skills present. Run: bash scripts/install-grok.sh")

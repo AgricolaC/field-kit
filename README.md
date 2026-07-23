@@ -224,6 +224,14 @@ then disables **only** Claude-path `forge`/`rigor` in `~/.grok/config.toml` so d
 boxes do not load two kit sources. Other Claude hitchhikes (e.g. superpowers) are left alone.
 
 After pulling skill/command edits, re-run `bash scripts/install-grok.sh` (Grok installs a copy).
+Also re-run after Claude kit cache moves (e.g. `sync.sh` / version bump): dual-box hygiene keys
+are path-shaped and go stale if the Claude cache path changes.
+
+**Reverse hygiene (unsupported hitchhike back):** edit `~/.grok/config.toml` and remove only the
+`forge`/`rigor` entries under `[plugins].disabled` that point at Claude paths (or bare `forge` /
+`rigor` if those were added on a hitchhike-only machine). Leave other `disabled` entries (and
+superpowers, etc.) alone. Then restart Grok / open a new session. Supported path remains native
+install + `check-grok.sh` exit 0.
 
 Ledger path is unchanged (`forge/scripts/init-ledger.sh` → `~/.claude/forge/IDEAS.md` by default).
 

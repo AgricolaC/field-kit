@@ -17,10 +17,11 @@ if [ ! -f "$PY" ]; then
 fi
 
 tmp="$(mktemp)"
-trap 'rm -f "$tmp"' EXIT
-if ! grok inspect --json >"$tmp" 2>/tmp/check-grok-inspect.err; then
+err="$(mktemp)"
+trap 'rm -f "$tmp" "$err"' EXIT
+if ! grok inspect --json >"$tmp" 2>"$err"; then
   echo "check-grok: grok inspect --json failed" >&2
-  cat /tmp/check-grok-inspect.err >&2 || true
+  cat "$err" >&2 || true
   exit 2
 fi
 
