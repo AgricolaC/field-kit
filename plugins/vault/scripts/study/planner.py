@@ -3,10 +3,12 @@
 Two rules, both derived from the study databases rather than from a budget the
 operator would have to guess.
 
-Sizing. A plan is the smaller of the requested budget and the median actual
-minutes of the last few sessions that committed at least one grade, measured
-the way `study_cli.py day` measures them (review latency capped per review).
-With too little history the evidence is a fixed default.
+Sizing. A plan is the smaller of the requested budget and the median size of
+the last few sessions that committed at least one grade, where a session's size
+is the planner's own estimate minutes of the items it graded (the unit plans are
+built in). With too little history the evidence is a fixed default. A plan
+never has fewer than one block of items when that many are plannable, unless
+the operator stated the budget.
 
 Order. Strictly value-first, reusing the agenda's checkpoints and the value
 module's recall model:
@@ -14,9 +16,10 @@ module's recall model:
   2. concepts and problems under a checkpoint within `near_checkpoint_days`
   3. the remaining due items already seen: lowest recall
   4. new items, by the existing score
-Items that are seen but not yet due are not planned. There is no cap on new items:
-the sized minutes are the only limit, so what a session does not reach is the
-lowest-value tail.
+Items that are seen but not yet due are not planned. The daily cap on new
+items (`max_new_per_day`) still applies. The love sector keeps its reserved
+share (ADR 0026), placed ahead of other new items. What a session does not
+reach is the lowest-value tail.
 """
 
 from __future__ import annotations
@@ -28,7 +31,6 @@ from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from study import agenda as ag
 from study import value as vl
-from study.ledger import MAX_ACTIVE_CARD_SECONDS
 from study.params import DEFAULT_PARAMS, StudyParams
 from study.types import Agenda, ScoredItem
 
@@ -93,32 +95,44 @@ def rank(scored: Sequence[ScoredItem], agenda: Agenda, now_ts: int, seed: int,
 
 
 def recent_session_minutes(conn, params: StudyParams = DEFAULT_PARAMS) -> List[float]:
-    """Actual minutes of the most recent sessions with a committed grade, newest first.
+    """Size of the most recent sessions with a committed grade, newest first.
 
-    A session's minutes are the sum of its committed reviews' latencies, each
-    capped at MAX_ACTIVE_CARD_SECONDS: the measure `study_cli.py day` reports.
+    A session's size is in the unit plans are built in: the planner's own
+    estimate minutes (`params.cost`) of the items it actually graded. Answer
+    latency is not used; it measures how long the operator stayed on a card,
+    not how much of a plan a session gets through.
     """
-    cap_ms = MAX_ACTIVE_CARD_SECONDS * 1000
-    rows = conn.execute("""
-        SELECT g.session_id, MAX(g.created_ts) AS last_ts,
-               COALESCE(SUM(MIN(MAX(COALESCE(r.review_latency_ms, 0), 0), ?)), 0) AS ms
-        FROM study_grades g LEFT JOIN srs_reviews r ON r.review_id = g.review_id
-        WHERE g.status = 'committed'
-        GROUP BY g.session_id ORDER BY last_ts DESC, g.session_id LIMIT ?
-    """, (cap_ms, params.sizing_sessions)).fetchall()
-    return [r[2] / 60000.0 for r in rows]
+    sessions = [r[0] for r in conn.execute("""
+        SELECT session_id FROM study_grades WHERE status = 'committed'
+        GROUP BY session_id ORDER BY MAX(created_ts) DESC, session_id LIMIT ?
+    """, (params.sizing_sessions,))]
+    out: List[float] = []
+    for sid in sessions:
+        total = 0.0
+        for kind, n in conn.execute("""
+            SELECT COALESCE(c.kind, 'card'), COUNT(*) FROM study_grades g
+            LEFT JOIN srs_cards c ON c.card_id = g.card_id
+            WHERE g.session_id = ? AND g.status = 'committed' GROUP BY 1
+        """, (sid,)):
+            total += n * params.cost(kind)
+        out.append(total)
+    return out
 
 
 def size_minutes(requested: Optional[float], session_minutes: Sequence[float],
-                 params: StudyParams = DEFAULT_PARAMS) -> Tuple[float, Dict[str, Any]]:
-    """Plan minutes and the evidence behind them. `requested` None means no budget (sort)."""
+                 params: StudyParams = DEFAULT_PARAMS, floor: bool = True) -> Tuple[float, Dict[str, Any]]:
+    """Plan minutes and the evidence behind them. `requested` None means no budget (sort).
+
+    `floor` records that the plan keeps at least one block of items even when the
+    minutes would cut it shorter. The operator's own stated budget switches it off.
+    """
     n = len(session_minutes)
     if n < params.sizing_min_sessions:
         evidence = params.sizing_default_minutes
         basis = f"{n} session(s) with committed grades, fewer than {params.sizing_min_sessions}: default {evidence:g} min"
     else:
         evidence = float(statistics.median(session_minutes))
-        basis = f"median actual minutes of the last {n} sessions with committed grades"
+        basis = f"median estimate minutes of the items graded in the last {n} sessions"
     minutes = evidence if requested is None else min(requested, evidence)
     return minutes, {"requested": requested, "evidence_minutes": round(evidence, 2), "sessions": n,
-                     "minutes": round(minutes, 2), "basis": basis}
+                     "minutes": round(minutes, 2), "floor_items": params.block_items if floor else 0, "basis": basis}

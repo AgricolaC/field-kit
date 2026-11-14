@@ -153,14 +153,21 @@ def with_blocks(plan: SessionPlan, params: StudyParams) -> SessionPlan:
 
 def fit_to_minutes(plan: SessionPlan, minutes: float, params: StudyParams = DEFAULT_PARAMS,
                    sizing: Optional[Mapping[str, Any]] = None) -> SessionPlan:
-    """Keep the longest prefix of `plan.bundles` that fits `minutes` (always at least one bundle)."""
+    """Keep the longest prefix of `plan.bundles` that fits `minutes`.
+
+    Always at least one bundle, and at least `sizing["floor_items"]` items when the
+    plan has that many.
+    """
+    floor_items = int((sizing or plan.sizing or {}).get("floor_items", 0))
     kept: List[Bundle] = []
     total = 0.0
+    items = 0
     for b in plan.bundles:
-        if kept and total + b.est_minutes > minutes + 1e-9:
+        if kept and items >= floor_items and total + b.est_minutes > minutes + 1e-9:
             break
         kept.append(b)
         total += b.est_minutes
+        items += len(b.slots)
     card_ids = [s.card_id for b in kept for s in b.slots]
     return with_blocks(dataclasses.replace(
         plan, bundles=tuple(kept), budget_minutes=float(minutes),
@@ -177,34 +184,89 @@ def compose_auto(
     seed: int,
     params: StudyParams = DEFAULT_PARAMS,
     groups: Optional[Mapping[str, str]] = None,
+    new_today: Optional[Mapping[str, int]] = None,
+    sectors: Optional[Mapping[str, Container[str]]] = None,
     agenda: Optional[Agenda] = None,
     sizing: Optional[Mapping[str, Any]] = None,
+    floor_items: int = 0,
 ) -> SessionPlan:
     """Compose a value-first session (see study.planner) cut to `budget_minutes`.
 
     The plan is the longest prefix of the ranked items that fits the budget (at
-    least one item), grouped into meaning-group bundles within a tier, then
-    delivered as blocks of about `params.block_items` items.
+    least `floor_items` items when that many are plannable), grouped into
+    meaning-group bundles within a tier, then delivered as blocks of about
+    `params.block_items` items. Two rules from before still hold: new items obey
+    `params.max_new_per_day` (an excess is skipped, planning continues), and each
+    sector in `params.sector_share` reserves that share of the budget (ADR 0026).
+    The reserved sector's items that are new sit right after the due review and
+    ahead of other new items.
     """
     scored_list = list(scored.values()) if isinstance(scored, Mapping) else list(scored)
     groups_map = groups or {}
+    new_today_map = new_today or {}
     agenda = agenda or Agenda(ref_date=datetime.datetime.fromtimestamp(now_ts, datetime.timezone.utc).date(), checkpoints=())
     ranked = planner.rank(scored_list, agenda, now_ts, seed, params)
+    position = {r.scored.item.card_id: i for i, r in enumerate(ranked)}
+    floor_items = max(int(floor_items), int((sizing or {}).get("floor_items", 0)))
 
-    chosen: List[planner.Ranked] = []
+    chosen: Dict[str, planner.Ranked] = {}
+    new_counts: Dict[str, int] = defaultdict(int)
     total = 0.0
+
+    def allowed(r: planner.Ranked) -> bool:
+        item = r.scored.item
+        if item.state != 0:
+            return True
+        cap = params.max_new_per_day.get(item.kind, 0) - new_today_map.get(item.kind, 0)
+        return new_counts[item.kind] < cap
+
+    def add(r: planner.Ranked) -> float:
+        item = r.scored.item
+        chosen[item.card_id] = r
+        if item.state == 0:
+            new_counts[item.kind] += 1
+        return params.cost(item.kind)
+
+    # Reserved sector shares first, best-ranked first; items that do not fit are skipped.
+    reserved_ids: set = set()
+    for sector in sorted(params.sector_share):
+        members = (sectors or {}).get(sector)
+        if not members:
+            continue  # a share with no candidates is released to the general pool
+        limit = params.sector_share[sector] * budget_minutes
+        spent = sum(params.cost(r.scored.item.kind) for r in chosen.values() if r.scored.item.card_id in members)
+        for r in ranked:
+            cid = r.scored.item.card_id
+            if cid not in members or cid in chosen or not allowed(r):
+                continue
+            cost = params.cost(r.scored.item.kind)
+            if spent + cost > limit + 1e-9 or total + cost > budget_minutes + 1e-9:
+                continue
+            total += add(r)
+            spent += cost
+            reserved_ids.add(cid)
+
+    # The rest is a strict prefix of the order (a misfit ends it), then the floor.
     for r in ranked:
+        cid = r.scored.item.card_id
+        if cid in chosen or not allowed(r):
+            continue
         cost = params.cost(r.scored.item.kind)
-        if chosen and total + cost > budget_minutes + 1e-9:
+        if len(chosen) >= floor_items and total + cost > budget_minutes + 1e-9:
             break
-        chosen.append(r)
-        total += cost
+        total += add(r)
+
+    def order(r: planner.Ranked):
+        cid = r.scored.item.card_id
+        return (r.tier, 0 if (cid in reserved_ids and r.tier == planner.TIER_NEW) else 1, position[cid])
+
+    selected = sorted(chosen.values(), key=order)
 
     # Group vocab cards that share a meaning label, but only inside one tier, so
     # a group never pulls a lower-value card ahead of higher-value ones.
     bundles_raw: List[Dict[str, Any]] = []
     open_groups: Dict[Tuple[int, str], Dict[str, Any]] = {}
-    for r in chosen:
+    for r in selected:
         item = r.scored.item
         word = vocab_word(item.question) if item.kind == "card" else None
         label = groups_map.get(word) if word else None
@@ -232,6 +294,8 @@ def compose_auto(
         for idx, b in enumerate(bundles_raw, 1)
     ]
     card_ids = [s.card_id for b in final_bundles for s in b.slots]
+    reasons = {r.scored.item.card_id: (r.reason + ("; reserved love share" if r.scored.item.card_id in reserved_ids else ""))
+               for r in selected}
     plan = SessionPlan(
         session_id=make_session_id("auto", now_ts, seed, card_ids),
         mode="auto",
@@ -240,9 +304,9 @@ def compose_auto(
         budget_minutes=float(budget_minutes),
         deadline_ts=None,
         bundles=tuple(final_bundles),
-        scored={r.scored.item.card_id: r.scored for r in chosen},
+        scored={r.scored.item.card_id: r.scored for r in selected},
         notes=(),
-        reasons={r.scored.item.card_id: r.reason for r in chosen},
+        reasons=reasons,
         sizing=dict(sizing or {}),
     )
     return with_blocks(plan, params)
@@ -437,8 +501,10 @@ def compose_sort(
     params: StudyParams = DEFAULT_PARAMS,
     minutes: Optional[float] = None,
     sizing: Optional[Mapping[str, Any]] = None,
+    floor_items: int = 0,
 ) -> SessionPlan:
-    """Compose a fast sorting pass over new cards, cut to `minutes` when given."""
+    """Compose a fast sorting pass over new cards, cut to `minutes` when given
+    (but never below `floor_items` cards when that many exist)."""
     candidates = [
         it
         for it in items
@@ -452,9 +518,10 @@ def compose_sort(
         candidates = candidates[:limit]
     if minutes is not None:
         kept, total = [], 0.0
+        floor_items = max(int(floor_items), int((sizing or {}).get("floor_items", 0)))
         for it in candidates:
             cost = params.cost(it.kind)
-            if kept and total + cost > minutes + 1e-9:
+            if len(kept) >= max(floor_items, 1) and total + cost > minutes + 1e-9:
                 break
             kept.append(it)
             total += cost

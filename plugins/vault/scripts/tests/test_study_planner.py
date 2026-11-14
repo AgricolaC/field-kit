@@ -42,6 +42,8 @@ def new(card_id, doc, *, kind='card', score=1.0, **kw):
 
 
 class SizingTests(unittest.TestCase):
+    """Evidence is in the unit plans are built in: the planner's estimate minutes of items graded."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -49,53 +51,81 @@ class SizingTests(unittest.TestCase):
         self.store = SpacedRepetitionStore(self.root / '.understory' / 'srs.sqlite', vault_root=self.root)
         ensure_study_schema(self.store)
         with self.store.get_connection() as db:
-            db.execute("INSERT INTO srs_cards(card_id,doc_path,header_path,deck,modality,question,answer,content_hash,difficulty,stability,retrievability,"
-                       "due_timestamp,last_review_timestamp,reps,lapses,state,created_at,updated_at,kind) VALUES('c','n.md','','d','card','Q','A','h',5,0,1,0,NULL,0,0,0,0,0,'card')")
+            for card_id, kind in (('card', 'card'), ('concept', 'concept'), ('problem', 'problem')):
+                db.execute("INSERT INTO srs_cards(card_id,doc_path,header_path,deck,modality,question,answer,content_hash,difficulty,stability,retrievability,"
+                           "due_timestamp,last_review_timestamp,reps,lapses,state,created_at,updated_at,kind) VALUES(?,'n.md','','d','card','Q','A','h',5,0,1,0,NULL,0,0,0,0,0,?)",
+                           (card_id, kind))
             db.commit()
 
-    def session(self, name, minutes, when, status='committed', grades=10):
-        """A session whose committed reviews total `minutes` of latency."""
+    def session(self, name, when, *, cards=0, concepts=0, problems=0, latency_ms=0, status='committed'):
+        """A session with that many graded items; latency is deliberately unrelated to the plan unit."""
         with self.store.get_connection() as db:
             db.execute("INSERT INTO study_sessions(session_id,mode,seed,plan_json,created_ts) VALUES(?,?,?,?,?)", (name, 'auto', 0, '{}', when))
-            for i in range(grades):
-                cursor = db.execute("INSERT INTO srs_reviews(card_id,rating,review_timestamp,elapsed_days,scheduled_days,review_latency_ms,old_stability,new_stability,old_difficulty,new_difficulty)"
-                                    " VALUES('c',3,?,0,1,?,1,1,5,5)", (when + i, int(minutes * 60000 / grades)))
-                db.execute("INSERT INTO study_grades(session_id,card_id,grader,rating,rationale,status,review_id,created_ts) VALUES(?,?,?,?,?,?,?,?)",
-                           (name, 'c', 'self', 3, 'r', status, cursor.lastrowid if status == 'committed' else None, when + i))
+            i = 0
+            for card_id, n in (('card', cards), ('concept', concepts), ('problem', problems)):
+                for _ in range(n):
+                    cursor = db.execute("INSERT INTO srs_reviews(card_id,rating,review_timestamp,elapsed_days,scheduled_days,review_latency_ms,old_stability,new_stability,old_difficulty,new_difficulty)"
+                                        " VALUES(?,3,?,0,1,?,1,1,5,5)", (card_id, when + i, latency_ms))
+                    db.execute("INSERT INTO study_grades(session_id,card_id,grader,rating,rationale,status,review_id,created_ts) VALUES(?,?,?,?,?,?,?,?)",
+                               (name, card_id, 'self', 3, 'r', status, cursor.lastrowid if status == 'committed' else None, when + i))
+                    i += 1
             db.commit()
 
     def minutes(self):
         with self.store.get_connection() as db:
             return planner.recent_session_minutes(db)
 
-    def test_median_of_the_last_five_sessions_with_a_committed_grade(self):
-        for i, m in enumerate([40, 1, 2, 3, 4, 5]):  # the oldest (40) falls outside the last five
-            self.session(f's{i}', m, NOW + i * 1000)
-        self.session('pending-only', 90, NOW + 9000, status='pending')  # no committed grade: not evidence
-        self.assertEqual(sorted(round(m, 2) for m in self.minutes()), [1, 2, 3, 4, 5])
+    def test_a_session_is_measured_in_planner_estimate_minutes_of_the_items_graded(self):
+        self.session('mixed', NOW, cards=8, concepts=2, problems=1)
+        self.assertEqual(self.minutes(), [8 * 0.25 + 2 * 3.0 + 1 * 10.0])
+
+    def test_answer_latency_does_not_change_the_measure(self):
+        self.session('slow', NOW, cards=83, latency_ms=900_000)   # every answer left open for 15 minutes
+        self.session('fast', NOW + 1, cards=83, latency_ms=100)
+        self.assertEqual(self.minutes(), [83 * 0.25, 83 * 0.25])
+
+    def test_live_shape_median_matches_a_56_item_session_not_a_35_item_one(self):
+        for name, n, when in (('904d', 83, 1), ('0c1b', 30, 2), ('3670', 110, 3), ('6049', 4, 4)):
+            self.session(name, NOW + when, cards=n)
+        self.assertEqual(sorted(self.minutes()), [1.0, 7.5, 20.75, 27.5])
         minutes, basis = planner.size_minutes(45.0, self.minutes())
-        self.assertEqual(minutes, statistics.median([1, 2, 3, 4, 5]))
-        self.assertEqual(basis['sessions'], 5)
+        self.assertEqual(minutes, statistics.median([1.0, 7.5, 20.75, 27.5]))
+        self.assertEqual(round(minutes / 0.25), 56)
+
+    def test_median_of_the_last_five_sessions_with_a_committed_grade(self):
+        for i, n in enumerate([160, 4, 8, 12, 16, 20]):  # the oldest (160 cards) falls outside the last five
+            self.session(f's{i}', NOW + i * 1000, cards=n)
+        self.session('pending-only', NOW + 9000, cards=360, status='pending')  # no committed grade: not evidence
+        self.assertEqual(sorted(self.minutes()), [1.0, 2.0, 3.0, 4.0, 5.0])
+        minutes, basis = planner.size_minutes(45.0, self.minutes())
+        self.assertEqual((minutes, basis['sessions']), (3.0, 5))
+
+    def test_a_superseded_grade_is_not_counted_twice(self):
+        self.session('s', NOW, cards=4)
+        with self.store.get_connection() as db:
+            db.execute("UPDATE study_grades SET status='superseded' WHERE grade_id=1")
+            db.commit()
+        self.assertEqual(self.minutes(), [0.75])
 
     def test_plan_is_the_smaller_of_budget_and_evidence(self):
-        for i, m in enumerate([20, 25, 30]):
-            self.session(f's{i}', m, NOW + i)
+        for i, n in enumerate([80, 100, 120]):
+            self.session(f's{i}', NOW + i, cards=n)
         self.assertEqual(planner.size_minutes(45.0, self.minutes())[0], 25)
         self.assertEqual(planner.size_minutes(10.0, self.minutes())[0], 10)
         self.assertEqual(planner.size_minutes(None, self.minutes())[0], 25)  # sort has no requested budget
 
     def test_fewer_than_three_sessions_use_thirty_minutes(self):
-        self.session('a', 2, NOW)
-        self.session('b', 3, NOW + 1)
+        self.session('a', NOW, cards=8)
+        self.session('b', NOW + 1, cards=12)
         minutes, basis = planner.size_minutes(45.0, self.minutes())
         self.assertEqual((minutes, basis['evidence_minutes'], basis['sessions']), (30.0, 30.0, 2))
         self.assertEqual(planner.size_minutes(20.0, self.minutes())[0], 20.0)
         self.assertEqual(planner.size_minutes(45.0, [])[0], 30.0)
 
-    def test_actual_minutes_use_the_same_300s_cap_as_the_day_command(self):
-        self.session('abandoned', 20, NOW, grades=1)  # one review left open for 20 minutes
-        (value,) = self.minutes()
-        self.assertEqual(value, 5.0)
+    def test_the_floor_is_recorded_only_when_the_budget_was_not_stated_by_the_operator(self):
+        self.assertEqual(planner.size_minutes(45.0, [])[1]['floor_items'], 20)
+        self.assertEqual(planner.size_minutes(None, [])[1]['floor_items'], 20)
+        self.assertEqual(planner.size_minutes(45.0, [], floor=False)[1]['floor_items'], 0)
 
 
 class OrderTests(unittest.TestCase):
@@ -140,9 +170,12 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(self.ids(small), self.ids(big)[:len(self.ids(small))])
         self.assertEqual(len(self.ids(small)), 4)  # 4 cards x 0.25 min
 
-    def test_no_new_item_cap_and_no_kind_reserve(self):
-        items = [new(f'k{i}', 'free/k.md', kind='concept') for i in range(8)]
-        self.assertEqual(len(self.ids(self.ranked(items, [], budget=24.0))), 8)  # old cap was 5 a day
+    def test_new_item_cap_skips_the_excess_and_planning_continues(self):
+        items = [new(f'k{i}', 'free/k.md', kind='concept', score=10.0 - i) for i in range(8)] + [new('card-new', 'free/c.md', score=0.5)]
+        plan = compose.compose_auto(items, 60.0, NOW, 1, DEFAULT_PARAMS, agenda=agenda())
+        self.assertEqual(sorted(self.ids(plan)), sorted(['k0', 'k1', 'k2', 'k3', 'k4', 'card-new']))  # 5 new concepts a day, as before
+        done_today = compose.compose_auto(items, 60.0, NOW, 1, DEFAULT_PARAMS, new_today={'concept': 5}, agenda=agenda())
+        self.assertEqual(self.ids(done_today), ['card-new'])
 
     def test_blocks_of_about_twenty_items_are_recorded_in_the_plan(self):
         items = [seen(f'd{i:03d}', 'x/a.md', recall=i / 1000) for i in range(70)]
@@ -198,16 +231,18 @@ class PlannerCliTests(unittest.TestCase):
         self.run_cli('sync')
 
     def history(self, minutes_each, sessions=3):
-        """`sessions` sessions with committed grades of `minutes_each` minutes."""
+        """`sessions` sessions, each of `minutes_each` estimate minutes of graded cards (0.25 min a card)."""
+        graded = int(round(minutes_each / 0.25))
         with self.case.db() as db:
-            card = db.execute("SELECT card_id FROM srs_cards LIMIT 1").fetchone()[0]
+            card = db.execute("SELECT card_id FROM srs_cards WHERE kind='card' LIMIT 1").fetchone()[0]
             for i in range(sessions):
                 name = f'hist{i}'
                 db.execute("INSERT INTO study_sessions(session_id,mode,seed,plan_json,created_ts) VALUES(?,?,?,?,?)", (name, 'auto', 0, '{}', self.base.NOW - 5000 + i))
-                cur = db.execute("INSERT INTO srs_reviews(card_id,rating,review_timestamp,elapsed_days,scheduled_days,review_latency_ms,old_stability,new_stability,old_difficulty,new_difficulty)"
-                                 " VALUES(?,3,?,0,1,?,1,1,5,5)", (card, self.base.NOW - 5000 + i, int(minutes_each * 60000)))
-                db.execute("INSERT INTO study_grades(session_id,card_id,grader,rating,rationale,status,review_id,created_ts) VALUES(?,?,'self',3,'r','committed',?,?)",
-                           (name, card, cur.lastrowid, self.base.NOW - 5000 + i))
+                for j in range(graded):
+                    cur = db.execute("INSERT INTO srs_reviews(card_id,rating,review_timestamp,elapsed_days,scheduled_days,review_latency_ms,old_stability,new_stability,old_difficulty,new_difficulty)"
+                                     " VALUES(?,3,?,0,1,1000,1,1,5,5)", (card, self.base.NOW - 5000 + i))
+                    db.execute("INSERT INTO study_grades(session_id,card_id,grader,rating,rationale,status,review_id,created_ts) VALUES(?,?,'self',3,'r','committed',?,?)",
+                               (name, card, cur.lastrowid, self.base.NOW - 5000 + i))
             db.commit()
 
     def test_auto_plan_is_sized_from_history_and_records_blocks_and_reasons(self):
@@ -223,14 +258,29 @@ class PlannerCliTests(unittest.TestCase):
         self.assertEqual(stored['sizing']['minutes'], 30.0)
 
     def test_every_mode_is_sized_sort_included(self):
-        self.history(0.25)  # three sessions of a quarter minute each
-        code, auto = self.run_cli('compose', '--mode', 'auto', '--minutes', '45')
-        self.assertEqual(auto['sizing']['minutes'], 0.25)
+        self.history(0.25)  # three sessions of one card each
+        _, auto = self.run_cli('compose', '--mode', 'auto')  # default budget: evidence and the one-block floor apply
+        self.assertEqual((auto['sizing']['minutes'], auto['sizing']['floor_items']), (0.25, 20))
         _, sort = self.run_cli('compose', '--mode', 'sort', '--deck', 'Theory::GRE-Vocab')
-        self.assertEqual((sort['sizing']['minutes'], len(sort['bundles'])), (0.25, 1))  # 0.25 min = one card
-        code, request = self.run_cli('compose', '--mode', 'request', '--anchor', 'MLE', '--slots', 'gre-quant', '--rounds', '3')
+        self.assertEqual((sort['sizing']['minutes'], sort['sizing']['requested']), (0.25, None))
+        self.assertEqual(len(sort['bundles']), 3)  # all three new vocab cards: fewer than a block are plannable
+        _, stated = self.run_cli('compose', '--mode', 'auto', '--minutes', '10')
+        self.assertEqual((stated['sizing']['minutes'], stated['sizing']['floor_items']), (0.25, 0))  # operator-stated: no floor
+        self.assertEqual(len(stated['bundles']), 1)
+        _, request = self.run_cli('compose', '--mode', 'request', '--anchor', 'MLE', '--slots', 'gre-quant', '--rounds', '3')
         self.assertEqual(request['sizing']['minutes'], 0.25)
-        self.assertEqual(len(request['bundles']), 1)  # a plan keeps at least its first bundle
+
+    def test_default_budget_plan_gets_a_whole_block_when_enough_is_plannable(self):
+        with self.case.db() as db:  # a pile of due cards, on the schedule the tests' vault does not have
+            for i in range(60):
+                db.execute("INSERT INTO srs_cards(card_id,doc_path,header_path,deck,modality,question,answer,content_hash,difficulty,stability,retrievability,"
+                           "due_timestamp,last_review_timestamp,reps,lapses,state,created_at,updated_at,kind) VALUES(?,'30_Academic Operations/GRE/Vocab.md','','Theory::GRE-Vocab::Tier1','card',?,'A',?,5,3,0.5,?,?,2,0,2,0,0,'card')",
+                           (f'due{i}', f'Q{i}', f'h{i}', self.base.NOW - 1000, self.base.NOW - 86400 * 5))
+            db.commit()
+        self.history(0.25)
+        _, plan = self.run_cli('compose', '--mode', 'auto')
+        self.assertEqual(sum(len(b['slots']) for b in plan['bundles']), 20)
+        self.assertEqual([k['items'] for k in plan['blocks']], [20])
 
     def test_exam_minutes_and_deadline_follow_the_evidence(self):
         self.history(4)

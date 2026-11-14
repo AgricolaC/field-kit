@@ -21,12 +21,21 @@ def _cost() -> Dict[str, float]:
     return {"card": 0.25, "concept": 3.0, "problem": 10.0}
 
 
+def _new_caps() -> Dict[str, int]:
+    return {"card": 40, "concept": 5, "problem": 2}
+
+
 def _latency() -> Dict[str, LatencyThresholds]:
     return {
         "card": LatencyThresholds(fast=4.0, benchmark=10.0),
         "concept": LatencyThresholds(fast=60.0, benchmark=180.0),
         "problem": LatencyThresholds(fast=300.0, benchmark=900.0),
     }
+
+
+def _sector_share() -> Dict[str, float]:
+    # Interests have no deadlines, so dated pursuits would always outscore them.
+    return {"love": 0.15}
 
 
 def _day_kinds() -> Dict[str, Dict[str, float]]:
@@ -62,6 +71,8 @@ class StudyParams:
     evergreen_horizon_days: float = 30.0
     evergreen_weight: float = 0.5
     cost_minutes: Dict[str, float] = field(default_factory=_cost)
+    max_new_per_day: Dict[str, int] = field(default_factory=_new_caps)
+    sector_share: Dict[str, float] = field(default_factory=_sector_share)  # budget reserved per sector
     near_checkpoint_days: int = 21          # concepts/problems under a checkpoint this close are planned early
     block_items: int = 20                   # a plan is delivered in blocks of about this many items
     sizing_sessions: int = 5                # plan minutes come from the median of this many recent sessions

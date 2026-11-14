@@ -113,12 +113,18 @@ class Context:
             return {}
         return cp.parse_meaning_groups(path.read_text(encoding="utf-8"))
 
-    def sized(self, requested: Optional[float]) -> Tuple[float, Dict[str, Any]]:
+    def new_today(self) -> Dict[str, int]:
+        start, end = day_bounds(self.now_ts)
+        return ss.new_cards_introduced(self.store, start, end)
+
+    def sized(self, requested: Optional[float], explicit: bool = False) -> Tuple[float, Dict[str, Any]]:
         """Plan minutes: the smaller of `requested` (None for no budget) and the
-        median actual minutes of recent sessions that committed a grade."""
+        median size of recent sessions that committed a grade. `explicit` is a
+        budget the operator stated (argument or daily note): it switches the
+        one-block floor off."""
         with self.store.get_connection() as conn:
             recent = planner.recent_session_minutes(conn, self.params)
-        return planner.size_minutes(requested, recent, self.params)
+        return planner.size_minutes(requested, recent, self.params, floor=not explicit)
 
     def intent(self) -> Dict[str, Any]:
         return ag.load_daily_intent(self.vault, self.today)
@@ -138,10 +144,20 @@ class Context:
             return budget, "daily-note"
         return self.params.default_budget_minutes, "default"
 
-    def auto_plan(self, items, agenda, scored, requested: float, seed: int) -> SessionPlan:
-        minutes, sizing = self.sized(requested)
+    def sectors(self, items, agenda) -> Dict[str, frozenset]:
+        out: Dict[str, frozenset] = {}
+        for cpnt in agenda.checkpoints:
+            if cpnt.sector == "need":
+                continue
+            ids = frozenset(i.card_id for i in items if ag.item_in_scope(i, cpnt.covers))
+            out[cpnt.sector] = out.get(cpnt.sector, frozenset()) | ids
+        return out
+
+    def auto_plan(self, items, agenda, scored, requested: float, seed: int, explicit: bool = False) -> SessionPlan:
+        minutes, sizing = self.sized(requested, explicit)
         return cp.compose_auto(scored, minutes, self.now_ts, seed, self.params,
-                               groups=self.groups(), agenda=agenda, sizing=sizing)
+                               groups=self.groups(), new_today=self.new_today(),
+                               sectors=self.sectors(items, agenda), agenda=agenda, sizing=sizing)
 
     def read_meta(self, key: str) -> Optional[str]:
         with self.store.get_connection() as conn:
@@ -279,7 +295,7 @@ def cmd_plan(args) -> Dict[str, Any]:
     committed = ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
     minutes, source = ctx.budget(args.minutes)
-    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed)
+    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default")
     payload = plan_payload(ctx, plan, agenda)
     payload["auto_committed_sessions"] = committed
     payload["budget_source"] = source
@@ -298,9 +314,9 @@ def cmd_compose(args) -> Dict[str, Any]:
     committed = ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
     minutes, source = ctx.budget(args.minutes)
-    sized, sizing = ctx.sized(None if args.mode == "sort" else minutes)
+    sized, sizing = ctx.sized(None if args.mode == "sort" else minutes, explicit=source != "default")
     if args.mode == "auto":
-        plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed)
+        plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default")
     elif args.mode == "request":
         if not args.anchor:
             raise CommandError("--anchor is required for --mode request")
@@ -315,7 +331,7 @@ def cmd_compose(args) -> Dict[str, Any]:
             raise CommandError("--pursuit is required for --mode exam")
         scope = resolve_pursuit_scope(ctx, items, agenda, args.pursuit)
         plan = cp.compose_exam(scored, scope, sized, ctx.now_ts, args.seed, ctx.params)
-        plan = dataclasses.replace(plan, sizing=sizing)
+        plan = dataclasses.replace(plan, sizing=dict(sizing, floor_items=0))  # a timed exam keeps its clock
     else:
         plan = cp.compose_sort(items, args.deck, args.limit, ctx.now_ts, args.seed, ctx.params,
                                minutes=sized, sizing=sizing)
@@ -499,7 +515,7 @@ def cmd_cockpit(args) -> Dict[str, Any]:
     ctx = Context(args)
     items, agenda, scored = ctx.scored()
     minutes, source = ctx.budget(args.minutes)
-    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed)
+    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default")
     payload = plan_payload(ctx, plan, agenda)
     counts = payload["counts"]
     parts = [f"{counts[k]} {k}{'s' if counts[k] != 1 else ''}"
@@ -565,8 +581,8 @@ def _today_session(ctx: Context, args) -> str:
         return sid
     ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
-    minutes, _ = ctx.budget(getattr(args, "minutes", None))
-    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed)
+    minutes, source = ctx.budget(getattr(args, "minutes", None))
+    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default")
     if not plan.bundles:
         raise CommandError("nothing to study today")
     ss.save_session(ctx.store, plan)
