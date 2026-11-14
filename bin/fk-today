@@ -1,0 +1,11 @@
+#!/bin/sh
+# Convenience wrapper for morning Daily Cockpit generation
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)"
+
+# Ephemeral Seam Advisory (ADR-0017): Exception-only host advisory if swap > 4000M
+SWAP_USED_MB=$(sysctl -n vm.swapusage 2>/dev/null | awk -F'used = ' '{print $2}' | awk -F'M' '{print $1}')
+if [ -n "$SWAP_USED_MB" ] && [ "${SWAP_USED_MB%.*}" -ge 4000 ] 2>/dev/null; then
+    printf "⚠️  Host Advisory: Swap pressure high (%sM used). Consider a quick reboot before your focus block.\n\n" "$SWAP_USED_MB" >&2
+fi
+
+exec python3 "$ROOT/plugins/vault/scripts/vault_cli.py" today "$@"

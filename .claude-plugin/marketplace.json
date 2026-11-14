@@ -1,0 +1,90 @@
+{
+  "name": "field-kit",
+  "description": "Zero-bloat agent workbench and project stamp. Gated attention routing, fail-closed safety guards, red-green TDD enforcement, and standalone stamped projects.",
+  "owner": {
+    "name": "Berk",
+    "email": "ahmetberkc2000@gmail.com"
+  },
+  "plugins": [
+    {
+      "name": "core",
+      "source": "./plugins/core",
+      "description": "Universal agent cognition substrate and primary workbench: invariants, gated flow router, planning, debugging, and fail-closed safety guards"
+    },
+    {
+      "name": "factory",
+      "source": "./plugins/factory",
+      "description": "Interviews a human into a new project, then stamps the repository"
+    },
+    {
+      "name": "craft",
+      "source": "./plugins/craft",
+      "description": "Software engineering and code craft: TDD, deep module design, code review, and refactoring"
+    },
+    {
+      "name": "web",
+      "source": "./plugins/web",
+      "description": "Modern web architecture, TypeScript, React, Next.js, Zod, and Web Security craft"
+    },
+    {
+      "name": "mobile",
+      "source": "./plugins/mobile",
+      "description": "Cross-platform mobile and desktop application craft: Tauri v2, Touch, Sleek UI, PWA"
+    },
+    {
+      "name": "research",
+      "source": "./plugins/research",
+      "description": "Literature pipeline and evidence-management skills: systematic retrieval, citation management, hypothesis tracking, and research-grade provenance"
+    },
+    {
+      "name": "science-math",
+      "source": "./plugins/science-math",
+      "description": "Symbolic mathematics, Bayesian inference, classical ML estimators, deep learning loops, and statistical modeling"
+    },
+    {
+      "name": "science-sim",
+      "source": "./plugins/science-sim",
+      "description": "Complex network topology, discrete-event simulation, PDE integration, chemical kinetics, and quantum circuits"
+    },
+    {
+      "name": "science-viz",
+      "source": "./plugins/science-viz",
+      "description": "Publication-grade charts, LaTeX posters, conceptual schematics, slides, and venue-specific templates"
+    },
+    {
+      "name": "science-data",
+      "source": "./plugins/science-data",
+      "description": "Arrow-native dataframes, out-of-core computing, chunked array storage, and reproducible dataset tracking"
+    },
+    {
+      "name": "design",
+      "source": "./plugins/design",
+      "description": "Visual craft, high-end agency aesthetics, Emil spring physics, CSS animations, and Canvas shaders"
+    },
+    {
+      "name": "vault",
+      "source": "./plugins/vault",
+      "description": "Unified Obsidian Knowledge Management & Agent Operations Toolkit: knowledge ingest, note taxonomy, and graph analysis"
+    },
+    {
+      "name": "meta",
+      "source": "./plugins/meta",
+      "description": "Agent authoring, skill creation, bash wizards, plugin auditing, and primitive cannibalization"
+    },
+    {
+      "name": "shelf",
+      "source": "./plugins/shelf",
+      "description": "Cannibalized primitives awaiting a session that reaches for them. Off by default; costs nothing until enabled"
+    },
+    {
+      "name": "seo",
+      "source": "./plugins/seo",
+      "description": "Local entity SEO, Schema.org @graph engineering, non-English regional retrieval, and Next.js technical SEO audits"
+    },
+    {
+      "name": "studio",
+      "source": "./plugins/studio",
+      "description": "Multimodal creative direction, prompt engineering, cinematography pipelines, and production deck compilation"
+    }
+  ]
+}

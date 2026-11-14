@@ -1,0 +1,45 @@
+{
+  "skills": [
+    {
+      "name": "grilling-a-spec",
+      "source": {
+        "type": "plugin",
+        "path": "/Users/op/.grok/installed-plugins/forge-abc/./skills/grilling-a-spec/SKILL.md"
+      }
+    },
+    {
+      "name": "axiom-falsify",
+      "source": {
+        "type": "plugin",
+        "path": "/Users/op/.grok/installed-plugins/axiom-xyz/./skills/axiom-falsify/SKILL.md"
+      }
+    }
+  ],
+  "plugins": [
+    {
+      "name": "forge",
+      "path": "/Users/op/.grok/installed-plugins/forge-abc",
+      "enabled": true
+    },
+    {
+      "name": "forge",
+      "path": "/Users/op/.claude/plugins/cache/field-kit/forge/0.1.0",
+      "enabled": true
+    },
+    {
+      "name": "rigor",
+      "path": "/Users/op/.grok/installed-plugins/axiom-xyz",
+      "enabled": true
+    },
+    {
+      "name": "rigor",
+      "path": "/Users/op/.claude/plugins/cache/field-kit/rigor/1.0.0",
+      "enabled": true
+    },
+    {
+      "name": "superpowers",
+      "path": "/Users/op/.claude/plugins/cache/claude-plugins-official/superpowers/6.1.1",
+      "enabled": true
+    }
+  ]
+}

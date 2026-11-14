@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""An always-on skill costs attention in every session. It must be routable.
+
+check-reachable asks whether a deferred skill can be found. This asks the
+opposite and more expensive question: does an always-on skill have a reason
+to be always-on. The router must name it with substantive criteria.
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts" / "lib"))
+from marketplace import Marketplace, frontmatter
+from routing import load_routing_corpus
+
+
+def fail(msg: str) -> int:
+    print(f"check-routable: {msg}", file=sys.stderr)
+    return 1
+
+
+BARE_LIST_PAT = re.compile(r"\]\([^)]+\),\s*\[[^]]+\]\([^)]+\),\s*(?:and\s+)?\[")
+
+
+def is_routed(s, flow_text: str) -> tuple[bool, str]:
+    if s.plugin == "core" and s.name == "flow":
+        return True, "router itself"
+
+    patterns = [
+        f"{s.plugin}:{s.name}",
+        f"{s.name}/SKILL.md",
+        f"`{s.name}`",
+        f"**{s.name}**",
+    ]
+    matching_lines = []
+    for line in flow_text.splitlines():
+        if any(p in line for p in patterns):
+            matching_lines.append(line)
+
+    if not matching_lines:
+        return False, "not mentioned in flow"
+
+    for line in matching_lines:
+        # Check if the skill is cited inside a bare comma-separated list of names
+        if BARE_LIST_PAT.search(line):
+            sentences = re.split(r"\.\s+", line)
+            skill_sentence = next(
+                (sent for sent in sentences if any(p in sent for p in patterns)),
+                None,
+            )
+            if skill_sentence and BARE_LIST_PAT.search(skill_sentence):
+                continue
+
+        # Check for substantive routing context around the mention (minimum 6 words)
+        prose = re.sub(r"\[.*?\]\(.*?\)|`.*?`|\*+", "", line).strip()
+        words = [w for w in re.split(r"\s+", prose) if w]
+        if len(words) >= 6:
+            return True, f"routed with criteria ({len(words)} context words)"
+
+    return False, "all occurrences are in bare comma-separated lists or lack criteria"
+
+
+def check_routable(root: Path = ROOT) -> int:
+    # Skill paths come back resolved; on macOS /var is a symlink to /private/var,
+    # so an unresolved root breaks relative_to.
+    root = Path(root).resolve()
+    m = Marketplace.discover(root)
+    flow_path = root / "plugins" / "core" / "skills" / "flow" / "SKILL.md"
+    flow_text = load_routing_corpus(flow_path, root)
+
+    always_on = m.skills(include_deferred=False)
+
+    bad = 0
+    total_unrouted_chars = 0
+
+    for s in m.skills(include_deferred=True):
+        if not m.is_enabled(s.plugin):
+            continue
+        meta = frontmatter(s.path)
+        if "router-exempt" in meta:
+            bad += fail(
+                f"{s.path.relative_to(root)}: carries banned 'router-exempt' key; remove router-exempt; make the skill routable or set disable-model-invocation: true"
+            )
+
+    for s in always_on:
+        # Skip plugins that are not enabled in settings
+        if not m.is_enabled(s.plugin):
+            continue
+
+        meta = frontmatter(s.path)
+        if "router-exempt" in meta:
+            continue
+
+        ok, reason = is_routed(s, flow_text)
+        if not ok:
+            desc_len = len(s.description)
+            total_unrouted_chars += desc_len
+            bad += fail(
+                f"{s.path.relative_to(root)}: always-on ({desc_len} chars) but {reason}"
+            )
+
+    if bad:
+        if total_unrouted_chars > 0:
+            print(
+                f"check-routable: {bad} unrouted always-on skill(s) consuming {total_unrouted_chars} chars of attention",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"check-routable: {bad} routing error(s) found",
+                file=sys.stderr,
+            )
+        return 1
+
+    print(f"check-routable: all always-on skills in enabled plugins are routable")
+    return 0
+
+
+def main():
+    return check_routable(ROOT)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

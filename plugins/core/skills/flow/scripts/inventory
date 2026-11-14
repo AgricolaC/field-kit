@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""inventory -- what this marketplace actually holds, read from disk.
+
+The map is generated because a written one goes stale the day a skill is added.
+Resolves the marketplace from this script's own location, so it works from the
+repo, from the plugin cache, and from inside a stamped project.
+
+  inventory                 plugins, enabled state, skill names
+  inventory --full          every skill with its description
+  inventory --plugin NAME   one plugin in full
+  inventory --cost          what the descriptions cost per session
+"""
+from pathlib import Path
+import sys
+
+# Seam: import domain engine from plugins/core/scripts/lib
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "core" / "scripts" / "lib"))
+from marketplace import (
+    CostReport,
+    Marketplace,
+    Plugin,
+    Skill,
+    collect,
+    collect_skills,
+    enabled_map,
+    frontmatter,
+    marketplace_name,
+    parse_frontmatter,
+    detect_harness,
+)
+
+
+def main():
+    args = sys.argv[1:]
+    harness = None
+    if "--harness" in args:
+        index = args.index("--harness")
+        if index + 1 >= len(args):
+            raise SystemExit("inventory: --harness requires claude or codex")
+        harness = args[index + 1]
+        del args[index:index + 2]
+    selected_harness = detect_harness(harness)
+    try:
+        m = Marketplace.discover(harness=selected_harness)
+    except ValueError as exc:
+        raise SystemExit(f"inventory: {exc}") from exc
+    plugins = m.plugins()
+    only = None
+    if "--plugin" in args:
+        only = args[args.index("--plugin") + 1]
+    full = "--full" in args or only is not None
+
+    total = sum(len(p.skills) for p in plugins)
+    print(f"{m.name}: {len(plugins)} plugins, {total} skills, read from {m.plugins_dir}")
+    if selected_harness == "codex":
+        print("Static Codex config view only; runtime skill loading is not verified. "
+              "Project overrides are included only for repos trusted in user config.")
+
+    if "--cost" in args:
+        if selected_harness == "codex":
+            print("\nEstimated discovery text only; Codex catalog overhead is runtime-dependent.")
+            print("Skills with agents/openai.yaml policy allow_implicit_invocation: false are excluded.\n")
+        else:
+            print("\nDescription text the router sees, in chars.")
+            print("An explicit-only skill (disable-model-invocation) is absent from the")
+            print("listing entirely, so it costs nothing. Verified empirically, not from")
+            print("the harness's projection, which counts them and is wrong about this.\n")
+        live = 0
+        for p in plugins:
+            shown = sum(len(s.name) + len(s.description) for s in p.skills if not s.deferred)
+            hushed = sum(len(s.name) + len(s.description) for s in p.skills if s.deferred)
+            if p.enabled:
+                live += shown
+            print(
+                f"  {'ON ' if p.enabled else 'off'} {p.name:<10} {shown:>6} routed"
+                f"  {hushed:>6} explicit-only   {len(p.skills):>3} skills"
+            )
+        label = "estimated discoverable text" if selected_harness == "codex" else "loaded"
+        print(f"\n  {label}: {live} chars across the enabled plugins")
+        return
+
+    print("ON = enabled here. Unmarked = present in the marketplace but switched off,")
+    print("so it costs nothing and is invisible to the router until enabled.\n")
+    for p in plugins:
+        if only and p.name != only:
+            continue
+        flag = "ON " if p.enabled else "off"
+        print(f"{flag} {p.name} ({len(p.skills)})")
+        if full:
+            for s in p.skills:
+                mark = " [explicit-only]" if s.deferred else ""
+                print(f"      {p.name}:{s.name}{mark}")
+                if s.description:
+                    print(f"        {s.description}")
+        else:
+            print("      " + ", ".join(s.name for s in p.skills))
+        print()
+
+
+if __name__ == "__main__":
+    main()

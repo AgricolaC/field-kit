@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Every file the template points at must exist in the template.
+
+A stamped project whose CLAUDE.md names a missing AGENTS.md sends the agent
+to nothing on its first read. `claude plugin validate` does not look inside
+template payloads, so this closes that hole and nothing else.
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE = ROOT / "plugins" / "factory" / "template"
+NAMED = re.compile(r"\b([A-Z][A-Za-z0-9_-]*\.md)\b")
+
+
+def main():
+    if not TEMPLATE.is_dir():
+        print(f"check-template: no template at {TEMPLATE}", file=sys.stderr)
+        return 1
+    failures = []
+    for path in sorted(TEMPLATE.rglob("*.md")):
+        for name in set(NAMED.findall(path.read_text())):
+            if not (TEMPLATE / name).is_file():
+                rel = path.relative_to(TEMPLATE)
+                failures.append(f"{rel} names {name}, which the template does not ship")
+    required = [Path(".agent-guard") / "compression-invariants.md"]
+    for rel in required:
+        if not (TEMPLATE / rel).is_file():
+            failures.append(f"template is missing required contract {rel}")
+    a = ROOT / "plugins" / "core" / "hooks" / "dangerous-patterns.txt"
+    b = TEMPLATE / ".agent-guard" / "dangerous-patterns.txt"
+    if a.is_file() and b.is_file() and a.read_text() != b.read_text():
+        failures.append(
+            "dangerous-patterns.txt differs between plugins/core/hooks and the "
+            "factory template; one denylist, two copies, now drifting"
+        )
+    for line in failures:
+        print(f"check-template: {line}", file=sys.stderr)
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

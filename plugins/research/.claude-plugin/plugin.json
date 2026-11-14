@@ -1,0 +1,11 @@
+{
+  "name": "research",
+  "description": "Literature pipeline and evidence-management skills. Systematic retrieval, citation management, hypothesis tracking, and research-grade provenance. Upstream entry point for field-kit + Obsidian Vault knowledge pipeline.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Berk",
+    "email": "ahmetberkc2000@gmail.com"
+  },
+  "skills": "./skills",
+  "license": "MIT"
+}

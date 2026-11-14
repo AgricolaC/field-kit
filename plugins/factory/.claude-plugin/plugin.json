@@ -1,0 +1,11 @@
+{
+  "name": "factory",
+  "description": "Interviews a human into a new project, then stamps the repository.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Berk",
+    "email": "ahmetberkc2000@gmail.com"
+  },
+  "skills": "./skills",
+  "license": "MIT"
+}

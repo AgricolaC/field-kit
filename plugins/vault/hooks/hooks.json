@@ -1,0 +1,25 @@
+{
+  "description": "Two SessionStart signposts, both explicit-only in cost and fail-open in posture: pursuit-context.sh names the pursuit skills when a PURSUIT.md exists, and vault-sync-check.sh warns when a reachable vault's .understory/scripts/ has drifted from the field-kit SSOT. Neither is a guard; both stay quiet when their condition doesn't hold.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/pursuit-context.sh",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/vault-sync-check.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

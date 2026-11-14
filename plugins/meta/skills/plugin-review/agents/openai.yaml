@@ -1,0 +1,5 @@
+interface:
+  display_name: "Plugin Review"
+  short_description: "Audit a foreign plugin before adopting it"
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,110 @@
+{
+  "schema-version": 1,
+  "language": "tr",
+  "profile": "humanities",
+  "skills": {
+    "field-kit": {
+      "plugin": "core",
+      "files": [
+        "SKILL.md"
+      ],
+      "sources": [
+        "plugins/core/skills/flow/SKILL.md",
+        "plugins/meta/skills/onboard/SKILL.md"
+      ]
+    },
+    "academic-writing": {
+      "plugin": "research",
+      "files": [
+        "SKILL.md"
+      ],
+      "sources": [
+        "plugins/research/skills/scientific-writing/SKILL.md",
+        "plugins/core/skills/writing-plans/SKILL.md"
+      ]
+    },
+    "paper-lookup": {
+      "plugin": "research",
+      "files": [
+        "SKILL.md"
+      ],
+      "sources": [
+        "plugins/research/skills/paper-lookup/SKILL.md"
+      ]
+    },
+    "literature-review": {
+      "plugin": "research",
+      "files": [
+        "SKILL.md"
+      ],
+      "sources": [
+        "plugins/research/skills/literature-review/SKILL.md"
+      ]
+    },
+    "citation-management": {
+      "plugin": "research",
+      "files": [
+        "SKILL.md"
+      ],
+      "sources": [
+        "plugins/research/skills/citation-management/SKILL.md"
+      ]
+    },
+    "critical-reading": {
+      "plugin": "research",
+      "files": [
+        "SKILL.md"
+      ],
+      "sources": [
+        "plugins/research/skills/scientific-critical-thinking/SKILL.md"
+      ]
+    },
+    "peer-review": {
+      "plugin": "research",
+      "files": [
+        "SKILL.md"
+      ],
+      "sources": [
+        "plugins/research/skills/peer-review/SKILL.md"
+      ]
+    },
+    "academic-english": {
+      "plugin": "research",
+      "files": [
+        "SKILL.md"
+      ],
+      "sources": [
+        "plugins/vault/skills/learn/portable-tr.md"
+      ]
+    },
+    "unslop": {
+      "plugin": "craft",
+      "files": [
+        "SKILL.md"
+      ],
+      "sources": [
+        "plugins/craft/skills/unslop/SKILL.md"
+      ]
+    }
+  },
+  "notes": {
+    "90_Meta/Academic Preferences.md": "notes/Academic Preferences.md",
+    "90_Meta/Akademik Başlangıç.md": "notes/Akademik Başlangıç.md",
+    "90_Meta/templates/academic-plan.md": "notes/templates/academic-plan.md",
+    "90_Meta/templates/academic-outline.md": "notes/templates/academic-outline.md",
+    "90_Meta/templates/academic-evidence.md": "notes/templates/academic-evidence.md",
+    "90_Meta/templates/academic-source.md": "notes/templates/academic-source.md"
+  },
+  "root_assets": [
+    "Setup.cmd",
+    "BASLA.md",
+    "Windows Kabul Testi.md",
+    "DOGRULAMA.md"
+  ],
+  "companion_assets": [
+    "README.md",
+    "catalog.json",
+    "KAYNAKLAR.md",
+    "evals/scenarios.md"
+  ]
+}

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Local convenience entry. The stamp itself lives with the factory plugin,
+# so the plugin stays self-contained when installed elsewhere.
+exec "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)/plugins/factory/stamp" "$@"

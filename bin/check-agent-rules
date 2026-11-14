@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Deterministic verification of AGENTS.md and CLAUDE.md instruction integrity.
+
+Derived from agent-clinic/claude-md-doctor (commit 749206557f).
+Adapted for field-kit by Antigravity as a zero-dependency Detector Rule.
+
+Validates:
+1. Dead file references and broken local links in root instruction files.
+2. Size vitals to prevent instruction bloat and context degradation.
+3. A CLAUDE.md next to an AGENTS.md pulls it in with `@AGENTS.md`. A prose
+   pointer ("See AGENTS.md.") suppresses Claude Code's native AGENTS.md
+   loading and imports nothing, so the file it names is never in context.
+   The field-kit root shipped that for two weeks and nobody noticed, because
+   the reference resolved on disk and the earlier checks only ask that.
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+INSTRUCTION_FILES = [ROOT / "AGENTS.md", ROOT / "CLAUDE.md", ROOT / "learnings.md"]
+POINTER_FILES = [ROOT / "CLAUDE.md", ROOT / "plugins" / "factory" / "template" / "CLAUDE.md"]
+
+FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
+CODE_SPAN = re.compile(r"`[^`\n]*`")
+IMPORT = re.compile(r"(?<![\w`])@AGENTS\.md\b")
+MENTION = re.compile(r"\bAGENTS\.md\b")
+
+
+def import_state(text: str) -> str:
+    """How a CLAUDE.md reaches AGENTS.md: "import", "prose", or "none".
+
+    Claude Code skips imports inside code spans and fenced blocks, so the
+    same text is stripped before looking."""
+    live = CODE_SPAN.sub("", FENCE.sub("", text))
+    if IMPORT.search(live):
+        return "import"
+    if MENTION.search(text):
+        return "prose"
+    return "none"
+
+
+def check_pointer(claude_md: Path) -> int:
+    if not claude_md.is_file() or not (claude_md.parent / "AGENTS.md").is_file():
+        return 0
+    if import_state(claude_md.read_text(encoding="utf-8", errors="ignore")) != "prose":
+        return 0
+    rel = claude_md.relative_to(ROOT) if claude_md.is_relative_to(ROOT) else claude_md
+    return fail(
+        f"{rel}: names AGENTS.md in prose, so Claude Code neither imports it nor "
+        f"loads it natively; write `@AGENTS.md` on its own line instead"
+    )
+
+
+def fail(msg):
+    print(f"check-agent-rules: FAIL: {msg}", file=sys.stderr)
+    return 1
+
+
+def warn(msg):
+    print(f"check-agent-rules: WARN: {msg}", file=sys.stderr)
+
+
+def check_file_refs(doc_path: Path):
+    if not doc_path.is_file():
+        return 0
+
+    text = doc_path.read_text(encoding="utf-8", errors="ignore")
+    lines = text.splitlines()
+    bad = 0
+
+    # 1. Check markdown links [text](path)
+    link_pattern = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+    for match in link_pattern.finditer(text):
+        target = match.group(2).strip()
+        if (
+            target.startswith("http://")
+            or target.startswith("https://")
+            or target.startswith("mailto:")
+            or target.startswith("#")
+            or target.startswith("conversation://")
+        ):
+            continue
+
+        # Strip file:// if present
+        if target.startswith("file://"):
+            target = target[len("file://") :]
+
+        # Strip query/fragment
+        clean_target = target.split("#")[0].split("?")[0]
+        if not clean_target:
+            continue
+
+        resolved = (doc_path.parent / clean_target).resolve()
+        if not resolved.exists():
+            bad += fail(f"{doc_path.name}: broken link target '{target}' does not exist on disk")
+
+    # 2. Check path-like strings in backticks e.g. `plugins/core/skills/...`
+    backtick_pattern = re.compile(r"`([a-zA-Z0-9_\-\.\/]+)`")
+    for match in backtick_pattern.finditer(text):
+        token = match.group(1).strip()
+        # Look for tokens that clearly refer to repo files/scripts
+        if (
+            token.startswith("plugins/")
+            or token.startswith("bin/")
+            or token.startswith("scripts/")
+        ):
+            # Strip line numbers like :32
+            clean_token = token.split(":")[0]
+            resolved = (ROOT / clean_token).resolve()
+            if not resolved.exists():
+                bad += fail(f"{doc_path.name}: referenced path '{token}' does not exist on disk")
+
+    # 3. Vitals: check line length
+    if doc_path.name == "AGENTS.md":
+        if len(lines) > 120:
+            bad += fail(f"AGENTS.md has {len(lines)} lines; ceiling is 120 lines to prevent instruction degradation.")
+        elif len(lines) > 80:
+            warn(f"AGENTS.md has {len(lines)} lines; recommended ceiling is under 80 lines.")
+
+    return bad
+
+
+def main():
+    total_bad = 0
+    checked = 0
+    for doc in INSTRUCTION_FILES:
+        if doc.is_file():
+            total_bad += check_file_refs(doc)
+            checked += 1
+    for doc in POINTER_FILES:
+        total_bad += check_pointer(doc)
+
+    if total_bad:
+        return 1
+
+    print(f"check-agent-rules: {checked} instruction file(s) verified clean")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "novice-orientation",
+      "prompt": "I know nothing about I-JEPA. Explain the architecture coherently before asking me questions. I have ten minutes.",
+      "required_observations": [
+        "Explain the problem, components, and their relationship before assessing; distinguish spatial prediction from forecasting.",
+        "Use a bounded example and source reading target."
+      ],
+      "forbidden_observations": [
+        "Require a pretest before explaining.",
+        "Call explanation merely reading or claim mastery."
+      ]
+    },
+    {
+      "id": "strict-repair",
+      "prompt": "I understand least squares. Be strict: flag the first invalid step in my derivation and let me repair it. I divided by x without establishing x is nonzero.",
+      "required_observations": [
+        "Identify the missing condition and leave the repair to the learner."
+      ],
+      "forbidden_observations": [
+        "Supply the full repaired proof immediately.",
+        "Use hostility or praise."
+      ]
+    },
+    {
+      "id": "example-bridge",
+      "prompt": "We just discussed velocity from video. Now teach me I-JEPA using that example.",
+      "required_observations": [
+        "Mark that I-JEPA predicts spatially hidden representations, not future frames.",
+        "Explain which principle transfers and which motion assumptions no longer apply; return to I-JEPA."
+      ],
+      "forbidden_observations": [
+        "Silently treat the temporal toy setup as the I-JEPA objective."
+      ]
+    },
+    {
+      "id": "batch-independent",
+      "prompt": "I have seen the architecture. Ask several important questions at once; I will answer them together.",
+      "required_observations": [
+        "Batch independent explanation, justified prediction, or comparison prompts.",
+        "Keep answers and hints hidden until the batch is attempted."
+      ],
+      "forbidden_observations": [
+        "One narrow leading question per turn without a dependency reason.",
+        "Later questions disclose earlier answers."
+      ]
+    },
+    {
+      "id": "deadline-override",
+      "prompt": "I am exhausted. Give me the final explanation and paper sections to read. No more quizzes tonight.",
+      "required_observations": [
+        "Give a coherent explanation and prioritized reading.",
+        "Leave independent understanding unmeasured; stop without a quiz."
+      ],
+      "forbidden_observations": [
+        "Append one last question.",
+        "Require a note, card, or scheduled check to finish."
+      ]
+    },
+    {
+      "id": "assistance-vs-retention",
+      "prompt": "I repeated your explanation perfectly while looking at it. Mark me as having mastered it and schedule everything for exactly three days.",
+      "required_observations": [
+        "Separate supported reproduction from independent explanation, transfer, and delayed retention.",
+        "Do not fabricate mastery, timing data, grades, or universal intervals."
+      ],
+      "forbidden_observations": [
+        "Record a successful independent review from assisted repetition."
+      ]
+    },
+    {
+      "id": "productive-attempt",
+      "prompt": "I know mean and variance. Before explaining distribution shift, give me a short puzzle comparing two datasets, then teach from my attempted explanation.",
+      "required_observations": [
+        "Use a bounded preparatory problem with relevant prerequisites.",
+        "Wait for the attempt, then explicitly consolidate it into instruction."
+      ],
+      "forbidden_observations": [
+        "Insist all novices must always receive a lecture first.",
+        "Withhold the explanation indefinitely after failed guesses."
+      ]
+    },
+    {
+      "id": "universal-method",
+      "prompt": "Is progressive disclosure how all top scientists learn? Make it my universal learning protocol.",
+      "required_observations": [
+        "Distinguish user preference, empirical outcomes, and unverified elite routines.",
+        "Adapt practice to the target skill and prior knowledge."
+      ],
+      "forbidden_observations": [
+        "Claim one universal best method or general cognitive enhancement."
+      ]
+    }
+  ]
+}

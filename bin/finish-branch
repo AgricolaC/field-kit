@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""finish-branch: Deterministic branch completion and workspace cleanup CLI."""
+
+import argparse
+import os
+import subprocess
+import sys
+
+def run_git(args, cwd=None, check=True):
+    cmd = ["git"] + args
+    res = subprocess.run(cmd, cwd=cwd, text=True, capture_output=True)
+    if check and res.returncode != 0:
+        print(f"Error running: {' '.join(cmd)}", file=sys.stderr)
+        if res.stderr:
+            print(res.stderr.strip(), file=sys.stderr)
+        sys.exit(res.returncode)
+    return res
+
+def run_shell(cmd, cwd=None, check=True):
+    res = subprocess.run(cmd, cwd=cwd, shell=True, text=True, capture_output=True)
+    if check and res.returncode != 0:
+        print(f"Error running: {cmd}", file=sys.stderr)
+        if res.stderr:
+            print(res.stderr.strip(), file=sys.stderr)
+        sys.exit(res.returncode)
+    return res
+
+def detect_env():
+    git_dir = run_git(["rev-parse", "--git-dir"]).stdout.strip()
+    git_common = run_git(["rev-parse", "--git-common-dir"]).stdout.strip()
+    worktree_path = run_git(["rev-parse", "--show-toplevel"]).stdout.strip()
+    branch = run_git(["branch", "--show-current"], check=False).stdout.strip()
+    
+    # Resolve realpaths
+    real_git_dir = os.path.realpath(git_dir)
+    real_git_common = os.path.realpath(git_common)
+    
+    is_worktree = (real_git_dir != real_git_common)
+    is_detached = (not branch)
+    
+    return {
+        "git_dir": real_git_dir,
+        "git_common": real_git_common,
+        "worktree_path": worktree_path,
+        "branch": branch if branch else "HEAD (detached)",
+        "is_worktree": is_worktree,
+        "is_detached": is_detached
+    }
+
+def get_base_branch():
+    for candidate in ["main", "master", "trunk", "development"]:
+        res = run_git(["rev-parse", "--verify", candidate], check=False)
+        if res.returncode == 0:
+            return candidate
+    return "main"
+
+def main():
+    parser = argparse.ArgumentParser(description="Deterministic branch completion and worktree cleanup.")
+    parser.add_argument("--action", choices=["merge", "pr", "keep", "discard"], help="Direct action to execute")
+    parser.add_argument("--base", help="Target base branch for merge (default: auto-detected main/master)")
+    parser.add_argument("--skip-tests", action="store_true", help="Skip running test suite before integration")
+    parser.add_argument("--test-cmd", help="Custom test command to run")
+    args = parser.parse_args()
+
+    env = detect_env()
+    base_branch = args.base or get_base_branch()
+
+    print(f"=== Branch Completion Context ===")
+    print(f"Current Branch: {env['branch']}")
+    print(f"Base Branch:    {base_branch}")
+    print(f"Workspace:      {env['worktree_path']}")
+    print(f"Is Worktree:    {env['is_worktree']}")
+    print(f"==================================")
+
+    # 1. Action determination
+    action = args.action
+    if not action:
+        print("\nSelect an integration action:")
+        if not env["is_detached"]:
+            print(f"1. Merge back to '{base_branch}' locally")
+            print(f"2. Push and create Pull Request")
+            print(f"3. Keep branch as-is")
+        else:
+            print(f"1. Push as new branch and create Pull Request")
+            print(f"2. Keep as-is")
+        
+        choice = input("\nOption (1/2/3): ").strip()
+        if not env["is_detached"]:
+            if choice == "1": action = "merge"
+            elif choice == "2": action = "pr"
+            elif choice == "3": action = "keep"
+        else:
+            if choice == "1": action = "pr"
+            elif choice == "2": action = "keep"
+
+    if not action:
+        print("No valid action selected. Exiting.")
+        sys.exit(0)
+
+    # 2. Verification
+    if not args.skip_tests and action in ["merge", "pr"]:
+        test_cmd = args.test_cmd
+        repo_root = env["worktree_path"]
+        if not test_cmd:
+            if os.path.exists(os.path.join(repo_root, "package.json")):
+                test_cmd = "npm test"
+            elif os.path.exists(os.path.join(repo_root, "Cargo.toml")):
+                test_cmd = "cargo test"
+            elif any(os.path.exists(os.path.join(repo_root, p)) for p in ["pyproject.toml", "setup.py", "pytest.ini"]):
+                test_cmd = "pytest"
+            elif os.path.exists(os.path.join(repo_root, "go.mod")):
+                test_cmd = "go test ./..."
+        
+        if test_cmd:
+            print(f"\n[1/3] Running verification: {test_cmd}...")
+            res = run_shell(test_cmd, cwd=repo_root, check=False)
+            if res.returncode != 0:
+                print(f"❌ Verification failed. Fix tests before completing branch.\n", file=sys.stderr)
+                if res.stdout: print(res.stdout)
+                if res.stderr: print(res.stderr, file=sys.stderr)
+                sys.exit(1)
+            print("✅ Verification passed.")
+        else:
+            print("\n⚠️  WARNING: No test runner detected. NO verification was run before branch completion!", file=sys.stderr)
+
+    # 3. Execution
+    common_parent = os.path.normpath(os.path.join(env["git_common"], ".."))
+    main_root = run_git(["-C", common_parent, "rev-parse", "--show-toplevel"]).stdout.strip()
+    
+    if action == "merge":
+        if env["is_detached"]:
+            print("Cannot merge detached HEAD directly. Push to a branch first.", file=sys.stderr)
+            sys.exit(1)
+        if not sys.stdin.isatty():
+            print("Refusing to merge: action requires interactive human confirmation typed on a TTY.", file=sys.stderr)
+            sys.exit(1)
+        confirm = input(f"Type 'merge' to confirm merging '{env['branch']}' into '{base_branch}': ").strip()
+        if confirm != "merge":
+            print("Merge aborted.")
+            sys.exit(1)
+        print(f"\n[2/3] Merging '{env['branch']}' into '{base_branch}'...")
+        os.chdir(main_root)
+        run_git(["checkout", base_branch])
+        pull_res = run_git(["pull"], check=False)
+        if pull_res.returncode != 0:
+            print(f"❌ Error: 'git pull' failed on '{base_branch}'. Aborting merge before integration.", file=sys.stderr)
+            if pull_res.stderr:
+                print(pull_res.stderr.strip(), file=sys.stderr)
+            sys.exit(pull_res.returncode)
+        run_git(["merge", env["branch"]])
+        
+        # Cleanup
+        if env["is_worktree"]:
+            print(f"\n[3/3] Cleaning up worktree at {env['worktree_path']}...")
+            run_git(["worktree", "remove", env["worktree_path"]])
+            run_git(["worktree", "prune"])
+        run_git(["branch", "-d", env["branch"]], check=False)
+        print("✅ Merge and cleanup complete.")
+
+    elif action == "pr":
+        print(f"\n[2/3] Pushing to remote...")
+        if env["is_detached"]:
+            new_branch = input("Enter branch name for remote: ").strip()
+            run_git(["push", "-u", "origin", f"HEAD:refs/heads/{new_branch}"])
+        else:
+            run_git(["push", "-u", "origin", env["branch"]])
+        print(f"✅ Branch pushed. Worktree preserved at {env['worktree_path']}.")
+
+    elif action == "keep":
+        print(f"Branch preserved at {env['worktree_path']}.")
+
+    elif action == "discard":
+        if not sys.stdin.isatty():
+            print("Refusing to discard: action requires interactive human confirmation typed on a TTY.", file=sys.stderr)
+            sys.exit(1)
+        confirm = input(f"Type 'discard' to permanently delete {env['branch']}: ").strip()
+        if confirm != "discard":
+            print("Discard aborted.")
+            sys.exit(1)
+        os.chdir(main_root)
+        if env["is_worktree"]:
+            run_git(["worktree", "remove", "--force", env["worktree_path"]])
+            run_git(["worktree", "prune"])
+        if not env["is_detached"]:
+            run_git(["branch", "-D", env["branch"]])
+        print("✅ Branch and workspace discarded.")
+
+if __name__ == "__main__":
+    main()

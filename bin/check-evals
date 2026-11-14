@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""Lint, replay, or collect structured routing-eval evidence."""
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CASES = ROOT / "evals" / "routing"
+RUN_TIMEOUT = 300
+HOST_CHECK_TIMEOUT = 10
+MAX_TRACE_BYTES = 10 * 1024 * 1024
+MAX_SIDECAR_BYTES = 64 * 1024
+TRACE_SCHEMA = "field-kit.routing-trace/1"
+TRACE_VERSION = 1
+HOST_FORMAT = "claude.stream-json"
+NORMALIZER_SCHEMA = "field-kit.routing-observation/1"
+
+sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts" / "lib"))
+from marketplace import Marketplace, parse_frontmatter
+from routing_evidence import normalise_claude_events, score_case
+
+
+def fail(msg):
+    print(f"check-evals: {msg}", file=sys.stderr)
+    return 1
+
+
+def configuration_error(msg):
+    print(f"check-evals: configuration error: {msg}", file=sys.stderr)
+    return 2
+
+
+def routable_skills(root: Path = ROOT):
+    """Map 'plugin:skill' -> True when automatic invocation is enabled."""
+    marketplace = Marketplace.discover(root)
+    return {f"{skill.plugin}:{skill.name}": not skill.deferred for skill in marketplace.skills()}
+
+
+def load_cases(cases_dir: Path | None = None):
+    cases_dir = Path(cases_dir) if cases_dir is not None else CASES
+    cases = []
+    if not cases_dir.is_dir():
+        return cases
+    for case_file in sorted(cases_dir.glob("*.md")):
+        if case_file.name == "README.md":
+            continue
+        text = case_file.read_text(errors="replace")
+        meta = parse_frontmatter(text)
+        parts = text.split("---", 2)
+        body = parts[2].strip() if len(parts) >= 3 else ""
+        cases.append((case_file, meta, body))
+    return cases
+
+
+def lint(root: Path = ROOT):
+    cases_dir = root / "evals" / "routing"
+    if not cases_dir.is_dir():
+        return fail(f"no eval corpus at {cases_dir.relative_to(root)}")
+    cases = load_cases(cases_dir)
+    if not cases:
+        return fail("eval corpus is empty")
+
+    skills = routable_skills(root)
+    bad = 0
+    for case_file, meta, body in cases:
+        rel = case_file.relative_to(root)
+        expect = meta.get("expect")
+        if not expect:
+            bad += fail(f"{rel}: no 'expect' in frontmatter")
+            continue
+        if expect == "none":
+            if not body:
+                bad += fail(f"{rel}: case has no prompt")
+            continue
+        if expect not in skills:
+            bad += fail(f"{rel}: expects a skill that does not exist: {expect}")
+        elif not skills[expect]:
+            bad += fail(f"{rel}: expects {expect} which is deferred (disable-model-invocation: true)")
+        if not body:
+            bad += fail(f"{rel}: case has no prompt")
+
+    if bad:
+        return 1
+    print(f"check-evals: {len(cases)} case(s) lint clean")
+    return 0
+
+
+def _expected(meta):
+    expect = meta.get("expect") if isinstance(meta, dict) else None
+    if expect == "none":
+        return set()
+    if isinstance(expect, str) and expect:
+        return {expect}
+    return None
+
+
+def _validate_cases(cases, skills):
+    if not cases:
+        return "eval corpus is empty"
+    for case_file, meta, body in cases:
+        expected = _expected(meta)
+        if expected is None:
+            return "a case has no valid expect value"
+        if not body.strip():
+            return "a case has an empty prompt"
+        if expected and next(iter(expected)) not in skills:
+            return "a case expects an unknown skill"
+        if expected and not skills[next(iter(expected))]:
+            return "a case expects a deferred skill"
+    return None
+
+
+def _text(value):
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value if isinstance(value, str) else ""
+
+
+def _bytes(value):
+    if isinstance(value, bytes):
+        return value
+    if isinstance(value, str):
+        return value.encode("utf-8")
+    return b""
+
+
+def _read_bounded(path, limit):
+    with path.open("rb") as source:
+        return source.read(limit + 1)
+
+
+def _unknown_observation(reason, process_exit=None, known_skills=frozenset()):
+    observation = normalise_claude_events([], process_exit, set(known_skills))
+    observation.update({
+        "coverage": "unsupported",
+        "terminal_success": False,
+        "selected_skills": [],
+        "evidence": [],
+        "reasons": [reason],
+    })
+    return observation
+
+
+def _parse_trace(trace_bytes, process_exit, known_skills):
+    if len(trace_bytes) > MAX_TRACE_BYTES:
+        return _unknown_observation("trace-too-large", process_exit, known_skills)
+    try:
+        text = trace_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        return _unknown_observation("trace-not-utf8", process_exit, known_skills)
+    events = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except (json.JSONDecodeError, ValueError, RecursionError):
+            return _unknown_observation("trace-jsonl-malformed", process_exit, known_skills)
+        if not isinstance(event, dict):
+            return _unknown_observation("trace-event-not-object", process_exit, known_skills)
+        events.append(event)
+    try:
+        return normalise_claude_events(events, process_exit, set(known_skills))
+    except RecursionError:
+        return _unknown_observation("trace-normalization-too-deep", process_exit, known_skills)
+
+
+def _unknown_score(expected, reason):
+    return score_case(expected, _unknown_observation(reason))
+
+
+def _sidecar_invalid(sidecar, case_id, digest, capabilities):
+    if not isinstance(sidecar, dict):
+        return "sidecar-not-object"
+    if sidecar.get("schema") != TRACE_SCHEMA or sidecar.get("version") != TRACE_VERSION:
+        return "sidecar-schema-unsupported"
+    if isinstance(sidecar.get("version"), bool):
+        return "sidecar-schema-unsupported"
+    if sidecar.get("case_id") != case_id:
+        return "sidecar-case-id-mismatch"
+    if sidecar.get("host") != "claude" or sidecar.get("host_format") != HOST_FORMAT:
+        return "host-format-unsupported"
+    if sidecar.get("normalizer_schema") != NORMALIZER_SCHEMA:
+        return "normalizer-schema-unsupported"
+    host_version = sidecar.get("host_version")
+    if not isinstance(host_version, str) or not host_version.strip():
+        return "host-version-missing"
+    if sidecar.get("trace_sha256") != digest:
+        return "trace-hash-mismatch"
+    process_exit = sidecar.get("process_exit")
+    if not isinstance(process_exit, int) or isinstance(process_exit, bool):
+        return "process-exit-missing"
+    if not isinstance(sidecar.get("timed_out"), bool):
+        return "timeout-status-missing"
+    if sidecar.get("delivery_mode") != "natural":
+        return "delivery-mode-unsupported"
+    if sidecar.get("capabilities") != capabilities:
+        return "capabilities-missing-or-unsupported"
+    return None
+
+
+def _read_replay(case_file, trace_dir, expected, known_skills, capabilities):
+    case_id = case_file.stem
+    trace_path = trace_dir / f"{case_id}.jsonl"
+    sidecar_path = trace_dir / f"{case_id}.meta.json"
+    try:
+        if not trace_path.is_file() or not sidecar_path.is_file():
+            return _unknown_score(expected, "trace-or-sidecar-missing")
+        if trace_path.stat().st_size > MAX_TRACE_BYTES or sidecar_path.stat().st_size > MAX_SIDECAR_BYTES:
+            return _unknown_score(expected, "trace-or-sidecar-too-large")
+        trace_bytes = _read_bounded(trace_path, MAX_TRACE_BYTES)
+        sidecar_bytes = _read_bounded(sidecar_path, MAX_SIDECAR_BYTES)
+    except OSError:
+        return _unknown_score(expected, "trace-or-sidecar-unreadable")
+    if len(trace_bytes) > MAX_TRACE_BYTES or len(sidecar_bytes) > MAX_SIDECAR_BYTES:
+        return _unknown_score(expected, "trace-or-sidecar-too-large")
+    try:
+        sidecar = json.loads(sidecar_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError):
+        return _unknown_score(expected, "sidecar-json-invalid")
+    digest = hashlib.sha256(trace_bytes).hexdigest()
+    invalid = _sidecar_invalid(sidecar, case_id, digest, capabilities)
+    if invalid:
+        return _unknown_score(expected, invalid)
+    observation = _parse_trace(trace_bytes, sidecar["process_exit"], known_skills)
+    if sidecar["timed_out"]:
+        observation["coverage"] = "partial"
+        observation["terminal_success"] = False
+        observation["reasons"] = sorted(set(observation["reasons"] + ["trace-timed-out"]))
+    return score_case(expected, observation)
+
+
+def _runtime_version():
+    try:
+        help_result = subprocess.run(
+            ["claude", "--help"], capture_output=True, text=True,
+            timeout=HOST_CHECK_TIMEOUT, cwd=ROOT, check=False,
+        )
+    except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
+        return None
+    help_text = _text(help_result.stdout) + "\n" + _text(help_result.stderr)
+    if help_result.returncode != 0 or not all(
+        flag in help_text for flag in ("--output-format", "--verbose", "stream-json")
+    ):
+        return None
+    try:
+        version_result = subprocess.run(
+            ["claude", "--version"], capture_output=True, text=True,
+            timeout=HOST_CHECK_TIMEOUT, cwd=ROOT, check=False,
+        )
+    except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
+        return None
+    if version_result.returncode != 0:
+        return None
+    version_text = _text(version_result.stdout).strip() or _text(version_result.stderr).strip()
+    return version_text.splitlines()[0].strip() if version_text else None
+
+
+def _check_evidence_targets(evidence_dir, cases):
+    if evidence_dir is None:
+        return None
+    if evidence_dir.exists() and not evidence_dir.is_dir():
+        return "evidence destination is not a directory"
+    for case_file, _, _ in cases:
+        case_id = case_file.stem
+        if (evidence_dir / f"{case_id}.jsonl").exists() or (evidence_dir / f"{case_id}.meta.json").exists():
+            return "evidence destination already contains a case file"
+    return None
+
+
+def _write_evidence(evidence_dir, case_id, trace_bytes, sidecar):
+    trace_path = evidence_dir / f"{case_id}.jsonl"
+    sidecar_path = evidence_dir / f"{case_id}.meta.json"
+    created_trace = False
+    try:
+        evidence_dir.mkdir(parents=True, exist_ok=True)
+        with trace_path.open("xb") as trace_file:
+            trace_file.write(trace_bytes)
+        created_trace = True
+        with sidecar_path.open("x", encoding="utf-8") as sidecar_file:
+            json.dump(sidecar, sidecar_file, sort_keys=True, ensure_ascii=False, indent=2)
+            sidecar_file.write("\n")
+    except OSError:
+        if created_trace:
+            try:
+                trace_path.unlink()
+            except OSError:
+                pass
+        return False
+    return True
+
+
+def _trace_sidecar(case_id, trace_bytes, process_exit, timed_out, host_version, observation):
+    return {
+        "schema": TRACE_SCHEMA,
+        "version": TRACE_VERSION,
+        "case_id": case_id,
+        "host": "claude",
+        "host_format": HOST_FORMAT,
+        "host_version": host_version,
+        "normalizer_schema": NORMALIZER_SCHEMA,
+        "process_exit": process_exit,
+        "timed_out": timed_out,
+        "trace_sha256": hashlib.sha256(trace_bytes).hexdigest(),
+        "delivery_mode": observation["delivery_mode"],
+        "capabilities": observation["capabilities"],
+    }
+
+
+def _print_results(results):
+    passed = failed = unobserved = 0
+    for case_file, result in results:
+        outcome = result["outcome"]
+        case_id = case_file.stem
+        if outcome == "pass":
+            passed += 1
+            print(f"  PASS     {case_id}")
+        elif outcome == "fail":
+            failed += 1
+            print(f"  FAIL     {case_id}")
+        else:
+            unobserved += 1
+            print(f"  UNKNOWN  {case_id}")
+    print(f"check-evals: pass={passed} fail={failed} unobserved={unobserved} total={len(results)}")
+    if failed:
+        return 1
+    if unobserved:
+        return 2
+    return 0
+
+
+def replay(trace_dir, cases):
+    if not trace_dir.is_dir():
+        return configuration_error("trace directory is unavailable")
+    skills = routable_skills()
+    known_skills = set(skills)
+    capabilities = normalise_claude_events([], 0, known_skills)["capabilities"]
+    invalid = _validate_cases(cases, skills)
+    if invalid:
+        return configuration_error(invalid)
+    results = []
+    for case_file, meta, _ in cases:
+        expected = _expected(meta)
+        results.append((case_file, _read_replay(case_file, trace_dir, expected, known_skills, capabilities)))
+    return _print_results(results)
+
+
+def run_live(cases, evidence_dir=None):
+    skills = routable_skills()
+    known_skills = set(skills)
+    invalid = _validate_cases(cases, skills)
+    if invalid:
+        return configuration_error(invalid)
+    evidence_error = _check_evidence_targets(evidence_dir, cases)
+    if evidence_error:
+        return configuration_error(evidence_error)
+    host_version = _runtime_version()
+    if not host_version:
+        return configuration_error("Claude CLI lacks required stream-json support or version information")
+
+    capabilities = normalise_claude_events([], 0, known_skills)["capabilities"]
+    results = []
+    for case_file, meta, body in cases:
+        case_id = case_file.stem
+        expected = _expected(meta)
+        timed_out = False
+        process_exit = None
+        try:
+            result = subprocess.run(
+                ["claude", "-p", body, "--output-format", "stream-json", "--verbose"],
+                capture_output=True,
+                text=True,
+                timeout=RUN_TIMEOUT,
+                cwd=ROOT,
+                check=False,
+            )
+            trace_bytes = _bytes(result.stdout)
+            process_exit = result.returncode if isinstance(result.returncode, int) and not isinstance(result.returncode, bool) else None
+        except subprocess.TimeoutExpired as error:
+            timed_out = True
+            process_exit = getattr(error, "returncode", None)
+            if not isinstance(process_exit, int) or isinstance(process_exit, bool):
+                process_exit = None
+            trace_bytes = _bytes(error.stdout if error.stdout is not None else error.output)
+        except (FileNotFoundError, OSError):
+            trace_bytes = b""
+
+        observation = _parse_trace(trace_bytes, process_exit, known_skills)
+        if timed_out:
+            observation["coverage"] = "partial"
+            observation["terminal_success"] = False
+            observation["reasons"] = sorted(set(observation["reasons"] + ["process-timeout"]))
+        if len(trace_bytes) > MAX_TRACE_BYTES:
+            observation = _unknown_observation("trace-too-large", process_exit, known_skills)
+        if evidence_dir is not None:
+            if len(trace_bytes) > MAX_TRACE_BYTES:
+                return configuration_error("captured trace exceeds the evidence size limit")
+            sidecar = _trace_sidecar(case_id, trace_bytes, process_exit, timed_out, host_version, observation)
+            if not _write_evidence(evidence_dir, case_id, trace_bytes, sidecar):
+                return configuration_error("could not save evidence without overwriting")
+        results.append((case_file, score_case(expected, observation)))
+    return _print_results(results)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run", action="store_true", help="run routing cases through Claude")
+    parser.add_argument("--trace-dir", type=Path, help="replay hash-bound Claude JSONL evidence")
+    parser.add_argument("--evidence-dir", type=Path, help="explicitly save raw traces and sidecars")
+    args = parser.parse_args(argv)
+    if args.run and args.trace_dir is not None:
+        return configuration_error("--run and --trace-dir cannot be combined")
+    if args.trace_dir is not None and args.evidence_dir is not None:
+        return configuration_error("--trace-dir and --evidence-dir cannot be combined")
+    if args.evidence_dir is not None and not args.run:
+        return configuration_error("--evidence-dir requires --run")
+    if args.run:
+        return run_live(load_cases(), args.evidence_dir)
+    if args.trace_dir is not None:
+        return replay(args.trace_dir, load_cases())
+    return lint()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

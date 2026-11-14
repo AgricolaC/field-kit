@@ -1,0 +1,11 @@
+{
+  "name": "shelf",
+  "description": "Cannibalized primitives awaiting a session that reaches for them. Switched off by default: invisible to the router, costs nothing.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Berk",
+    "email": "ahmetberkc2000@gmail.com"
+  },
+  "skills": "./skills",
+  "license": "MIT"
+}

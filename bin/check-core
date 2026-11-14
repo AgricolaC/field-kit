@@ -1,0 +1,20 @@
+#!/bin/bash
+# Runs the core library suite. marketplace.py prices every skill's description
+# and decides what the router sees, and its tests sat outside every gate: the
+# live-metrics test was red at 13 != 14 plugins and nothing counted it.
+# unittest discover exits 0 when it collects nothing, so assert the count too.
+set -euo pipefail
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+cd "$ROOT"
+
+out=$(PYTHONPATH=plugins/core/scripts/lib \
+      python3 -m unittest discover -s plugins/core/scripts/lib -p 'test_*.py' 2>&1) || {
+  echo "$out" >&2; exit 1; }
+
+ran=$(printf '%s\n' "$out" | sed -n 's/^Ran \([0-9]*\) test.*/\1/p')
+if [ -z "$ran" ] || [ "$ran" -lt 15 ]; then
+  echo "check-core: expected at least 15 tests, collected ${ran:-0}" >&2
+  echo "$out" >&2
+  exit 1
+fi
+echo "check-core: $ran test(s) pass"

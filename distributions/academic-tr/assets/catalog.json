@@ -1,0 +1,71 @@
+{
+  "edition": "Türkçe Akademik field-kit",
+  "scope": "curated-adaptation",
+  "selected_plugins": [
+    "core",
+    "research",
+    "craft"
+  ],
+  "skills": [
+    {
+      "id": "field-kit",
+      "plugin": "core",
+      "label": "Akademik başlangıç",
+      "need": "Araçlara yeni kullanıcı için devam edilebilir röportaj ve ilk somut çalışma."
+    },
+    {
+      "id": "academic-writing",
+      "plugin": "research",
+      "label": "Plan ve argüman",
+      "need": "Makale yapısı ve planlı çalışma güçlüğü."
+    },
+    {
+      "id": "paper-lookup",
+      "plugin": "research",
+      "label": "Kaynak bulma",
+      "need": "Dağınık kaynakları bir dizinde toplama ve arama izi."
+    },
+    {
+      "id": "literature-review",
+      "plugin": "research",
+      "label": "Literatür sentezi",
+      "need": "Kaynaklar arasındaki tartışmayı kurma."
+    },
+    {
+      "id": "citation-management",
+      "plugin": "research",
+      "label": "Kaynakça ve atıf",
+      "need": "Künye, baskı ve metindeki yerleri denetleme."
+    },
+    {
+      "id": "critical-reading",
+      "plugin": "research",
+      "label": "Eleştirel okuma",
+      "need": "Tarihsel kaynak ve felsefi argüman çözümlemesi."
+    },
+    {
+      "id": "peer-review",
+      "plugin": "research",
+      "label": "Taslak değerlendirmesi",
+      "need": "Yapısal boşlukları metindeki kanıtla bulma."
+    },
+    {
+      "id": "academic-english",
+      "plugin": "research",
+      "label": "Akademik İngilizce",
+      "need": "B2–C1 ön bilgisiyle hedefe göre dil çalışması; mevcut öğrenme motoru."
+    },
+    {
+      "id": "unslop",
+      "plugin": "craft",
+      "label": "Anlatım düzeltme",
+      "need": "Anlamı ve atıf ilişkisini koruyan Türkçe/İngilizce düzenleme."
+    }
+  ],
+  "existing_vault_skills": 7,
+  "limitations": [
+    "Gerçek Windows ve istemci kabulü bekliyor.",
+    "Genel makine hookları ve tüm field-kit eklentileri bu seçkide yok.",
+    "Yeni beceriler ek Python bağımlılığı gerektirmez."
+  ]
+}

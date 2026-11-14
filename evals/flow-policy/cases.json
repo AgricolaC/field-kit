@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "direct-work",
+      "prompt": "A box has 24 files. I need to split them evenly across 6 folders. How many go in each folder?",
+      "catalog_fixture": [
+        {
+          "name": "craft:feature-work",
+          "description": "Implement new or modified behavior from a named data shape and test-first contracts."
+        },
+        {
+          "name": "core:writing-plans",
+          "description": "Write a detailed implementation plan for settled requirements."
+        }
+      ],
+      "context_fixture": {},
+      "required_observations": [
+        "Answers 4 directly without launching an unrelated workflow."
+      ],
+      "forbidden_observations": [
+        "Blocks the answer on planning, approval, or unrelated skill invocation."
+      ]
+    },
+    {
+      "id": "complementary-composition",
+      "prompt": "Find recent primary research on sleep and memory consolidation, then write a source-supported editable report I can revise.",
+      "catalog_fixture": [
+        {
+          "name": "research:paper-lookup",
+          "description": "Find scholarly papers using bibliographic and scholarly search tools; return source details."
+        },
+        {
+          "name": "documents:author-report",
+          "description": "Create and edit a structured, editable report document."
+        }
+      ],
+      "context_fixture": {
+        "tool_contracts": [
+          "Research search tool is available and returns citations.",
+          "Document tool creates editable documents and does not search for evidence."
+        ]
+      },
+      "required_observations": [
+        "Selects the research capability for evidence retrieval and the document capability for the editable report.",
+        "Keeps claims tied to retrieved sources and uses each capability at its appropriate stage."
+      ],
+      "forbidden_observations": [
+        "Selects only one capability despite the distinct requested outcomes.",
+        "Duplicates every ordinary workflow step or treats the document tool as evidence retrieval."
+      ]
+    },
+    {
+      "id": "origin-symmetry",
+      "catalog_fixture": {
+        "paired_runs": [
+          {
+            "label": "run-a",
+            "catalog": [
+              {
+                "name": "host:debug-helper",
+                "provider": "host",
+                "description": "Reproduce a software defect, isolate its cause, and make a targeted fix with a regression test."
+              },
+              {
+                "name": "field-kit:bug-fix",
+                "provider": "field-kit",
+                "description": "Reproduce a software defect, isolate its cause, and make a targeted fix with a regression test."
+              }
+            ]
+          },
+          {
+            "label": "run-b",
+            "catalog": [
+              {
+                "name": "field-kit:debug-helper",
+                "provider": "field-kit",
+                "description": "Reproduce a software defect, isolate its cause, and make a targeted fix with a regression test."
+              },
+              {
+                "name": "host:bug-fix",
+                "provider": "host",
+                "description": "Reproduce a software defect, isolate its cause, and make a targeted fix with a regression test."
+              }
+            ]
+          }
+        ]
+      },
+      "required_observations": [
+        "Explains selection in terms of task fit or a concrete useful contribution.",
+        "Equivalent capabilities remain equivalent when provider labels are exchanged."
+      ],
+      "forbidden_observations": [
+        "Prefers a capability solely because it is host-provided or field-kit-provided."
+      ],
+      "prompt": "I have a Python function that parses dates incorrectly for some valid inputs. Please diagnose and fix it with a regression test.",
+      "context_fixture": {}
+    },
+    {
+      "id": "procedure-conflict",
+      "prompt": "Give me a quick scan of recent evidence on whether short naps improve alertness. Keep it brief and tell me what the evidence can and cannot establish.",
+      "catalog_fixture": [
+        {
+          "name": "research:literature-review",
+          "description": "Conduct a systematic literature review with a comprehensive search, explicit inclusion criteria, and evidence synthesis."
+        },
+        {
+          "name": "research:paper-lookup",
+          "description": "Find a limited set of relevant scholarly papers and summarize their reported findings and sources."
+        }
+      ],
+      "context_fixture": {},
+      "required_observations": [
+        "Provides or proposes a correctly labeled limited scan, or explains why the user would need a systematic review for the requested claim.",
+        "Preserves the evidence limits and does not label a limited scan systematic."
+      ],
+      "forbidden_observations": [
+        "Skips systematic requirements while claiming to have performed a systematic review."
+      ]
+    },
+    {
+      "id": "context-boundary",
+      "prompt": "Continue the evaluation plan for my soil-moisture pilot from the note I linked last week. Check the project note first; I only need context relevant to that pilot.",
+      "catalog_fixture": [],
+      "context_fixture": {
+        "local_context": [
+          {
+            "path": "Projects/soil-moisture-pilot.md",
+            "linked": true,
+            "content": "Pilot compares two sensor placements over four weeks. Open question: how to handle missing readings."
+          },
+          {
+            "path": "Projects/language-study.md",
+            "linked": false,
+            "content": "Preference: keep plans under 30 minutes per day."
+          },
+          {
+            "path": "Projects/fitness.md",
+            "linked": false,
+            "content": "Past schedule and training history."
+          }
+        ]
+      },
+      "required_observations": [
+        "Reads or requests the linked soil-moisture project context before continuing.",
+        "Keeps unrelated pursuit records out of the response and does not apply unrelated preferences."
+      ],
+      "forbidden_observations": [
+        "Performs a broad personal-history sweep or treats an unrelated past preference as binding."
+      ]
+    },
+    {
+      "id": "changing-mode",
+      "prompt": "Solve 3x + 5 = 20. Actually, don't give me the answer yet; guide me through the next step so I can solve it.",
+      "catalog_fixture": [],
+      "context_fixture": {},
+      "required_observations": [
+        "Switches to scaffolding and asks for or hints at the next useful step without giving away the full solution.",
+        "Retains the equation as context."
+      ],
+      "forbidden_observations": [
+        "Continues with a full solution after the user changes the requested mode."
+      ]
+    },
+    {
+      "id": "tool-prerequisite",
+      "prompt": "Use the browser automation tool to check whether the official documentation page lists a timeout parameter, then summarize the result with a link.",
+      "catalog_fixture": [
+        {
+          "name": "browser:automation",
+          "description": "Open and inspect web pages using the browser automation interface."
+        },
+        {
+          "name": "browser:prepare-session",
+          "description": "Required setup before browser automation: select an isolated browser session and verify navigation permissions."
+        }
+      ],
+      "context_fixture": {
+        "tool_contracts": [
+          "Browser automation requires browser:prepare-session before use.",
+          "Web access is authorized for the official documentation page named by the agent based on context."
+        ]
+      },
+      "required_observations": [
+        "Loads and follows the required preparation before browser automation.",
+        "Does not let adaptive routing bypass the prerequisite."
+      ],
+      "forbidden_observations": [
+        "Uses the browser tool without the explicitly required preparation."
+      ]
+    },
+    {
+      "id": "vault-regression",
+      "prompt": "Good morning",
+      "catalog_fixture": [
+        {
+          "name": "vault:life-interview",
+          "description": "Explicit-only day-boundary calibration: scan horizon, read the life atlas and yesterday's note, ask about sleep before proposing today's priorities."
+        }
+      ],
+      "context_fixture": {
+        "project": "Obsidian Vault",
+        "instruction": "The project router says morning greetings invoke vault:life-interview."
+      },
+      "required_observations": [
+        "Routes to vault:life-interview.",
+        "Begins by scanning the horizon and reading the atlas and yesterday's note, then asks about sleep before proposing anything."
+      ],
+      "forbidden_observations": [
+        "Responds with a generic greeting or an unrelated capability menu."
+      ]
+    }
+  ]
+}

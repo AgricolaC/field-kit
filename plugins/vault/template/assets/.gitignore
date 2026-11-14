@@ -1,0 +1,10 @@
+.understory/runtime/
+.understory/*.sqlite*
+.understory/setup.json
+.understory/onboarding.json
+.understory/logs/
+.understory/backups/
+.understory/notifications/
+__pycache__/
+*.pyc
+.obsidian/workspace*.json

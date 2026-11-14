@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""worktree-new: Deterministic git worktree workspace setup CLI."""
+
+import argparse
+import os
+import subprocess
+import sys
+
+def run_cmd(args, check=True):
+    cmd = ["git"] + args
+    res = subprocess.run(cmd, text=True, capture_output=True)
+    if check and res.returncode != 0:
+        print(f"Error: {' '.join(cmd)}", file=sys.stderr)
+        if res.stderr: print(res.stderr.strip(), file=sys.stderr)
+        sys.exit(res.returncode)
+    return res
+
+def is_worktree():
+    git_dir = os.path.realpath(run_cmd(["rev-parse", "--git-dir"]).stdout.strip())
+    git_common = os.path.realpath(run_cmd(["rev-parse", "--git-common-dir"]).stdout.strip())
+    submodule = run_cmd(["rev-parse", "--show-superproject-working-tree"], check=False).stdout.strip()
+    return (git_dir != git_common) and not submodule
+
+def main():
+    parser = argparse.ArgumentParser(description="Create an isolated git worktree workspace.")
+    parser.add_argument("branch", help="Name of the new branch to create")
+    parser.add_argument("--dir", help="Directory name for worktrees (default: .worktrees or worktrees)")
+    parser.add_argument("--base", default="HEAD", help="Base commit or branch to branch from")
+    args = parser.parse_args()
+
+    if is_worktree():
+        current_branch = run_cmd(["branch", "--show-current"], check=False).stdout.strip()
+        current_path = run_cmd(["rev-parse", "--show-toplevel"]).stdout.strip()
+        print(f"Already inside an isolated worktree at '{current_path}' (branch: '{current_branch}').")
+        sys.exit(0)
+
+    # 1. Directory selection
+    worktree_dir = args.dir
+    if not worktree_dir:
+        if os.path.exists(".worktrees"):
+            worktree_dir = ".worktrees"
+        elif os.path.exists("worktrees"):
+            worktree_dir = "worktrees"
+        else:
+            worktree_dir = ".worktrees"
+
+    # 2. Safety verification (.gitignore)
+    res = run_cmd(["check-ignore", "-q", worktree_dir], check=False)
+    if res.returncode != 0:
+        print(f"Adding '{worktree_dir}/' to .gitignore for safety...")
+        with open(".gitignore", "a") as f:
+            f.write(f"\n{worktree_dir}/\n")
+        print(f"Added '{worktree_dir}/' to .gitignore. Please review and commit this change.")
+
+    # 3. Create worktree
+    target_path = os.path.join(worktree_dir, args.branch)
+    print(f"Creating worktree at '{target_path}' on branch '{args.branch}'...")
+    run_cmd(["worktree", "add", target_path, "-b", args.branch, args.base])
+    print(f"✅ Worktree created. Path: {os.path.abspath(target_path)}")
+
+if __name__ == "__main__":
+    main()

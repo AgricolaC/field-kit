@@ -1,0 +1,12 @@
+{
+  "name": "forge-design-qa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dependencies for the design checkers. culori and apca-w3: colour parsing, OKLCH gamut and WCAG/APCA for check-contrast. playwright-core: the browser the state, type, motion, composition and capture tools drive -- the plugin owns it so no project's node_modules is ever borrowed. Run `npm ci` here once, or add the same packages to the project.",
+  "type": "module",
+  "dependencies": {
+    "apca-w3": "^0.1.9",
+    "culori": "^4.0.2",
+    "playwright-core": "^1.62"
+  }
+}

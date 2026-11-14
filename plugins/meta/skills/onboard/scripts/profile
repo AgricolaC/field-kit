@@ -1,0 +1,450 @@
+#!/usr/bin/env python3
+"""profile -- read a project, propose the plugins it actually needs.
+
+The router pays for every enabled plugin in every session. A single global
+profile makes an Obsidian vault carry eleven web skills and a training run carry
+fifteen Obsidian skills. This reads the project in front of you and proposes a
+profile scoped to it, with the evidence for each plugin and the cost of the
+answer.
+
+It proposes. It writes only when asked, and only what a human approved.
+
+  profile                 read the current directory, print the proposal
+  profile <path>          read another project
+  profile --write         write the proposal to <path>/.claude/settings.local.json
+  profile --json          machine-readable, for a skill to reason over
+"""
+import json
+import os
+import pathlib
+import re
+import shlex
+import sys
+import tomllib
+
+HERE = pathlib.Path(__file__).resolve()
+# .../plugins/meta/skills/onboard/scripts/profile -> .../plugins
+PLUGINS = HERE.parents[4]
+ROOT = PLUGINS.parent
+sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts" / "lib"))
+from marketplace import Marketplace, frontmatter, marketplace_name
+from marketplace import _codex_config_records, _codex_explicit_only, _codex_root, _git_root, detect_harness
+
+PRUNE = {".git", "node_modules", ".venv", "venv", "__pycache__", "target",
+         "dist", "build", ".next", ".cache", ".scratch", "vendor", ".tox",
+         "site-packages", ".mypy_cache", ".pytest_cache", "Pods", ".gradle"}
+MAX_FILES = 40000
+
+# plugin -> (why it is on, [(signal name, predicate over the scan)])
+# Each rule returns a list of evidence paths; empty means the rule did not fire.
+CODE_EXT = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts",
+            ".rs", ".go", ".java", ".kt", ".swift", ".c", ".h", ".cpp", ".hpp",
+            ".cs", ".rb", ".php", ".lua", ".sh", ".zig", ".ml", ".ex", ".exs",
+            ".scala", ".gd", ".hs", ".clj", ".r", ".jl", ".sql"}
+WEB_EXT = {".tsx", ".jsx", ".vue", ".svelte", ".astro"}
+STYLE_EXT = {".css", ".scss", ".sass", ".less"}
+ML_DEPS = re.compile(
+    r"\b(torch|tensorflow|jax|flax|scikit-learn|sklearn|transformers|datasets|"
+    r"lightning|xgboost|keras|scipy|einops|wandb|optuna)\b", re.I)
+WEB_DEPS = re.compile(r'"(next|react|vue|svelte|astro|remix|solid-js|nuxt)"', re.I)
+MOBILE_DEPS = re.compile(r'"(react-native|@capacitor/\w+|expo|@tauri-apps/\w+)"', re.I)
+
+
+def scan(root: pathlib.Path):
+    """One bounded walk. Returns (files by extension, basenames, dirnames)."""
+    by_ext, names, dirs, count = {}, {}, set(), 0
+    for path in root.rglob("*"):
+        if count >= MAX_FILES:
+            break
+        parts = set(path.relative_to(root).parts)
+        if parts & PRUNE:
+            continue
+        if path.is_dir():
+            dirs.add(path.name)
+            continue
+        if not path.is_file():
+            continue
+        count += 1
+        rel = path.relative_to(root)
+        by_ext.setdefault(path.suffix.lower(), []).append(rel)
+        names.setdefault(path.name, []).append(rel)
+    return by_ext, names, dirs, count
+
+
+def read(root: pathlib.Path, rels, limit=6):
+    out = ""
+    for rel in rels[:limit]:
+        try:
+            out += (root / rel).read_text(errors="replace")
+        except OSError:
+            pass
+    return out
+
+
+def wikilink_density(root: pathlib.Path, mds):
+    """Obsidian vaults are markdown that links to itself."""
+    hits = 0
+    for rel in mds[:60]:
+        try:
+            if "[[" in (root / rel).read_text(errors="replace"):
+                hits += 1
+        except OSError:
+            pass
+    return hits
+
+
+def detect(root: pathlib.Path):
+    by_ext, names, dirs, count = scan(root)
+    ev = {}
+
+    def add(plugin, why, paths):
+        if not paths:
+            return
+        ev.setdefault(plugin, []).append((why, [str(p) for p in paths[:2]]))
+
+    code = [p for e in CODE_EXT for p in by_ext.get(e, [])]
+    web_files = [p for e in WEB_EXT for p in by_ext.get(e, [])]
+    styles = [p for e in STYLE_EXT for p in by_ext.get(e, [])]
+    notebooks = by_ext.get(".ipynb", [])
+    mds = by_ext.get(".md", [])
+
+    pkg = names.get("package.json", [])
+    pkg_text = read(root, pkg)
+    py_manifests = (names.get("pyproject.toml", []) + names.get("requirements.txt", [])
+                    + names.get("environment.yml", []) + names.get("Pipfile", []))
+    py_text = read(root, py_manifests)
+
+    # craft: any real source tree
+    add("craft", f"{len(code)} source files; core:flow delegates shaped work to craft execution playbooks", code)
+
+    # web
+    add("web", "framework dependency in package.json", pkg if WEB_DEPS.search(pkg_text) else [])
+    add("web", f"{len(web_files)} component files", web_files)
+    for marker in ("next.config.js", "next.config.ts", "next.config.mjs",
+                   "vite.config.ts", "vite.config.js", "svelte.config.js",
+                   "astro.config.mjs", "nuxt.config.ts"):
+        add("web", f"{marker}", names.get(marker, []))
+
+    # design
+    add("design", f"{len(styles)} stylesheets", styles)
+    for marker in ("tailwind.config.js", "tailwind.config.ts", "postcss.config.js",
+                   "DESIGN.md", "tokens.css", "theme.css"):
+        add("design", marker, names.get(marker, []))
+
+    # mobile
+    add("mobile", "mobile dependency in package.json", pkg if MOBILE_DEPS.search(pkg_text) else [])
+    for marker in ("tauri.conf.json", "capacitor.config.ts", "capacitor.config.json",
+                   "Info.plist", "AndroidManifest.xml", "pubspec.yaml"):
+        add("mobile", marker, names.get(marker, []))
+    add("mobile", "swift sources", by_ext.get(".swift", []))
+    add("mobile", "kotlin sources", by_ext.get(".kt", []))
+
+    # rigor
+    add("rigor", f"{len(notebooks)} notebooks", notebooks)
+    add("rigor", "ML dependency declared",
+        py_manifests if ML_DEPS.search(py_text) else [])
+    for d in ("experiments", "ablations", "checkpoints", "notebooks", "datasets"):
+        if d in dirs:
+            add("rigor", f"{d}/ directory", [pathlib.Path(d)])
+
+    # vault
+    if ".obsidian" in dirs:
+        add("vault", ".obsidian/ — this is an Obsidian vault", [pathlib.Path(".obsidian")])
+    elif mds:
+        linked = wikilink_density(root, mds)
+        if linked >= 5:
+            add("vault", f"{linked} of the first 60 markdown files use [[wikilinks]]", mds)
+
+    # meta
+    add("meta", "this project authors plugins or skills",
+        names.get("marketplace.json", []) + names.get("plugin.json", []))
+    add("meta", "SKILL.md present", names.get("SKILL.md", []))
+
+    # factory: a project young enough to still be given its values. An
+    # established repo without AGENTS.md chose that; it is not waiting to be
+    # interviewed. Only a near-empty tree is.
+    if not names.get("AGENTS.md") and not names.get("CLAUDE.md") and 0 < count < 25:
+        add("factory", f"{count} files and no AGENTS.md — factory:interview writes one",
+            [pathlib.Path(".")])
+
+    return ev, count
+
+
+def costs(harness="claude", target=None):
+    """Return routed description estimates from the selected harness state."""
+    if harness == "codex":
+        m = Marketplace.discover(cwd=target or pathlib.Path.cwd(), harness="codex")
+        return {p.name: p.routed_chars for p in m.plugins()}
+    # Cost discovery is source-only. It must not parse either harness's enabled
+    # settings, since onboarding profiles every plugin whether currently on.
+    result = {}
+    plugins_dir = ROOT / "plugins"
+    for plugin_dir in sorted(plugins_dir.iterdir()):
+        if not plugin_dir.is_dir() or not (plugin_dir / "skills").is_dir():
+            continue
+        total = 0
+        for skill_dir in sorted((plugin_dir / "skills").iterdir()):
+            skill_file = skill_dir / "SKILL.md"
+            if not skill_file.is_file():
+                continue
+            meta = frontmatter(skill_file)
+            deferred = meta.get("disable-model-invocation", "").lower() == "true"
+            if not deferred:
+                total += len(meta.get("name") or skill_dir.name) + len(meta.get("description", ""))
+        result[plugin_dir.name] = total
+    return result
+
+
+def codex_source_costs():
+    """Estimate proposal text from the source catalog, whether linked or not."""
+    result = {}
+    plugins_dir = ROOT / "plugins"
+    for plugin_dir in sorted(plugins_dir.iterdir()):
+        if not plugin_dir.is_dir() or not (plugin_dir / "skills").is_dir():
+            continue
+        total = 0
+        for skill_dir in sorted((plugin_dir / "skills").iterdir()):
+            skill_file = skill_dir / "SKILL.md"
+            if not skill_file.is_file():
+                continue
+            meta = frontmatter(skill_file)
+            if not _codex_explicit_only(skill_dir):
+                total += len(meta.get("name") or skill_dir.name) + len(meta.get("description", ""))
+        result[plugin_dir.name] = total
+    return result
+
+
+def market_name():
+    return marketplace_name(ROOT)
+
+
+def current(target: pathlib.Path, market: str, harness="claude"):
+    """Effective field-kit profile for `target`, lowest precedence first."""
+    if harness == "codex":
+        codex = Marketplace.discover(cwd=target, harness="codex")
+        return {plugin.name: plugin.enabled for plugin in codex.plugins()}
+    state = {}
+    for src in (pathlib.Path.home() / ".claude" / "settings.json",
+                target / ".claude" / "settings.json",
+                target / ".claude" / "settings.local.json"):
+        if not src.is_file():
+            continue
+        try:
+            data = json.loads(src.read_text())
+        except json.JSONDecodeError:
+            continue
+        for key, value in (data.get("enabledPlugins") or {}).items():
+            name, _, m = key.partition("@")
+            if m == market:
+                state[name] = bool(value)
+    return state
+
+
+def write_profile(target: pathlib.Path, market: str, want: set, known: set):
+    path = target / ".claude" / "settings.local.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {}
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text())
+        except json.JSONDecodeError:
+            print(f"profile: {path} is not valid JSON; refusing to overwrite it",
+                  file=sys.stderr)
+            return 1
+    ep = data.setdefault("enabledPlugins", {})
+    for plugin in sorted(known):
+        ep[f"{plugin}@{market}"] = plugin in want
+    path.write_text(json.dumps(data, indent=2) + "\n")
+    print(f"\nwrote {path}")
+    print("Other marketplaces and every other setting in that file were left alone.")
+    return 0
+
+
+def write_codex_profile(target: pathlib.Path, want: set):
+    home = pathlib.Path.home()
+    Marketplace.discover(cwd=target, harness="codex")  # validate current link/config state before writing
+    source_root, registry = _codex_root(home)
+    entries = {}
+    linked_plugins = set()
+    link_dirs = [home / ".agents" / "skills"]
+    repo_root = _git_root(target)
+    repo_dirs = []
+    for directory in (target, *target.parents):
+        repo_dirs.append(directory)
+        if repo_root is None or directory.resolve() == repo_root:
+            break
+    link_dirs.extend(directory / ".agents" / "skills" for directory in repo_dirs)
+    for directory in link_dirs:
+        if not directory.is_dir():
+            continue
+        for link in sorted(directory.iterdir()):
+            match = re.fullmatch(r"field-kit--([A-Za-z0-9_-]+)--([A-Za-z0-9_-]+)", link.name)
+            if not match or not link.is_symlink():
+                continue
+            plugin, slug = match.groups()
+            expected = (source_root / "plugins" / plugin / "skills" / slug).resolve()
+            try:
+                target_skill = link.resolve(strict=True)
+            except OSError:
+                continue
+            if target_skill != expected or not (target_skill / "SKILL.md").is_file():
+                continue
+            path = str(pathlib.Path(os.path.abspath(link)) / "SKILL.md")
+            entries[path] = plugin in want
+            linked_plugins.add(plugin)
+    missing = sorted(want - linked_plugins)
+    if missing:
+        selected = set(registry.get("plugins", [])) | linked_plugins | set(missing)
+        setup = source_root / "bin" / "setup-codex"
+        command = " ".join(shlex.quote(value) for value in (
+            str(setup), "--home", str(home), "--source-root", str(source_root),
+            "--plugins", ",".join(sorted(selected)),
+        ))
+        print("profile: Codex cannot enable plugins without discoverable skill links: "
+              + ", ".join(missing)
+              + ". Preview the complete selection with:\n  " + command
+              + "\nAppend --write to apply it.", file=sys.stderr)
+        return 1
+    path = target / ".codex" / "config.toml"
+    try:
+        from codex_install import update_skill_config
+    except ImportError as exc:
+        print("profile: shared codex_install.update_skill_config helper is unavailable; "
+              "cannot safely update TOML", file=sys.stderr)
+        return 1
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = path.read_text() if path.exists() else ""
+    try:
+        project_data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        print(f"profile: cannot update {path}: invalid TOML; no changes made", file=sys.stderr)
+        return 1
+    project_skills = project_data.get("skills", {})
+    if not isinstance(project_skills, dict):
+        print(f"profile: cannot update {path}: malformed skills section; no changes made", file=sys.stderr)
+        return 1
+    if "config" not in project_skills:
+        # A project's first skills.config array replaces the user array in
+        # native Codex config resolution. Carry the inherited effective records
+        # forward before applying this profile, so unrelated disabled skills
+        # stay disabled.
+        inherited = _codex_config_records(home, target)
+        fieldkit_targets = {str(pathlib.Path(skill_path).resolve()) for skill_path in entries}
+        entries = {
+            skill_path: enabled for skill_path, enabled in inherited.items()
+            if str(pathlib.Path(skill_path).resolve()) not in fieldkit_targets
+        } | entries
+    try:
+        updated = update_skill_config(text, entries)
+    except (TypeError, ValueError, RuntimeError) as exc:
+        print(f"profile: cannot update {path}: {exc}", file=sys.stderr)
+        return 1
+    path.write_text(updated)
+    print(f"\nwrote {path}")
+    print("Codex skill overrides were written for the linked skills in this profile.")
+    return 0
+
+
+def main():
+    raw = list(sys.argv[1:])
+    harness = None
+    if "--harness" in raw:
+        index = raw.index("--harness")
+        if index + 1 >= len(raw):
+            print("profile: --harness requires claude or codex", file=sys.stderr)
+            return 1
+        harness = raw[index + 1]
+        del raw[index:index + 2]
+    try:
+        harness = detect_harness(harness)
+    except ValueError as exc:
+        print(f"profile: {exc}", file=sys.stderr)
+        return 1
+    args = [a for a in raw if not a.startswith("--")]
+    flags = {a for a in raw if a.startswith("--")}
+    target = pathlib.Path(args[0]).resolve() if args else pathlib.Path.cwd()
+    if not target.is_dir():
+        print(f"profile: not a directory: {target}", file=sys.stderr)
+        return 1
+
+    market = market_name()
+    try:
+        current_cost = costs(harness, target)
+    except ValueError as exc:
+        print(f"profile: {exc}", file=sys.stderr)
+        return 1
+    cost = codex_source_costs() if harness == "codex" else current_cost
+    known = set(cost)
+    ev, seen = detect(target)
+    want = {"core"} | set(ev)
+    want &= known
+    try:
+        now = current(target, market, harness)
+    except ValueError as exc:
+        print(f"profile: {exc}", file=sys.stderr)
+        return 1
+    on_now = {p for p, v in now.items() if v}
+
+    if "--json" in flags:
+        payload = {
+            "target": str(target), "marketplace": market, "files_scanned": seen,
+            "recommend": sorted(want), "enabled_now": sorted(on_now),
+            "evidence": {k: v for k, v in ev.items()},
+            "routed_chars": {"now": sum(current_cost.get(p, 0) for p in on_now),
+                             "proposed": sum(cost.get(p, 0) for p in want)},
+        }
+        if harness == "codex":
+            payload["cost_note"] = "rough description-text estimate; Codex catalog overhead is runtime-dependent"
+            payload["discovery_note"] = (
+                "static config view only; actual runtime loading is not verified; "
+                "project overrides are included only for repos trusted in user config"
+            )
+        print(json.dumps(payload, indent=2))
+        return 0
+
+    print(f"{target}")
+    print(f"{seen} files read, {market} marketplace ({harness})\n")
+    if harness == "codex":
+        print("Static Codex config view only; runtime skill loading is not verified. "
+              "Project overrides are included only for repos trusted in user config.\n")
+
+    print("Proposed profile")
+    for plugin in sorted(want):
+        reasons = ev.get(plugin, [("the router itself; always on", [])])
+        why, paths = reasons[0]
+        extra = f"  ({paths[0]})" if paths else ""
+        estimate = "~" if harness == "codex" else ""
+        print(f"  {plugin:<9} {estimate}{cost.get(plugin, 0):>5} chars   {why}{extra}")
+        for why, paths in reasons[1:3]:
+            print(f"  {'':<9} {'':>6}          {why}"
+                  + (f"  ({paths[0]})" if paths else ""))
+
+    drop = sorted(on_now - want)
+    if drop:
+        print("\nOff, because nothing here asked for them")
+        for plugin in drop:
+            print(f"  {plugin:<9} {cost.get(plugin, 0):>5} chars")
+
+    add = sorted(want - on_now)
+    if add:
+        print("\nOn, and currently missing")
+        for plugin in add:
+            print(f"  {plugin:<9} {cost.get(plugin, 0):>5} chars")
+
+    a, b = sum(current_cost.get(p, 0) for p in on_now), sum(cost.get(p, 0) for p in want)
+    delta = b - a
+    sign = "+" if delta > 0 else ""
+    prefix = "Estimated routed description text" if harness == "codex" else "Routed description"
+    suffix = " (Codex catalog overhead is runtime-dependent)" if harness == "codex" else ""
+    print(f"\n{prefix}: {a} chars now -> {b} proposed  ({sign}{delta}){suffix}")
+
+    if "--write" in flags:
+        if harness == "codex":
+            return write_codex_profile(target, want)
+        return write_profile(target, market, want, known)
+    print("\nNothing written. Re-run with --write to apply it here.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

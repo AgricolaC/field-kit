@@ -1,0 +1,5 @@
+LABEL: synthetic known-bad CLI fixture; not observed extractor behavior
+command: extract-media missing.pdf
+stdout: NoneType failed
+stderr: (empty)
+exit: 0

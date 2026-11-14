@@ -1,0 +1,15 @@
+# The vault engine is a sub-project of field-kit (ADR-0031). This file declares
+# it; nothing installs it. The vault runs the projected copy under
+# <vault>/.understory/scripts so it works without field-kit (ADR-0010, ADR-0013),
+# and bin/check-vault reads requires-python and the dependencies below to fail
+# with a named fix instead of an import traceback.
+[project]
+name = "understory-engine"
+version = "2026.11.3"
+description = "Study, SRS, graph and cockpit engine for the Obsidian vault"
+requires-python = ">=3.10"
+dependencies = ["pyyaml"]
+
+[project.optional-dependencies]
+graph = ["numpy"]
+semantic = ["numpy", "fastembed"]

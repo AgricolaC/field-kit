@@ -1,0 +1,12 @@
+{
+  "name": "core",
+  "description": "Universal agent cognition substrate: invariants, planning, debugging, and multi-agent swarms.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Berk",
+    "email": "ahmetberkc2000@gmail.com"
+  },
+  "skills": "./skills",
+  "hooks": "./hooks/hooks.json",
+  "license": "MIT"
+}

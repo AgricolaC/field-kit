@@ -1,0 +1,20 @@
+Portions of `scripts/verify_quotes.py` adapt the small quote-normalization and
+verbatim-substring checking mechanism from `autonomous-research/scripts/evidence.py`
+at commit `1a3380eaffadc97d6cda117533379e28d9343caf`.
+
+Copyright 2026 Floom. The upstream work is licensed under the Apache License,
+Version 2.0; the verbatim upstream license is included at
+`plugins/research/skills/scientific-writing/scripts/verify_quotes.LICENSE` and is
+also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+
+Source file SHA-256 at the pinned commit:
+`598b6841582578a348feed239f7f1fca6d7316cad85483f6153eba639d63b5b1`
+
+Modifications in this repository:
+
+- retained only NFKC, whitespace, quote-style, dash-style, and soft-hyphen
+  normalization plus exact substring comparison;
+- added bounded `field-kit.quote-evidence/1` manifest validation, raw source
+  SHA-256 binding, and symlink-safe local `.txt` reads;
+- added redacted JSON reporting and a local command-line interface;
+- omitted the upstream retrieval, scoring, provider, and research-pipeline code.

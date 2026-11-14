@@ -1,0 +1,5 @@
+LABEL: synthetic known-good CLI acceptance example; not observed extractor behavior
+command: extract-media missing.pdf
+stdout: (empty)
+stderr: input file not found: missing.pdf
+exit: nonzero; exact code intentionally unspecified

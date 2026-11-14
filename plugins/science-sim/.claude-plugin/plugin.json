@@ -1,0 +1,11 @@
+{
+  "name": "science-sim",
+  "description": "Complex network topology, discrete-event simulation, PDE integration, chemical kinetics, and quantum circuits.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Berk",
+    "email": "ahmetberkc2000@gmail.com"
+  },
+  "skills": "./skills",
+  "license": "MIT"
+}

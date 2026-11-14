@@ -1,0 +1,5 @@
+interface:
+  display_name: "Code Archaeology"
+  short_description: "Investigate historical intent behind legacy code via Git blame, commits, and PR discussions."
+policy:
+  allow_implicit_invocation: false

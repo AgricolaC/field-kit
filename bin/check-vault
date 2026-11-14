@@ -1,0 +1,32 @@
+#!/bin/bash
+# Runs the vault suite. unittest discover exits 0 when it collects nothing,
+# so assert the count as well as the status: a gate that silently runs zero
+# tests is worse than no gate.
+set -euo pipefail
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+cd "$ROOT"
+
+# The engine's floor and hard dependencies live in plugins/vault/pyproject.toml.
+# Check them first, so a stale interpreter fails with the fix instead of a
+# wall of import tracebacks.
+project=plugins/vault/pyproject.toml
+floor=$(sed -n 's/^requires-python = ">=\([0-9]*\.[0-9]*\)"$/\1/p' "$project")
+[ -n "$floor" ] || { echo "check-vault: no requires-python in $project" >&2; exit 1; }
+python3 -c "import sys; sys.exit(sys.version_info[:2] < tuple(map(int, '$floor'.split('.'))))" || {
+  echo "check-vault: $(command -v python3) is $(python3 -V 2>&1); the vault engine needs >= $floor. Put a newer python3 first on PATH, e.g. /opt/homebrew/bin" >&2
+  exit 1; }
+python3 -c "import yaml" 2>/dev/null || {
+  echo "check-vault: pyyaml is missing for $(command -v python3); run: python3 -m pip install pyyaml" >&2
+  exit 1; }
+
+out=$(PYTHONPATH=plugins/vault/scripts \
+      python3 -m unittest discover -s plugins/vault/scripts/tests 2>&1) || {
+  echo "$out" >&2; exit 1; }
+
+ran=$(printf '%s\n' "$out" | sed -n 's/^Ran \([0-9]*\) test.*/\1/p')
+if [ -z "$ran" ] || [ "$ran" -lt 100 ]; then
+  echo "check-vault: expected at least 100 tests, collected ${ran:-0}" >&2
+  echo "$out" >&2
+  exit 1
+fi
+echo "check-vault: $ran test(s) pass"

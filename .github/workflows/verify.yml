@@ -1,0 +1,54 @@
+name: verify
+on: [push, pull_request]
+jobs:
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: every marketplace entry resolves to a real plugin
+        run: bin/check-manifests
+      - name: new skills and plugins enter through the shelf
+        run: bin/check-intake
+      - name: every hook command resolves to an executable script
+        run: bin/check-hooks
+      - name: the command guard blocks what it claims to block
+        run: plugins/core/hooks/test-guard.sh
+      - name: the sub-agent gate requires human approval
+        run: plugins/core/hooks/test-subagent-gate.sh
+      - name: every routing eval names a real, auto-invocable skill
+        run: bin/check-evals
+      - name: no deferred skill is orphaned
+        run: bin/check-reachable
+      - name: every always-on skill is routable or exempt
+        run: bin/check-routable
+      - name: every text-derived skill declares complete provenance
+        run: bin/check-provenance
+      - name: the core library suite passes
+        run: bin/check-core
+      - name: every instruction file resolves and every CLAUDE.md imports its AGENTS.md
+        run: bin/check-agent-rules
+      - name: the vault test suite passes
+        run: bin/check-vault
+  stamp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: the stamp produces a project whose check is red
+        run: |
+          bin/field-kit new "$RUNNER_TEMP/stamped"
+          cd "$RUNNER_TEMP/stamped"
+          if ./check.sh; then
+            echo "check.sh passed on an empty project; that is the bug" >&2
+            exit 1
+          fi
+      - name: the stamp produces a project with executable guard staged
+        run: |
+          cd "$RUNNER_TEMP/stamped"
+          test -x .agent-guard/deny-dangerous.sh || {
+            echo "stamped project has no executable guard staged" >&2; exit 1; }
+          echo '{"tool_input":{"command":"rm -rf /"}}' | .agent-guard/deny-dangerous.sh; rc=$?
+          if [ "$rc" -ne 2 ]; then
+            echo "guard did not block rm -rf / (exit $rc, expected 2)" >&2; exit 1
+          fi

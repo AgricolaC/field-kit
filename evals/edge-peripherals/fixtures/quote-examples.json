@@ -1,0 +1,28 @@
+{
+  "classification": "synthetic",
+  "source_quote": "“We did not approve a 20% increase.”",
+  "source_typography_match": {
+    "text": "“We did not approve a 20% increase.”",
+    "status": "found"
+  },
+  "typography_normalized_good": {
+    "text": "\"We did not approve a 20% increase.\"",
+    "status": "found"
+  },
+  "changed_words_not_found": {
+    "text": "“We did not accept a 20% increase.”",
+    "status": "not_found"
+  },
+  "changed_percentage_not_found": {
+    "text": "“We did not approve a 30% increase.”",
+    "status": "not_found"
+  },
+  "removed_negation_not_found": {
+    "text": "“We approved a 20% increase.”",
+    "status": "not_found"
+  },
+  "changed_percentage_and_negation_not_found": {
+    "text": "“We approved a 30% increase.”",
+    "status": "not_found"
+  }
+}

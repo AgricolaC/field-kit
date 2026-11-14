@@ -1,0 +1,22 @@
+{
+  "assets": [
+    "Setup.cmd", "Vault.cmd", "Start Here.md", "AGENTS.md", "CONTEXT.md", ".gitignore",
+    ".understory/AGENTS.md", "00_Life_Atlas.md", "20_Concepts/00_Concepts Atlas.md",
+    ".obsidian/core-plugins.json", ".obsidian/community-plugins.json", ".obsidian/daily-notes.json",
+    ".obsidian/templates.json", ".obsidian/app.json", "90_Meta/Vault Operating System.md",
+    "90_Meta/Study Policy.md", "90_Meta/Effort Rubric.md", "90_Meta/Windows Kabul Testi.md",
+    "50_Personal/Me/Operator Manual.md", "90_Meta/templates/daily.md", "90_Meta/templates/concept.md",
+    "90_Meta/templates/literature.md", "90_Meta/templates/pursuit.md", "90_Meta/templates/interest.md",
+    "90_Meta/templates/weekly.md", "90_Meta/templates/quarterly.md"
+  ],
+  "directories": ["00_Inbox/staging", "00_Inbox/attachments", "10_Literature", "30_Academic Operations", "40_Journal", "60_Projects/Interests", "99_Archive"],
+  "skills": {
+    "flow": {"source":"template/skills/flow", "entrypoint":"SKILL.md", "files":["SKILL.md"]},
+    "vault-setup": {"source":"template/skills/vault-setup", "entrypoint":"SKILL.md", "files":["SKILL.md", "answers.md"]},
+    "learn": {"source":"skills/learn", "entrypoint":"portable-tr.md", "files":["portable-tr.md", "references/engine-tr.md"]},
+    "life-interview": {"source":"skills/life-interview", "entrypoint":"portable-tr.md", "files":["portable-tr.md"]},
+    "vault-ingest": {"source":"template/skills/vault-ingest", "entrypoint":"SKILL.md", "files":["SKILL.md"]},
+    "vault-search": {"source":"template/skills/vault-search", "entrypoint":"SKILL.md", "files":["SKILL.md"]},
+    "vault-health": {"source":"template/skills/vault-health", "entrypoint":"SKILL.md", "files":["SKILL.md"]}
+  }
+}

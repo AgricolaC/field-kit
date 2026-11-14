@@ -1,0 +1,39 @@
+{
+  "name": "mobilotoyikamaankara",
+  "url": "https://www.mobilotoyikamaankara.com",
+  "colors": {
+    "primary": "#0A0A0A",
+    "surface_dark": "#111111",
+    "surface_card": "#1A1A1A",
+    "surface_elevated": "#222222",
+    "accent_gold": "#C8A84B",
+    "accent_gold_hover": "#E2C06A",
+    "accent_green_whatsapp": "#1FAD4E",
+    "text_primary": "#0A0A0A",
+    "text_light": "#FFFFFF",
+    "text_muted": "#888888",
+    "background_light": "#FFFFFF",
+    "background_off": "#F5F5F3",
+    "border_subtle": "rgba(255, 255, 255, 0.08)",
+    "border_accent": "rgba(200, 168, 75, 0.2)"
+  },
+  "typography": {
+    "font_family": "'Inter', Arial, sans-serif",
+    "headings": {
+      "h1": "clamp(32px, 5vw, 54px)",
+      "h2": "clamp(26px, 4vw, 40px)",
+      "h3": "20px"
+    },
+    "body": "15px",
+    "line_height": "1.55"
+  },
+  "radii": {
+    "sm": "6px",
+    "md": "12px",
+    "lg": "16px"
+  },
+  "shadows": {
+    "soft": "0 10px 30px rgba(0,0,0,0.08)",
+    "strong": "0 20px 50px rgba(0,0,0,0.18)"
+  }
+}

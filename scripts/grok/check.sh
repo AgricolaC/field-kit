@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# check-grok.sh — field-kit skills on Grok must be Grok-native (not Claude hitchhike).
+#
+# Uses `grok inspect --json` + scripts/lib/check_grok_policy.py.
+# Fail closed. Fix: bash scripts/install-grok.sh
+set -euo pipefail
+GROK_DIR="$(cd "$(dirname "$0")" && pwd)"
+PY="$GROK_DIR/lib/check_grok_policy.py"
+
+if ! command -v grok >/dev/null 2>&1; then
+  echo "check-grok: 'grok' not on PATH" >&2
+  exit 2
+fi
+if [ ! -f "$PY" ]; then
+  echo "check-grok: missing $PY" >&2
+  exit 2
+fi
+
+tmp="$(mktemp)"
+err="$(mktemp)"
+trap 'rm -f "$tmp" "$err"' EXIT
+if ! grok inspect --json >"$tmp" 2>"$err"; then
+  echo "check-grok: grok inspect --json failed" >&2
+  cat "$err" >&2 || true
+  exit 2
+fi
+
+python3 "$PY" "$tmp"

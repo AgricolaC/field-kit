@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Every hook command must resolve to a file that exists and is executable.
+
+`claude plugin validate . --strict` does not check this. A hooks.json naming a
+script that was renamed, or never made executable, loads without complaint and
+then fails at the moment it was supposed to block something. This closes that
+hole and nothing else.
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def fail(msg):
+    print(f"check-hooks: {msg}", file=sys.stderr)
+    return 1
+
+
+def commands(node):
+    """Yield every hook command string, wherever it sits in the tree."""
+    if isinstance(node, dict):
+        if node.get("type") == "command" and isinstance(node.get("command"), str):
+            yield node["command"]
+        for value in node.values():
+            yield from commands(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from commands(item)
+
+
+def main():
+    bad = 0
+    found = 0
+    for hooks_file in sorted(ROOT.glob("plugins/*/hooks/hooks.json")):
+        plugin_root = hooks_file.parent.parent
+        try:
+            data = json.loads(hooks_file.read_text())
+        except json.JSONDecodeError as exc:
+            bad += fail(f"{hooks_file.relative_to(ROOT)} is not valid JSON: {exc}")
+            continue
+        if "hooks" not in data:
+            bad += fail(f"{hooks_file.relative_to(ROOT)} has no top-level 'hooks' key")
+            continue
+        for command in commands(data["hooks"]):
+            found += 1
+            script = command.replace("${CLAUDE_PLUGIN_ROOT}", str(plugin_root)).split()[0]
+            path = Path(script)
+            if not path.is_file():
+                bad += fail(f"{hooks_file.relative_to(ROOT)}: no such hook script: {script}")
+            elif not os.access(path, os.X_OK):
+                bad += fail(f"{hooks_file.relative_to(ROOT)}: hook script is not executable: {script}")
+
+    if bad:
+        return 1
+    print(f"check-hooks: {found} hook command(s) resolve")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

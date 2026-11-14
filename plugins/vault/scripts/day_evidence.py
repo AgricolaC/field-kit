@@ -1,0 +1,560 @@
+"""One read-only, bounded evidence compiler for wake, weekly, and reentry.
+
+Sensor observations, inferred classifications, authored intent and missing
+coverage stay separate. No reader initializes stores or commits pending grades.
+"""
+from __future__ import annotations
+
+import bisect
+import contextlib
+import datetime as dt
+import json
+import os
+import re
+import sqlite3
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from frontmatter import parse_note_header
+from horizon import scan_horizon
+import pulse_store as store
+from study import ledger
+
+MAX_CHARS = 8000
+DEFAULT_STUDY_WINDOW_SECONDS = 12 * 3600
+KNOWLEDGE = ('20_Concepts/', '30_Academic Operations/', '10_Literature/')
+# Evidence attribution (see PULSE.md): mtime cannot say who wrote a file.
+BULK_EDITS, BULK_WINDOW_SECONDS, FOCUS_SLACK_SECONDS = 5, 60, 30
+BURST_EDITS, BURST_WINDOW_SECONDS = 3, 15
+AGENT_CATEGORIES = ('build', 'ai_deep')
+AGENT_OVERLAP_SECONDS = 5
+OBSIDIAN = 'md.obsidian'
+
+_NEGATION = re.compile(r"\b(?:didn'?t|did not|don'?t|do not|haven'?t|have not|hasn'?t|couldn'?t|could not|can'?t|cannot|never|nothing|unable|failed to|not (?:done|finished|completed|solved|started|yet))\b"
+                       r"|yapmad|bitirmed|çözmed|tamamlamad|başlamad|yapamad|çalışmad|hiçbir|hiç\b|olmad", re.IGNORECASE)
+_COMPLETION = re.compile(r"\b(?:finished|completed?|solved|did|wrote|derived|proved|practi[cs]ed|drilled|submitted|done with)\b"
+                         r"|bitirdim|tamamladım|çözdüm|yaptım|çalıştım|yazdım|türettim|ispatladım|hallettim", re.IGNORECASE)
+# A completion verb alone ("I did laundry", "Yemek yaptım") is not study output.
+# The same sentence must also name study/academic work, an authored study-output
+# term, or a pursuit name/alias.
+_STUDY = re.compile(r"\b(?:gre|quant|verbal|vocab\w*|thesis|fsrs|flash\s?cards?|exams?|study|studied|studying|homework|lectures?|papers?|proofs?|derivations?|theorems?|problems?|problem sets?|practice tests?|drills?|simulations?|textbook|chapters?|phd|research|concepts?)\b"
+                    r"|\btez(?:i|im|in|e|de|den|le|ler|leri)?\b"
+                    r"|\b(?:ders|sınav|ödev|makale|kelime|ispat)\w{0,6}\b|\bsoru(?:lar|ları|yu)?\b|\bkart(?:lar|ları)?\b"
+                    r"|\b(?:çalış|matematik|olasılık|istatistik|simülasyon|problem)\w*", re.IGNORECASE)
+# Boilerplate and everyday words that must never turn a chore into a "study claim".
+_STOP = {'the', 'and', 'with', 'from', 'that', 'this', 'for', 'read', 'work', 'study', 'general', 'operations', 'academic', 'project', 'projects', 'test', 'part', 'one', 'two',
+         'file', 'title', 'data', 'deep', 'sleep', 'health', 'family', 'replace', 'tolowercase', 'vsews', 'profile', 'call', 'home', 'personal', 'daily', 'note', 'notes',
+         'pursuit', 'courses', 'course', 'resources', 'templates', 'template', 'code', 'meta', 'practice', 'routine', 'house', 'kitchen', 'life',
+         'language', 'acquisition', 'pipeline'}
+
+
+def terms_of(*texts):
+    """Lowercase identifier words (>=4 chars; >=3 for ALL-CAPS ids) from authored text."""
+    found = set()
+    for text in texts:
+        for word in re.findall(r'[A-Za-zÇĞİÖŞÜçğıöşü]{3,}', str(text or '')):
+            if (len(word) >= 4 or word.isupper()) and word.lower() not in _STOP:
+                found.add(word.lower())
+    return found
+
+
+def claims_output(text, terms=()):
+    """True when a sentence positively claims completed STUDY work, un-negated.
+
+    Lexical, English/Turkish, and deliberately conservative: any negation in a
+    sentence cancels its claim ("didn't do it", "yapmadım"), and a chore or meal
+    ("I did laundry") never counts unless it names study work, an authored
+    `study-output` term, or a pursuit alias passed as `terms`.
+    """
+    text = re.sub(r'<!--.*?-->|\[\d\d:\d\d[^\]]*\]', ' ', text or '')
+    terms = {t.lower() for t in terms}
+    for sentence in re.split(r'[.!?;\n]+', text):
+        if _COMPLETION.search(sentence) and not _NEGATION.search(sentence):
+            folded = sentence.lower()
+            if _STUDY.search(sentence) or any(re.search(rf'(?<!\w){re.escape(t)}(?!\w)', folded) for t in terms):
+                return True
+    return False
+
+
+def note_data(path):
+    if not path.is_file():
+        return {}, ''
+    text = path.read_text(encoding='utf-8')
+    return parse_note_header(text).frontmatter or {}, text
+
+
+def day_bounds(day):
+    day = dt.date.fromisoformat(str(day))
+    return int(dt.datetime.combine(day,dt.time()).timestamp()), int(dt.datetime.combine(day+dt.timedelta(days=1),dt.time()).timestamp())
+
+
+def resolve_window(vault, start=None, end=None, mode='wake', today=None):
+    if mode not in ('wake','weekly','reentry'):
+        raise ValueError('Unknown evidence mode')
+    today = today or dt.date.today()
+    last = today-dt.timedelta(days=1)
+    if end:
+        last = dt.date.fromisoformat(str(end))
+    first = last-dt.timedelta(days=6) if mode == 'weekly' else last
+    if mode == 'reentry' and not start:
+        frozen = []
+        for note in (Path(vault)/'40_Journal').glob('????-??-??.md'):
+            fm,_ = note_data(note)
+            if fm.get('status') == 'frozen' and note.stem < today.isoformat():
+                frozen.append(dt.date.fromisoformat(note.stem))
+        if frozen:
+            first = max(frozen)+dt.timedelta(days=1)
+    if start:
+        first = dt.date.fromisoformat(str(start))
+    if first > last:
+        raise ValueError('Evidence window is empty (from > to)')
+    return first, last
+
+
+def off_pc_spans(points):
+    spans = []
+    start = None
+    for event in sorted(points,key=lambda e:e['event_ts']):
+        if event['event_kind'] == 'hard_work_start':
+            if start is None:
+                start = event
+        elif event['event_kind'] in ('done','off_the_rails','awake') and start:
+            if event['event_kind'] == 'done' and event['waking_day'] == start['waking_day']:
+                spans.append({'start':start['event_ts'],'end':event['event_ts'],'source':f"activity.sqlite:point_events:{start['id']},{event['id']}", 'waking_day':start['waking_day']})
+            start = None
+    return spans
+
+
+def union_seconds(intervals):
+    total = 0
+    end = None
+    for a,b in sorted(intervals):
+        if b <= a:
+            continue
+        total += b-max(a,end) if end is not None and end > a and b > end else b-a if end is None or end <= a else 0
+        end = max(end or b,b)
+    return total
+
+
+def idle_intervals(spans, start_ts, end_ts):
+    """Recorded HID-idle/sleep gaps: from an idle/sleep-closed span to the next span.
+
+    Shutdown gaps are unknown, not idle, and are never subtracted.
+    """
+    ordered = sorted(spans, key=lambda s: s['started_ts'])
+    found = []
+    for index, span in enumerate(ordered[:-1]):
+        gap = (span['ended_ts'], ordered[index+1]['started_ts'])
+        if span['closed_reason'] in ('idle', 'sleep') and gap[1]-gap[0] > 60 and gap[1] > start_ts-86400 and gap[0] < end_ts:
+            found.append(gap)
+    return found
+
+
+def retrieval(vault, start_ts, end_ts, idle=None):
+    path = Path(vault)/'.understory/srs.sqlite'
+    empty = {'minutes':None,'effective_minutes':None,'capped_reviews_count':0,'reviews':0,'by_deck':[],'sessions':[], 'basis':'srs.sqlite unavailable; no measured Retrieval duration'}
+    with store.existing(path) as db:
+        if db is None:
+            return empty, []
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if not {'srs_reviews','srs_cards'} <= tables:
+            return empty, []
+        class ExistingReviews:
+            def get_connection(self):
+                return contextlib.nullcontext(db)
+        # Reads the existing schema exactly as authored, never ensuring study tables.
+        result = ledger.retrieval_actuals(ExistingReviews(),start_ts,end_ts,idle_intervals=idle or None)
+        sources = [dict(r) for r in db.execute('SELECT r.review_timestamp,c.doc_path FROM srs_reviews r JOIN srs_cards c USING(card_id) WHERE r.review_timestamp>=? AND r.review_timestamp<?',(start_ts,end_ts))]
+        return result, sources
+
+
+def edit_evidence(vault, start_ts, end_ts):
+    """mtime is an observed latest modification, not a claimed complete git log."""
+    edits = []
+    root = Path(vault)
+    for directory, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d not in ('.git','.obsidian','.trash','node_modules','__pycache__','voice','backups') and (not d.startswith('.') or d == '.understory'))
+        for filename in sorted(files):
+            if Path(filename).suffix not in ('.md','.py','.json','.sql'):
+                continue
+            path = Path(directory)/filename
+            if path.is_symlink():
+                continue
+            stamp = int(path.stat().st_mtime)
+            if start_ts <= stamp < end_ts:
+                edits.append({'path':path.relative_to(root).as_posix(),'ts':stamp,'source':'mtime'})
+    config_path = root/'.understory/pulse_config.json'
+    if config_path.is_file():
+        config = json.loads(config_path.read_text())
+        kit = config.get('field_kit_root')
+        if kit:
+            # Source work, not unrelated personal history. Skip symlink traversal.
+            for base in ('plugins','bin'):
+                for directory, dirs, files in os.walk(Path(kit)/base):
+                    dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d not in ('__pycache__','node_modules'))
+                    for name in sorted(files):
+                        p = Path(directory)/name
+                        if not p.is_symlink() and start_ts <= int(p.stat().st_mtime) < end_ts:
+                            edits.append({'path':'field-kit/'+p.relative_to(kit).as_posix(),'ts':int(p.stat().st_mtime),'source':'mtime'})
+    return sorted(edits,key=lambda e:(e['ts'],e['path']))
+
+
+def attribute_edits(edits, spans):
+    """Tag each mtime edit `user`, `agent`, `bulk`, `unattributed`, or `uncovered`.
+
+    bulk: >=5 knowledge-folder files modified within 60 s (script/agent sweep).
+    agent: >=3 files (outside `.understory/`) within 15 s, OR a `build`/`ai_deep`
+           app (T3 Code, Claude, terminal, editor) held the foreground at the
+           write or within 5 s of it. Switching from T3 into Obsidian and saving
+           30 s later is the user; Obsidian focus does not hide an agent that was
+           still in front.
+    user: Obsidian was the foreground app within 30 s of the write and no agent
+          activity explains it.
+    unattributed: Pulse covers the moment but something else (a game, a browser)
+          was in front; the writer is unknown.
+    uncovered: Pulse recorded nothing near the write; nothing can be attributed.
+    Only `user` and `uncovered` count as user evidence; `uncovered` is reported
+    as a limitation. `agent`, `bulk` and `unattributed` never corroborate.
+    """
+    knowledge = sorted((e for e in edits if e['path'].startswith(KNOWLEDGE)), key=lambda e: e['ts'])
+    bulk = set()
+    low = 0
+    for high in range(len(knowledge)):
+        while knowledge[high]['ts']-knowledge[low]['ts'] > BULK_WINDOW_SECONDS:
+            low += 1
+        if high-low+1 >= BULK_EDITS:
+            bulk.update(id(e) for e in knowledge[low:high+1])
+    work = sorted((e for e in edits if not e['path'].startswith('.understory/')), key=lambda e: e['ts'])
+    burst = set()
+    low = 0
+    for high in range(len(work)):
+        while work[high]['ts']-work[low]['ts'] > BURST_WINDOW_SECONDS:
+            low += 1
+        if high-low+1 >= BURST_EDITS:
+            burst.update(id(e) for e in work[low:high+1])
+    tagged = []
+    for edit in edits:
+        focus = [s for s in spans if s['started_ts']-FOCUS_SLACK_SECONDS <= edit['ts'] <= s['ended_ts']+FOCUS_SLACK_SECONDS]
+        agent_near = any(s['category'] in AGENT_CATEGORIES and s['started_ts']-AGENT_OVERLAP_SECONDS <= edit['ts'] <= s['ended_ts']+AGENT_OVERLAP_SECONDS for s in spans)
+        if id(edit) in bulk:
+            tag = 'bulk'
+        elif id(edit) in burst or agent_near:
+            tag = 'agent'
+        elif not focus:
+            tag = 'uncovered'
+        elif any(s['bundle_id'] == OBSIDIAN for s in focus):
+            tag = 'user'
+        else:
+            tag = 'unattributed'
+        tagged.append({**edit, 'attribution': tag})
+    return tagged
+
+
+def user_evidence(edits):
+    return [e for e in edits if e.get('attribution') in ('user', 'uncovered')]
+
+
+def effective_category(edits):
+    """Return f(span) -> (category, classification) with AI workspaces resolved.
+
+    T3 Code and Claude time is `unverified_deep`: probably study (ADR-0028), but a
+    chat can equally be design or tooling talk, so it neither counts as confirmed
+    Deep nor satisfies Hard-problems-first/Build-before-study evidence until the
+    wake interview settles it. A repo/tool edit overlapping the span makes it Build.
+    """
+    build_ts = sorted(e['ts'] for e in edits if is_build(e['path']))
+
+    def resolve(span):
+        if span['category'] != 'ai_deep':
+            return span['category'], 'configured app classification (inferred)'
+        at = bisect.bisect_left(build_ts, span['started_ts'])
+        if at < len(build_ts) and build_ts[at] <= span['ended_ts']:
+            return 'build', 'AI workspace span overlapping a repo/tool edit (inferred)'
+        return 'unverified_deep', 'AI workspace app, thread content not inspected (inferred, unverified)'
+    return resolve
+
+
+def span_actuals(spans, offpc, retrieved, edits, domains):
+    intervals = defaultdict(list)
+    sources = {c:[] for c in (*ledger.CONTAINERS,'unverified_deep')}
+    resolve = effective_category(edits)
+    for s in spans:
+        category, classification = resolve(s)
+        if category in ('other', 'browser', 'learning_adjacent'):
+            related = [e for e in edits if s['started_ts'] <= e['ts'] <= s['ended_ts']]
+            if any(e['path'].startswith(KNOWLEDGE) for e in user_evidence(related)):
+                category = 'study'
+                classification = 'overlapping vault edit (inferred)'
+            elif any(is_build(e['path']) for e in related):
+                category = 'build'
+                classification = 'overlapping tool edit (inferred)'
+            elif category == 'browser' and any(d['span_id'] == s['id'] and d['domain'] in ('arxiv.org','pubmed.ncbi.nlm.nih.gov') for d in domains):
+                category = 'study'
+                classification = 'browser history domain (inferred; not tab dwell)'
+            elif category == 'learning_adjacent' or (category == 'other' and s['bundle_id'] == OBSIDIAN):
+                category = 'unverified_deep'
+                classification = 'Obsidian session without saved vault edit (inferred, unverified)'
+        container = {'study':'deep','build':'build','maintenance':'maintenance','unverified_deep':'unverified_deep'}.get(category)
+        if container and s['active_seconds'] > 0:
+            # Sampler closes idle/sleep gaps; never extrapolate beyond measured time.
+            intervals[container].append((s['started_ts'], min(s['ended_ts'],s['started_ts']+s['active_seconds'])))
+            sources[container].append({'source':f"activity.sqlite:heartbeat_spans:{s['id']}",'start':s['started_ts'],'end':s['ended_ts'],'classification':classification})
+    for span in offpc:
+        intervals['deep'].append((span['start'],span['end']))
+        sources['deep'].append({'source':span['source'],'start':span['start'],'end':span['end'],'classification':'off-PC Hard work start → Done'})
+    containers = {c:round(union_seconds(intervals[c])/60,1) for c in ('deep','build','maintenance','unverified_deep')}
+    containers['retrieval'] = retrieved['effective_minutes']
+    sources['retrieval'] = [{'source':'srs.sqlite:srs_reviews','basis':retrieved['basis'],'sessions':retrieved['sessions']}]
+    return {'containers':containers,'sources':sources,'confirmed':False,'basis':'Post-hoc draft; merge overlaps per container; operator confirmation required. unverified_deep is AI-workspace (T3 Code/Claude) time not yet confirmed as study; settle it in the wake interview before counting it as Deep.'}
+
+
+def is_build(path):
+    # Build = tool/system work: field-kit and repo sources, specs, and the vault's
+    # own operating documents (CONTEXT, Atlas, 90_Meta, scripts). `.understory/`
+    # holds machine caches and projected copies of those sources: never operator work.
+    return (path.startswith(('field-kit/','plugins/','docs/','.agents/','90_Meta/','scripts/'))
+            or path in ('AGENTS.md','CLAUDE.md','CONTEXT.md','00_Life_Atlas.md'))
+
+
+def output_claims(day, fm, voice, terms=()):
+    """Sources of a POSITIVE output claim for `day`: flags, sprint flags, voice."""
+    sources = []
+    if fm.get('study-output-claimed') is True or fm.get('study-output-done') is True:
+        sources.append(f'40_Journal/{day}.md:study-output-claimed')
+    sprints = fm.get('pursuit-sprints')
+    if isinstance(sprints, dict) and any(value is True for value in sprints.values()):
+        sources.append(f'40_Journal/{day}.md:pursuit-sprints')
+    day_terms = set(terms) | terms_of(fm.get('study-output'))
+    if any(claims_output(v.get('transcript'), day_terms) for v in voice):
+        sources.append(f'40_Journal/{day}.md:voice-dump')
+    return sources
+
+
+def contradictions(notes, spans, points, wakes, edits, reviews, offpc, horizon, as_of, voice=(), terms=()):
+    found = {}
+    resolve = effective_category(edits)
+    def add(rule, summary, sources):
+        item = found.setdefault(rule,{'id':rule,'summary':summary,'sources':[]})
+        for source in sources:
+            if source not in item['sources']:
+                item['sources'].append(source)
+    for day,fm,_ in notes:
+        day_spans = [s for s in spans if s['waking_day'] == day]
+        start,end = day_bounds(day)
+        wake = next((w for w in wakes if dt.datetime.fromtimestamp(w).date().isoformat() == day),None)
+        next_wake = next((w for w in wakes if wake is not None and w > wake),end)
+        start,end = (wake,next_wake) if wake is not None else (start,end)
+        day_edits = [e for e in edits if start <= e['ts'] < end]
+        academic = [e for e in user_evidence(day_edits) if e['path'].startswith(KNOWLEDGE)]
+        day_reviews = [r for r in reviews if start <= r['review_timestamp'] < end]
+        day_offpc = [s for s in offpc if s['waking_day'] == day]
+        corroborated = bool(academic or day_reviews or day_offpc)
+        # Rule 1 needs a POSITIVE claim (explicit flag, sprint flag, or voice dump).
+        # Intent alone, `status: frozen`, and honest negatives are not claims.
+        claim = output_claims(day,fm,[v for v in voice if v.get('waking_day') == day],terms)
+        if claim and not corroborated:
+            add('CON_OUTPUT_UNCORROBORATED','Claimed output lacks pursuit edits, Retrieval reviews, or completed off-PC work.',claim)
+        first_study = [e['ts'] for e in academic]+[r['review_timestamp'] for r in day_reviews]+[s['started_ts'] for s in day_spans if resolve(s)[0] == 'study' and s['active_seconds']>0]+[s['start'] for s in day_offpc]
+        build = [e for e in day_edits if is_build(e['path']) and (not first_study or e['ts'] < min(first_study))]
+        build_spans = [s for s in day_spans if resolve(s)[0] == 'build' and s['active_seconds']>0 and (not first_study or s['started_ts']<min(first_study))]
+        if fm.get('status') != 'frozen' and (build or build_spans):
+            add('CON_BUILD_BEFORE_STUDY','Build activity precedes corroborated study on an unfrozen day.',[e['path'] for e in build]+[f"activity.sqlite:heartbeat_spans:{s['id']}" for s in build_spans])
+        starts = first_study+[e['event_ts'] for e in points if e['waking_day'] == day and e['event_kind'] == 'hard_work_start']
+        if wake is not None and as_of >= wake+14400 and not any(wake <= s <= wake+14400 for s in starts):
+            add('CON_SLOW_START','No Hard work start, Deep, or Retrieval evidence in the first four waking hours.',[f'activity.sqlite:wake:{wake}'])
+        window = fm.get('study-window')
+        rest = any(e['event_kind'] == 'rest_declared' and e['waking_day'] == day for e in points)
+        bounds, basis = None, None
+        if isinstance(window,dict) and window.get('start') and window.get('end'):
+            a = int(dt.datetime.fromisoformat(day+'T'+str(window['start'])).timestamp())
+            b = int(dt.datetime.fromisoformat(day+'T'+str(window['end'])).timestamp())
+            bounds, basis = (a, b if b > a else b+86400), f'40_Journal/{day}.md:study-window'
+        elif wake is not None and fm.get('study-output') and not corroborated:
+            # No authored window: the planned study window is wake .. wake+12h
+            # while the day's study-output has no corroboration.
+            bounds, basis = (wake, min(wake+DEFAULT_STUDY_WINDOW_SECONDS, next_wake)), f'activity.sqlite:wake:{wake}'
+        if bounds and not rest:
+            a, b = bounds
+            games = [s for s in day_spans if s['is_game'] and s['active_seconds']>0 and s['started_ts']<b and s['ended_ts']>a]
+            if games:
+                add('CON_GAME_DURING_WINDOW','Active game evidence overlaps the study window (authored, or wake+12h while output is uncorroborated).',[f"activity.sqlite:heartbeat_spans:{s['id']}" for s in games]+[basis])
+    for item in horizon['deadlines']+horizon['milestones']:
+        if not item['is_overdue']:
+            continue
+        folder = str(Path(item['rel_path']).parent)+'/'
+        movement = any(e['path'].startswith(folder) for e in user_evidence(edits)) or any(r['doc_path'].startswith(folder) for r in reviews)
+        for event in points:
+            payload = json.loads(event['payload_json'] or '{}')
+            movement = movement or (event['event_kind'] == 'hard_work_start' and payload.get('pursuit_path','').startswith(folder))
+        if not movement:
+            add('CON_STALE_MILESTONE','Overdue milestone has no pursuit movement in this window.',[item['rel_path']])
+    order = ('CON_OUTPUT_UNCORROBORATED','CON_BUILD_BEFORE_STUDY','CON_SLOW_START','CON_GAME_DURING_WINDOW','CON_STALE_MILESTONE')
+    return [{**found[k],'rank':i+1,'sources':found[k]['sources'][:5]} for i,k in enumerate(order) if k in found]
+
+
+ACADEMIC_DOMAINS = ('academic', 'standardized-testing', 'study')
+
+
+def pursuit_terms(vault):
+    """Identifiers of study/academic pursuits a voice claim may cite.
+
+    Only pursuits under `30_Academic Operations/` or with an academic/study
+    domain contribute: their id, short aliases (at most three words) and folder name. Health, family, bureaucracy and template pursuits
+    never do, and generic words are dropped (`_STOP`).
+    """
+    terms = set()
+    for path in sorted(Path(vault).glob('**/PURSUIT.md')):
+        relative = path.relative_to(vault)
+        if any(part.startswith('.') for part in relative.parts):
+            continue
+        fm, _ = note_data(path)
+        domain = str(fm.get('domain', '')).lower()
+        if not (relative.as_posix().startswith('30_Academic Operations/') or any(d in domain for d in ACADEMIC_DOMAINS)):
+            continue
+        aliases = fm.get('aliases') or fm.get('alias') or []
+        aliases = aliases if isinstance(aliases, list) else [aliases]
+        # Short identifiers only: a full course title ("Efficient Computing for Artificial
+        # Intelligence ...") would put ordinary words like "computing" in the vocabulary.
+        aliases = [a for a in aliases if len(str(a).split()) <= 3]
+        terms |= terms_of(fm.get('pursuit-id'), relative.parent.name, *aliases)
+    return terms
+
+
+def voice_issues(vault):
+    """Dumps the operator must know were lost or never transcribed (re-send them)."""
+    issues = []
+    acked = {key.split(':', 1)[1]: int(value) for key, value in store.state_rows(vault, 'voice_issue_ack:') if value.isdigit()}
+    for key, value in store.state_rows(vault, 'quarantine:'):
+        info = json.loads(value) if value.startswith('{') else {}
+        message = (info.get('update') or {}).get('message') or {}
+        issues.append({'kind':'quarantined_update','id':key.split(':',1)[1],'reason':str(info.get('reason'))[:160],'message_ts':message.get('date'),'attempts':info.get('attempts'),'ts':info.get('ts')})
+    for prefix, kind in (('voice_failed:','voice_failed'),('voice_empty:','voice_empty')):
+        for key, value in store.state_rows(vault, prefix):
+            info = json.loads(value) if value.startswith('{') else {}
+            issues.append({'kind':kind,'id':key.split(':',1)[1],'reason':str(info.get('reason') or 'silent or empty clip')[:160],'ts':info.get('ts')})
+    for _, value in store.state_rows(vault, 'transcription_unavailable'):
+        info = json.loads(value) if value.startswith('{') else {}
+        issues.append({'kind':'transcription_unavailable','id':'','reason':str(info.get('reason'))[:160],'ts':info.get('ts')})
+    return [i for i in issues if not (f"{i['kind']}:{i['id']}" in acked and (i.get('ts') is None or i['ts'] <= acked[f"{i['kind']}:{i['id']}"]))]
+
+
+def bounded(packet):
+    """Keep schema/summary metrics and ranked contradictions; trim detail visibly.
+
+    A packet that already fits is returned untouched. Only when it nears the
+    cap are lists capped and then shed, largest first, until it fits.
+    """
+    def size(): return len(json.dumps(packet,ensure_ascii=False))
+    packet['truncated'] = False
+    if size() <= MAX_CHARS:
+        return packet
+    packet['truncated'] = True
+    paths = [('voice_issues',),('voice_dumps',),('point_events',),('power_events',),('rationalization_matches',),('horizon','deadlines'),('horizon','milestones'),('domains',),('retrieval','by_deck'),('retrieval','sessions'),('wake_boundaries',)]
+    for path in paths:
+        obj = packet
+        for key in path[:-1]: obj = obj[key]
+        values = obj[path[-1]]
+        if len(values)>5:
+            obj[path[-1]] = values[:5]
+    for voice in packet['voice_dumps']:
+        if len(voice['transcript'])>600:
+            voice['transcript'] = voice['transcript'][:600]+'…'
+    for c in packet['actuals']['sources']:
+        values = packet['actuals']['sources'][c]
+        if len(values)>4:
+            packet['actuals']['sources'][c] = values[:4]
+    # Deterministically shed optional detail until the JSON (including default
+    # separators) fits. Full sources remain addressable in the local stores.
+    while size()>MAX_CHARS:
+        candidates = [packet['voice_dumps'],packet['point_events'],packet['power_events'],packet['domains'],packet['rationalization_matches'],packet['horizon']['deadlines'],packet['horizon']['milestones']]
+        candidates += list(packet['actuals']['sources'].values())
+        candidates += [packet['retrieval']['by_deck'],packet['retrieval']['sessions'],packet['wake_boundaries']]
+        for source in packet['actuals']['sources']['retrieval']:
+            if 'sessions' in source: candidates.append(source['sessions'])
+        nonempty = [lst for lst in candidates if lst]
+        if nonempty:
+            max(nonempty,key=lambda x:len(json.dumps(x,ensure_ascii=False))).pop()
+        elif packet['vault_edits']:
+            packet['vault_edits'].pop(sorted(packet['vault_edits'])[-1])
+        elif packet['intent']:
+            packet['intent'].pop(sorted(packet['intent'])[-1])
+        else:
+            raise ValueError('Evidence core exceeds character budget')
+    return packet
+
+
+def compile_evidence(vault, start=None, end=None, *, mode='wake', today=None, as_of=None):
+    vault = Path(vault)
+    first,last = resolve_window(vault,start,end,mode,today)
+    data = store.snapshot(vault)
+    wakes = store.boundaries(data)
+    start_ts,end_ts = day_bounds(first)[0],day_bounds(last)[1]
+    start_candidates = [w for w in wakes if dt.datetime.fromtimestamp(w).date() == first]
+    end_candidates = [w for w in wakes if dt.datetime.fromtimestamp(w).date() > last]
+    as_of = int(dt.datetime.now().timestamp()) if as_of is None else as_of
+    if start_candidates: start_ts = min(start_candidates)
+    if end_candidates:
+        end_ts = min(end_candidates)
+    elif any(dt.datetime.fromtimestamp(w).date() == last for w in wakes):
+        # The operator has not started a new Waking Day. Calendar midnight
+        # cannot cut off late reviews, voice, or edits in the current day.
+        end_ts = max(end_ts,as_of+1)
+    spans = [s for s in data['heartbeat_spans'] if str(first)<=s['waking_day']<=str(last)]
+    points = [p for p in data['point_events'] if str(first)<=p['waking_day']<=str(last)]
+    # An explicit next-day Awake can close an unmatched work candidate.
+    offpc = off_pc_spans(points)
+    retrieved,reviews = retrieval(vault,start_ts,end_ts,idle_intervals(data['heartbeat_spans'],start_ts,end_ts))
+    edits = attribute_edits(edit_evidence(vault,start_ts,end_ts),spans)
+    notes = []
+    for offset in range((last-first).days+1):
+        day = (first+dt.timedelta(days=offset)).isoformat()
+        fm,text = note_data(vault/f'40_Journal/{day}.md')
+        notes.append((day,fm,text))
+    horizon = scan_horizon(vault,reference_date=(today or last+dt.timedelta(days=1)))
+    horizon = {key:horizon[key] for key in ('deadlines','milestones')}
+    domains = [d for d in data['inferred_domains'] if d['span_id'] in {s['id'] for s in spans}]
+    grouped = defaultdict(list)
+    withheld = Counter()
+    for edit in edits:
+        grouped[edit['path'].split('/')[0]].append(edit['path'])
+        withheld[edit['path'].split('/')[0]] += edit['attribution'] in ('agent','bulk')
+    body = '\n'.join(text for _,_,text in notes).casefold()
+    matches = [r for r in data['rationalization_ledger'] if r['confirmed_by_operator'] and r['pattern'].casefold() in body]
+    category_seconds = Counter()
+    for s in spans: category_seconds[s['category'] or 'other'] += s['active_seconds']
+    limitations = ['Browser domains and app/edit classifications are inferred, never exact tab dwell.', 'Vault edit timestamps are latest mtimes, not a complete edit history; agent/bulk writes (see attribution) do not corroborate user study.', 'No T3 threads loaded; inspect on demand.', 'Missing capture is not proof that no off-PC work happened.']
+    if not store.db_path(vault).is_file(): limitations.append('activity.sqlite missing; Pulse coverage unknown')
+    if retrieved['effective_minutes'] is None: limitations.append('srs.sqlite missing or unsupported; Retrieval duration unknown')
+    voice = [{k:r[k] for k in ('id','message_ts','waking_day','language','transcript','confirmed_at')} for r in data['voice_dumps'] if str(first)<=r['waking_day']<=str(last)]
+    # Notes can contain pre-daemon voice captures; retain them as authored text.
+    for day,_,text in notes:
+        if not any(v['waking_day'] == day for v in voice) and '## Voice dump' in text:
+            transcript = text.split('## Voice dump',1)[1].split('\n## ',1)[0].strip()
+            if transcript: voice.append({'waking_day':day,'transcript':transcript,'source':f'40_Journal/{day}.md:Voice dump'})
+    issues = voice_issues(vault)
+    if issues:
+        limitations.append(f'{len(issues)} voice item(s) failed, were silent, or were quarantined (see voice_issues); tell Berk to re-send them.')
+    if any(e['attribution'] == 'uncovered' for e in edits):
+        limitations.append('Some vault edits are uncovered (no Pulse capture near the write); they corroborate by mtime only and the writer is unknown.')
+    habit_breaks = {}
+    for habit in ('sleep-anchor','deep-focus','physical-movement','concept-synthesis'):
+        longest = current = 0
+        for _,fm,_ in notes:
+            current = 0 if (fm.get('habits') or {}).get(habit) is True else current+1
+            longest = max(longest,current)
+        habit_breaks[habit] = longest
+    packet = {'status':'pass','mode':mode,'window':{'from':str(first),'to':str(last),'start_ts':start_ts,'end_ts':end_ts},
+              'wake_boundaries':[w for w in wakes if start_ts<=w<end_ts],
+              'activity_minutes':{k:round(v/60,1) for k,v in sorted(category_seconds.items())},
+              'domains':domains,'retrieval':retrieved,'off_pc':{'minutes':round(union_seconds([(s['start'],s['end']) for s in offpc])/60,1),'completed_spans':len(offpc)},
+              'vault_edits':{k:{'count':len(v),'paths':sorted(set(v))[:3],**({'agent_or_bulk':withheld[k]} if withheld[k] else {})} for k,v in sorted(grouped.items())},
+              'voice_dumps':voice,'point_events':points,
+              'power_events':[e for e in data['power_events'] if start_ts<=e['event_ts']<end_ts],
+              'horizon':horizon,'intent':{day:{'study-output':fm.get('study-output'),'status':fm.get('status')} for day,fm,_ in notes},
+              'rationalization_matches':matches,
+              'contradictions':contradictions(notes,spans,points,wakes,edits,reviews,offpc,horizon,as_of,voice,pursuit_terms(vault)),
+              'voice_issues':issues,
+              'actuals':span_actuals(spans,offpc,retrieved,edits,domains),
+              'patterns':{'longest_break_days':habit_breaks,'off_the_rails':sum(p['event_kind']=='off_the_rails' for p in points)},
+              'limitations':limitations}
+    return bounded(packet)

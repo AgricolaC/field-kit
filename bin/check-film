@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+NODE_BIN="${FIELD_KIT_NODE:-node}"
+"$NODE_BIN" --test "$ROOT/plugins/studio/tests/film-cli.test.mjs"
+for source in "$ROOT"/plugins/studio/scripts/lib/openfilm/*.mjs; do
+  "$NODE_BIN" --check "$source"
+done
+python3 "$ROOT/bin/check-provenance"
+if [[ "${FIELD_KIT_FILM_INTEGRATION:-0}" == 1 ]]; then
+  "$NODE_BIN" --test --test-concurrency=1 "$ROOT/plugins/studio/tests/openfilm-engine.test.mjs"
+else
+  printf '%s\n' 'check-film: browser/media integration skipped; set FIELD_KIT_FILM_INTEGRATION=1 to run it'
+fi

@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""compile-brief -- compile an art direction brief into an Option A production deck.
+
+Usage:
+  plugins/studio/scripts/compile-brief brief.md
+  plugins/studio/scripts/compile-brief brief.md --output dist/deck.md
+  plugins/studio/scripts/compile-brief brief.md --strict
+"""
+import argparse
+from pathlib import Path
+import sys
+
+# Seam: import domain engine from plugins/studio/scripts/lib
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from brief_compiler import (
+    compile_production_deck,
+    parse_brief_markdown,
+)
+from brief_linter import (
+    format_lint_report,
+    lint_brief,
+)
+from contracts import (
+    AcousticFoleyCue,
+    KineticVideoDirective,
+)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Compile a 6-slot art direction brief into a multimodal production deck."
+    )
+    parser.add_argument("brief", type=str, help="Path to the input brief markdown file.")
+    parser.add_argument(
+        "--output", "-o", type=str, default=None, help="Path to write the compiled production deck."
+    )
+    parser.add_argument(
+        "--camera-motion", type=str, default="Slow forward pedestal tracking shot",
+        help="Kinetic camera trajectory for video generation."
+    )
+    parser.add_argument(
+        "--ambient-score", type=str, default=None,
+        help="Custom ambient scoring prompt for Udio/Suno."
+    )
+    parser.add_argument(
+        "--strict", action="store_true",
+        help="Fail closed on linter warnings as well as errors."
+    )
+    parser.add_argument(
+        "--skip-lint", action="store_true",
+        help="Bypass the 43 principles deterministic linter."
+    )
+
+    args = parser.parse_args()
+    brief_file = Path(args.brief)
+    if not brief_file.is_file():
+        print(f"Error: Brief file not found: {args.brief}", file=sys.stderr)
+        sys.exit(1)
+
+    brief = parse_brief_markdown(str(brief_file))
+
+    # ADR-0025: Deterministic Art Direction Linting Gate
+    if not args.skip_lint:
+        report = lint_brief(brief, strict=args.strict)
+        if not report.is_valid or (args.strict and report.warnings):
+            print(f"=== Art Direction Linter Check ===", file=sys.stderr)
+            print(format_lint_report(report), file=sys.stderr)
+            print("To bypass, re-run with --skip-lint", file=sys.stderr)
+            sys.exit(1)
+        elif report.warnings:
+            # Print warnings to stderr but proceed
+            print(f"=== Art Direction Warnings ===", file=sys.stderr)
+            print(format_lint_report(report), file=sys.stderr)
+    
+    video = KineticVideoDirective(
+        camera_motion=args.camera_motion,
+        subject_action=brief.action,
+        environmental_motion="Subtle atmospheric particle drift",
+    )
+    
+    foley = AcousticFoleyCue(
+        object_name="Primary focal element",
+        material="Natural physical texture",
+        action=brief.action,
+        acoustic_environment=brief.setting,
+    )
+
+    try:
+        deck = compile_production_deck(
+            brief=brief,
+            video=video,
+            foley=foley,
+            ambient_score=args.ambient_score,
+        )
+    except ValueError as e:
+        print(f"Validation Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(deck.markdown_deck, encoding="utf-8")
+        print(f"Compiled production deck written to: {out_path}")
+    else:
+        print(deck.markdown_deck)
+
+
+if __name__ == "__main__":
+    main()

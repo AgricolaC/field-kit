@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""A skill derived from a text must say which text, and whether it read it.
+
+PRD `docs/prd/reading-list-rationalization.md` INVARIANT 3 requires every
+text-derived skill to declare `provenance.mode` and `grounded: true|false`.
+PRD `docs/prd/catholic-writing-skills-engine.md` further enforces Topology C invariants:
+1. Root `SKILL.md` must be <= 150 lines on all text-derived skills.
+2. Shelf quarantine: skills in `plugins/shelf/` must declare `disable-model-invocation: true`.
+3. Link integrity: all relative markdown links in `SKILL.md` must resolve to real files on disk.
+
+The trigger is structural, not a hardcoded list. A text-derived skill carries an
+`**Author**: ...` byline in its body, so that byline is the mark of a text-derived
+skill and the thing this gate keys on.
+
+`grounded` is a claim about the world: true means the raw media was staged and
+read, false means the skill was synthesized from knowledge of the work. When it
+is true and `source` names a path, the path must exist -- otherwise the skill
+claims a reading it cannot have done.
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MODES = {"grounded-extraction", "research-synthesis"}
+EXEMPT = set()
+LINK_RE = re.compile(r"\[.*?\]\(((?!https?:\/\/|mailto:)[^)#?]+).*?\)")
+
+
+def fail(msg: str) -> int:
+    print(f"check-provenance: {msg}", file=sys.stderr)
+    return 1
+
+
+def frontmatter_lines(text: str):
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    end = next((i for i, l in enumerate(lines[1:], 1) if l.strip() == "---"), None)
+    return None if end is None else lines[1:end]
+
+
+def field(fm, key: str) -> str:
+    if fm is None:
+        return ""
+    for line in fm:
+        if line.strip().startswith(f"{key}:"):
+            return line.split(":", 1)[1].strip().strip("\"'")
+    return ""
+
+
+def check(root: Path = ROOT) -> int:
+    bad = 0
+    checked = 0
+    for path in sorted(root.glob("plugins/*/skills/*/SKILL.md")):
+        rel = path.relative_to(root)
+        text = path.read_text(errors="replace")
+        fm = frontmatter_lines(text)
+
+        # Universal Link Integrity (prose links only, skipping code fences and spans)
+        prose_only = re.sub(r"```[\s\S]*?```", "", text)
+        prose_only = re.sub(r"`[^`\n]*`", "", prose_only)
+        for match in LINK_RE.finditer(prose_only):
+            target = match.group(1).strip()
+            if not target:
+                continue
+            clean_target = target.split()[0]
+            if clean_target.startswith("file://"):
+                clean_target = clean_target[len("file://"):]
+            if not clean_target:
+                continue
+            resolved = Path(clean_target) if clean_target.startswith("/") else (path.parent / clean_target).resolve()
+            if not resolved.exists():
+                bad += fail(f"{rel}: broken relative link target '{clean_target}' does not exist on disk")
+
+        # Universal Harness Parity
+        is_deferred = (field(fm, "disable-model-invocation").lower() == "true")
+        openai_yaml = path.parent / "agents" / "openai.yaml"
+        has_policy_false = False
+        if openai_yaml.is_file():
+            ytext = openai_yaml.read_text(errors="replace")
+            for line in ytext.splitlines():
+                line_clean = line.split("#")[0].strip()
+                if line_clean.startswith("allow_implicit_invocation:"):
+                    val = line_clean.split(":", 1)[1].strip().lower()
+                    if val == "false":
+                        has_policy_false = True
+
+        if is_deferred:
+            if not openai_yaml.is_file():
+                bad += fail(f"{rel}: deferred in Claude (`disable-model-invocation: true`) but missing {openai_yaml.relative_to(root)}")
+            elif not has_policy_false:
+                bad += fail(f"{rel}: deferred in Claude but {openai_yaml.relative_to(root)} lacks `allow_implicit_invocation: false`")
+        else:
+            if has_policy_false:
+                bad += fail(f"{rel}: auto-invocable in Claude but {openai_yaml.relative_to(root)} specifies `allow_implicit_invocation: false`")
+
+        # Backbone & Domain Line Count Ceiling (<= 150 lines)
+        lines = text.splitlines()
+        if rel.parts[1] in {"core", "craft", "meta", "factory", "design", "seo", "studio", "mobile", "research", "science-data", "science-sim", "science-viz", "science-math"}:
+            if len(lines) > 150:
+                bad += fail(f"{rel}: root SKILL.md exceeds 150 lines ({len(lines)} lines)")
+
+        if not re.search(r"^\*\*Authors?\*\*:", text, re.M):
+            continue
+        slug = f"{path.parents[2].name}:{path.parents[0].name}"
+        if slug in EXEMPT:
+            continue
+        checked += 1
+
+        # Invariant 2: Line count ceiling (<= 150 lines) on all text-derived skills
+        if len(lines) > 150:
+            bad += fail(f"{rel}: root SKILL.md exceeds 150 lines ({len(lines)} lines)")
+
+        if fm is None:
+            bad += fail(f"{rel}: no YAML frontmatter to carry a provenance block")
+            continue
+        if not any(l.rstrip() == "provenance:" for l in fm):
+            bad += fail(
+                f"{rel}: derived from a text (**Author** byline) but declares no "
+                f"`provenance:` block (PRD INVARIANT 3)"
+            )
+            continue
+
+        # Invariant 3: Shelf quarantine
+        if rel.parts[1] == "shelf":
+            disable_model = field(fm, "disable-model-invocation")
+            if disable_model != "true":
+                bad += fail(
+                    f"{rel}: shelf skill must declare `disable-model-invocation: true` (Shelf quarantine invariant)"
+                )
+
+        # Invariant 1: Provenance fields
+        mode = field(fm, "mode")
+        grounded = field(fm, "grounded")
+        source = field(fm, "source")
+
+        if mode not in MODES:
+            bad += fail(f"{rel}: provenance.mode is {mode or 'absent'!r}, expected one of {sorted(MODES)}")
+        if grounded not in {"true", "false"}:
+            bad += fail(f"{rel}: provenance.grounded is {grounded or 'absent'!r}, expected true or false")
+        if not source:
+            bad += fail(f"{rel}: provenance.source is empty, so the claim names no text")
+
+        if grounded == "true" and source:
+            for part in (p.strip() for p in source.split(",")):
+                if "/" in part and not Path(part).expanduser().exists():
+                    bad += fail(
+                        f"{rel}: grounded: true but staged source does not exist: {part}"
+                    )
+
+    if bad:
+        return 1
+    print(f"check-provenance: {checked} text-derived skill(s) and all universal link/parity gates verified")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(check())

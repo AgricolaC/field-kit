@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Integrate one completed task ref into the checked-out integration branch."""
+
+import argparse
+import subprocess
+import sys
+
+
+def git(*args, check=True):
+    return subprocess.run(["git", *args], text=True, capture_output=True, check=check)
+
+
+def fail(message):
+    print(f"integrate-task: {message}", file=sys.stderr)
+    return 2
+
+
+def commit_for(ref):
+    result = git("rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}", check=False)
+    if result.returncode:
+        return None
+    return result.stdout.strip()
+
+
+def is_ancestor(ancestor, descendant):
+    return git("merge-base", "--is-ancestor", ancestor, descendant, check=False).returncode == 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("task_ref", help="completed task branch or commit ref")
+    parser.add_argument("--base", help="shared task base; must be an ancestor of both branches")
+    args = parser.parse_args()
+
+    branch = git("symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+    if branch.returncode:
+        return fail("HEAD is detached; check out the integration branch first")
+    integration_ref = branch.stdout.strip()
+    if args.task_ref == integration_ref:
+        return fail("task ref must differ from the checked-out integration branch")
+
+    status = git("status", "--porcelain", "--untracked-files=all")
+    if status.stdout:
+        return fail("integration worktree must be clean")
+
+    target = git("rev-parse", "--verify", "HEAD").stdout.strip()
+    task = commit_for(args.task_ref)
+    if task is None:
+        return fail(f"task ref does not resolve to a commit: {args.task_ref}")
+    if target == task:
+        return fail("task ref is already at the integration branch commit")
+
+    if args.base:
+        base = commit_for(args.base)
+        if base is None or not is_ancestor(base, target) or not is_ancestor(base, task):
+            return fail("base must resolve to a commit that is an ancestor of both branches")
+    elif git("merge-base", target, task, check=False).returncode:
+        return fail("task and integration branches have no common ancestor; refusing unrelated histories")
+
+    if is_ancestor(target, task):
+        command = ["merge", "--ff-only", "--", args.task_ref]
+    else:
+        command = ["merge", "--no-ff", "--no-edit", "--", args.task_ref]
+    result = git(*command, check=False)
+    if result.returncode:
+        output = "\n".join(part for part in (result.stdout.strip(), result.stderr.strip()) if part)
+        if output:
+            print(output, file=sys.stderr)
+        print(
+            "integrate-task: integration stopped; resolve the merge conflict or run "
+            "'git merge --abort'. The task worktree and branch were preserved.",
+            file=sys.stderr,
+        )
+        return result.returncode
+    if result.stdout:
+        print(result.stdout, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except subprocess.CalledProcessError as error:
+        detail = error.stderr.strip() if error.stderr else str(error)
+        raise SystemExit(f"integrate-task: {detail}")

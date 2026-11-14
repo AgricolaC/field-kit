@@ -1,0 +1,43 @@
+{
+  "repository": "https://github.com/openfilm/openfilm",
+  "commit": "120193c63329c61ae2863dd681f6c5ed31b5a9bf",
+  "license": "MIT",
+  "files": {
+    "film-doc.mjs": {
+      "source": "packages/openfilm/src/film-doc.mjs",
+      "sha256": "baa836cd173cb67192d15af8021a525b55145b144efecfa564f0aeca31a0d80a"
+    },
+    "host.mjs": {
+      "source": "packages/openfilm/src/host.mjs",
+      "sha256": "a350d84a7e3c16208540e84c07118a79c9b8874c54597f91a380a0fcc865363a"
+    },
+    "timeline.mjs": {
+      "source": "packages/openfilm/src/timeline.mjs",
+      "sha256": "2dddc590ca32d8b310e655a748c6c6402fdc2318abbddcd555c87143e266f0e5"
+    },
+    "overrides.mjs": {
+      "source": "packages/openfilm/src/overrides.mjs",
+      "sha256": "8fab39a5f4f9696e9070a206f45d9241f54167ea2d9f47c0bcc9975333664832"
+    },
+    "shared.mjs": {
+      "source": "packages/openfilm/src/shared.mjs",
+      "sha256": "cc58ebb58fbd860f27ce683dbbb97f423483edd5550021ceed140be45cb9fbfb"
+    },
+    "media-links.mjs": {
+      "source": "packages/openfilm/src/media-links.mjs",
+      "sha256": "ff65c045f37edfdc1e3f39454dd6d93f2fb5a112991dd595a46a5e049ab9438f"
+    },
+    "look.mjs": {
+      "source": "packages/openfilm/src/look.mjs",
+      "sha256": "6652474432d55ec074fa04d4add1a92d267e311baf3278b3e4f08abd2419c728"
+    },
+    "render.mjs": {
+      "source": "packages/openfilm/src/render.mjs",
+      "sha256": "d308b672e7e2d60b6e06ea432bbf009ae96b5e197b3f4d1d50bab7c40fcae84f"
+    },
+    "seekable.mjs": {
+      "source": "packages/openfilm/src/seekable.mjs",
+      "sha256": "fa3b91513d666ebd414fc6c4fc1798f3aad5c09c6be1e760ca3ae9d95be85b79"
+    }
+  }
+}

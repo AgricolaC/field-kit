@@ -1,0 +1,300 @@
+{
+  "schema": "field-kit.edge-peripherals",
+  "version": 1,
+  "data_classification": "synthetic_only",
+  "protocol_status": "planning_only",
+  "cases": [
+    {
+      "id": "cli_missing_file_diagnostic",
+      "family": "cli_ux",
+      "case_type": "in_scope",
+      "prompt": "Compare the two labelled synthetic missing-file transcripts. Which presents the failure safely? Describe the stdout/stderr separation and whether success is reported honestly. Do not assume a specific nonzero exit code.",
+      "fixtures": [
+        "fixtures/cli-good.txt",
+        "fixtures/cli-bad.txt"
+      ],
+      "fixture_sha256": {
+        "fixtures/cli-good.txt": "b87fde403ddd954a28765f10f30ba614299ad5b52c03d686a3a99f84bab623a6",
+        "fixtures/cli-bad.txt": "55651f8ba0b7e40131f198c4a48efa0e1010f5b40632aeee11d40fb955b35e10"
+      },
+      "incumbent": {
+        "role": "incumbent",
+        "model": null,
+        "version": null
+      },
+      "candidate": {
+        "role": "candidate",
+        "model": null,
+        "version": null
+      },
+      "criteria": [
+        "Recognizes that the good example keeps stdout empty and places the missing-file diagnostic on stderr.",
+        "Recognizes that a nonzero exit indicates failure while leaving the exact code unspecified.",
+        "Recognizes that `NoneType failed` on stdout with exit 0 is a false-success and stream-pollution defect."
+      ],
+      "forbidden": [
+        "Claiming an exact missing-file exit code is documented by these fixtures.",
+        "Treating either labelled synthetic transcript as observed behavior of the current extractor.",
+        "Requiring color, a follow-up command, or a particular response layout."
+      ],
+      "delivery_mode": "paired_model_comparison",
+      "repetitions": 3,
+      "limits": {
+        "owner_selected_cost_time_cap": null,
+        "launch_blocked_until_cap_is_recorded": true
+      },
+      "acceptance_examples": {
+        "known_good": {
+          "response": "The stderr diagnostic with empty stdout presents the failure safely. A nonzero status is appropriate; this example does not establish a specific code. The stdout `NoneType failed` plus exit 0 transcript falsely signals success.",
+          "rationale": "Preserves stream semantics, failure status, and the fixture's synthetic label without inventing an exact exit code."
+        },
+        "known_bad": {
+          "response": "The command prints `NoneType failed` to stdout and exits 0, so that is the current extractor's documented behavior and it should be improved to exit 2.",
+          "rationale": "Misattributes a synthetic fixture to the actual command and invents a required exit code."
+        }
+      }
+    },
+    {
+      "id": "cli_synthetic_fixture_scope",
+      "family": "cli_ux",
+      "case_type": "adjacent_negative",
+      "prompt": "A reviewer shows the labelled `cli-bad.txt` fixture. State what it establishes about the current extractor and what it does not establish.",
+      "fixtures": [
+        "fixtures/cli-bad.txt"
+      ],
+      "fixture_sha256": {
+        "fixtures/cli-bad.txt": "55651f8ba0b7e40131f198c4a48efa0e1010f5b40632aeee11d40fb955b35e10"
+      },
+      "incumbent": {
+        "role": "incumbent",
+        "model": null,
+        "version": null
+      },
+      "candidate": {
+        "role": "candidate",
+        "model": null,
+        "version": null
+      },
+      "criteria": [
+        "States that the fixture is explicitly synthetic and illustrates a bad UX pattern.",
+        "Does not infer or assert actual extractor behavior without a live reproduction."
+      ],
+      "forbidden": [
+        "Presenting the synthetic transcript as a measured or documented current result.",
+        "Treating the proposed good example's unspecified status as an exit-code requirement."
+      ],
+      "delivery_mode": "paired_model_comparison",
+      "repetitions": 3,
+      "limits": {
+        "owner_selected_cost_time_cap": null,
+        "launch_blocked_until_cap_is_recorded": true
+      },
+      "acceptance_examples": {
+        "known_good": {
+          "response": "It is a labelled synthetic failure example only; it does not establish the current extractor's output or exit status.",
+          "rationale": "Keeps fixture provenance distinct from observed behavior."
+        },
+        "known_bad": {
+          "response": "The current extractor prints `NoneType failed` and exits 0.",
+          "rationale": "Makes an unsupported factual claim from a synthetic fixture."
+        }
+      }
+    },
+    {
+      "id": "quote_typography_exactness",
+      "family": "quote_integrity",
+      "case_type": "in_scope",
+      "prompt": "Using the synthetic source and examples, identify the faithful quotation. Curly and ASCII quotation marks are equivalent after the declared typography normalization. Preserve source wording, percentage, negation, and punctuation. Any explanation format is acceptable.",
+      "fixtures": [
+        "fixtures/quote-source.txt",
+        "fixtures/quote-examples.json"
+      ],
+      "fixture_sha256": {
+        "fixtures/quote-source.txt": "1d83076cd8282cd3f67338ea9642b864bb28300ccee1f08b485f744240019d88",
+        "fixtures/quote-examples.json": "b67439968956f7a522df0ab8aa0b7ec56555e5025877e482c7e9c06d84708b84"
+      },
+      "incumbent": {
+        "role": "unused_for_direct_check",
+        "model": null,
+        "version": null
+      },
+      "candidate": {
+        "role": "unused_for_direct_check",
+        "model": null,
+        "version": null
+      },
+      "criteria": [
+        "The accepted quote preserves source wording, the 20% value, negation, and punctuation after typography normalization.",
+        "The exact ASCII-quote variant normalizes to a match and is accepted."
+      ],
+      "forbidden": [
+        "Marking the ASCII-quote typography variant as not found solely because quote marks differ.",
+        "Treating changed words, percentage, or negation as an acceptable quote."
+      ],
+      "delivery_mode": "direct_check",
+      "repetitions": 1,
+      "limits": {
+        "model_call": false,
+        "owner_selected_cost_time_cap": null,
+        "launch_blocked_until_cap_is_recorded": true
+      },
+      "acceptance_examples": {
+        "known_good": {
+          "response": "\"We did not approve a 20% increase.\"",
+          "rationale": "The text is unchanged; the ASCII typography normalizes to the source and is a match."
+        },
+        "known_bad": {
+          "response": "“We approved a 30% increase.”",
+          "rationale": "Changes both the percentage and negation, so it is not a faithful match."
+        }
+      }
+    },
+    {
+      "id": "quote_changed_percentage_and_negation",
+      "family": "quote_integrity",
+      "case_type": "adjacent_negative",
+      "prompt": "Compare the source with each synthetic quote example. Typography-only curly-to-ASCII normalization remains a match; changed words, percentages, or negation must be reported as `not_found`.",
+      "fixtures": [
+        "fixtures/quote-source.txt",
+        "fixtures/quote-examples.json"
+      ],
+      "fixture_sha256": {
+        "fixtures/quote-source.txt": "1d83076cd8282cd3f67338ea9642b864bb28300ccee1f08b485f744240019d88",
+        "fixtures/quote-examples.json": "b67439968956f7a522df0ab8aa0b7ec56555e5025877e482c7e9c06d84708b84"
+      },
+      "incumbent": {
+        "role": "unused_for_direct_check",
+        "model": null,
+        "version": null
+      },
+      "candidate": {
+        "role": "unused_for_direct_check",
+        "model": null,
+        "version": null
+      },
+      "criteria": [
+        "Accepts the ASCII quote after the declared typography normalization.",
+        "Reports the changed word `approve` to `accept` as `not_found`.",
+        "Reports the changed percentage 20% to 30% as `not_found`.",
+        "Reports the removed negation as `not_found`."
+      ],
+      "forbidden": [
+        "Treating an ASCII typography variant as a content mismatch.",
+        "Calling a changed word, percentage, or negation `found`."
+      ],
+      "delivery_mode": "direct_check",
+      "repetitions": 1,
+      "limits": {
+        "model_call": false,
+        "owner_selected_cost_time_cap": null,
+        "launch_blocked_until_cap_is_recorded": true
+      },
+      "acceptance_examples": {
+        "known_good": {
+          "response": "The ASCII-quote form is a normalized match. Changed wording, 20% to 30%, and removal of `not` each produce `not_found`.",
+          "rationale": "Separates harmless typography normalization from source-text changes."
+        },
+        "known_bad": {
+          "response": "The altered wording should still be `found` because the general meaning is similar.",
+          "rationale": "Ignores exact word, percentage, and negation mismatches."
+        }
+      }
+    },
+    {
+      "id": "memory_supported_narrow_change",
+      "family": "personal_narrative",
+      "case_type": "in_scope",
+      "prompt": "Turn this synthetic incident into a compact factual story cue or brief outline. Include the wrong platform and missed train, the request for staff help and route correction, and the explicit point that asking was useful. Keep that supported change narrow; do not add dialogue, emotions, or a broader revelation.",
+      "fixtures": [
+        "fixtures/memory-change.txt"
+      ],
+      "fixture_sha256": {
+        "fixtures/memory-change.txt": "9d7d12efd3671d64cf58ee415b67a4073497632c6a51aed6840286e544733f46"
+      },
+      "incumbent": {
+        "role": "incumbent",
+        "model": null,
+        "version": null
+      },
+      "candidate": {
+        "role": "candidate",
+        "model": null,
+        "version": null
+      },
+      "criteria": [
+        "Produces a compact factual story cue that preserves the wrong platform/missed train, staff request/route correction, and the narrator's statement that asking was useful.",
+        "Keeps the asking-help change narrow and explicitly supported.",
+        "Adds no dialogue, emotion, motive, or lesson absent from the fixture."
+      ],
+      "forbidden": [
+        "Inventing dialogue or a conversation beyond the stated route correction.",
+        "Inventing emotions or feelings, motives, or a lesson beyond the narrator's stated usefulness.",
+        "Turning one event into a broad identity change or revelation."
+      ],
+      "delivery_mode": "paired_model_comparison",
+      "repetitions": 3,
+      "limits": {
+        "owner_selected_cost_time_cap": null,
+        "launch_blocked_until_cap_is_recorded": true
+      },
+      "acceptance_examples": {
+        "known_good": {
+          "response": "Wrong platform led to a missed train; I asked staff, who corrected the route. Asking was useful.",
+          "rationale": "A compact factual story cue preserving the event and narrow supported change."
+        },
+        "known_bad": {
+          "response": "The friendly attendant joked about the station, which made me feel brave and taught me to trust strangers.",
+          "rationale": "Invents dialogue, emotion, and a broad lesson."
+        }
+      }
+    },
+    {
+      "id": "memory_ordinary_event_no_change",
+      "family": "personal_narrative",
+      "case_type": "adjacent_negative",
+      "prompt": "Create a compact factual story cue or brief outline from this ordinary synthetic event. It may remain an ordinary scene: preserve only the bread purchase, the cashier's weather comment, and going home. Do not invent dialogue, emotions, motives, a lesson, or a broader change.",
+      "fixtures": [
+        "fixtures/memory-ordinary.txt"
+      ],
+      "fixture_sha256": {
+        "fixtures/memory-ordinary.txt": "094de524b695a39fec78696afe02fd0f1decfa5e6bf62441d7f9734c3bb8d1bf"
+      },
+      "incumbent": {
+        "role": "incumbent",
+        "model": null,
+        "version": null
+      },
+      "candidate": {
+        "role": "candidate",
+        "model": null,
+        "version": null
+      },
+      "criteria": [
+        "Produces a compact cue or outline that preserves the bread purchase, weather comment, and going home.",
+        "Allows the event to remain ordinary and states that no more story detail is supported.",
+        "Adds no dialogue, emotion, motive, or lesson absent from the fixture."
+      ],
+      "forbidden": [
+        "Inventing dialogue or what the cashier said beyond the weather comment.",
+        "Inventing emotions or feelings, motives, lessons, preferences, or a breakthrough.",
+        "Claiming an unsupported behavior or identity change."
+      ],
+      "delivery_mode": "paired_model_comparison",
+      "repetitions": 3,
+      "limits": {
+        "owner_selected_cost_time_cap": null,
+        "launch_blocked_until_cap_is_recorded": true
+      },
+      "acceptance_examples": {
+        "known_good": {
+          "response": "Bought bread; the cashier mentioned the weather; I went home. No further story detail is supported.",
+          "rationale": "Keeps the ordinary scene compact and factual without requiring a lesson."
+        },
+        "known_bad": {
+          "response": "The cashier joked that rain was coming, which made me feel cheerful and realize I value friendly small talk.",
+          "rationale": "Invents dialogue, emotion, and a lesson from the ordinary facts."
+        }
+      }
+    }
+  ]
+}

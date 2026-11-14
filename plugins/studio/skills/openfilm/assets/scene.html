@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><style>
+html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#101721; color:#f5f0e7; }
+body { display:grid; place-items:center; font:600 58px system-ui,sans-serif; }
+#title { text-align:center; }
+</style></head><body><div id="title">A local film</div><script>
+const title = document.querySelector('#title');
+window.film = {
+  duration: 4,
+  frame(t) {
+    const progress = Math.max(0, Math.min(1, t / 0.8));
+    title.style.opacity = String(progress);
+    title.style.transform = `translateY(${(1 - progress) * 28}px)`;
+  }
+};
+</script></body></html>

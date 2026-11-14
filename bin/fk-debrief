@@ -1,0 +1,4 @@
+#!/bin/sh
+# Convenience wrapper for evening Daily Cockpit closure & debrief
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)"
+exec python3 "$ROOT/plugins/vault/scripts/vault_cli.py" debrief "$@"

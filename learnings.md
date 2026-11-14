@@ -1,0 +1,19 @@
+# field-kit learnings
+
+Overarching operational learnings and invariants.
+See `AGENTS.md` for full operating rules and the bar for adding entries here.
+
+## Invariants
+1. **Never write a learning without the artifact that produced it.** A stack trace, a diff, a named failing assertion.
+2. **A correction earns a line after the second time.** Once is a mistake, twice is a pattern.
+3. **A hazard earns a line the first time**, if the damage cannot be undone.
+4. **Fail-closed execution.** If tools or dependencies are missing or misconfigured, block rather than fabricate or silently succeed.
+5. **Progressive disclosure.** Do not pollute global context. Load skills and rules on-demand.
+6. **Deterministic enforcement over prompt persuasion.** Never lecture agents on human psychology, re-implement linters in natural language, or rely on prompt-begging. Lock mechanical constraints in code, AST linters, and exit codes; reserve skill markdown for domain data shapes, negative boundaries, and semantic protocols.
+
+## Hazards
+1. **Lossy proxy compression on instructions and code.** Lossy token compression on Bash tool output silently dropped keywords (e.g. `then` dropped from `plugins/factory/stamp:32`, turning valid shell into invalid shell `if [ -n ... ]; echo ...`). A reviewer reading via lossy proxy files phantom defects against correct code. Shell scripts (`*.sh`), source code (`*.py`, `*.ts`), and markdown instruction files (`*.md`) must be exempt from lossy truncation. Artifact: `stamp:32` keyword drop under `cat` with `ANTHROPIC_BASE_URL: http://127.0.0.1:8787`.
+2. **Premature numerical certainty without empirical verification.** Hardcoding scalar cutoffs, thresholds, window sizes, or decision boundaries in architectural specifications before inspecting, profiling, or plotting underlying empirical distributions locks arbitrary guesses into system contracts as pseudo-specifications. Architectures define functional forms, relationships, and invariant interfaces; numerical thresholds and hyperparameter cutoffs must remain explicitly marked free parameters until empirically calibrated against ground-truth data or baseline distributions. Artifact: `Architecture_Intent_and_Brainstorming_Summary.md` authored hardcoded scalar cutoffs (trajectory linearity `rho >= 0.65`, static anchor time `N = 30` frames, breakout radius `1.5x` diagonal, driver containment `70%`) prior to inspecting or plotting distributions from `train_tracks.csv` in MALTO competition.
+3. **Remediation subagent proliferation (context severance & diff explosion).** Spawning a fresh subagent for test remediation or bug repair instead of routing findings back to the original implementer severs architectural context, duplicates repository exploration, and causes diff explosion. Implementer sessions must be resumed for bounded remediation ($K \le 2$); fresh subagents are strictly reserved for independent review and separate tasks. Artifact: YOLO26x integration in T3 Code where spawning a fresh repair subagent instead of resuming the implementer caused diff explosion from 3 files to 31 files (`thread:delegated-task:...:delegate-task:12702a79-d794-4241-b769-616aad5a3c1e`).
+4. **Deleting a script without grepping its basename across the whole repo, dotfiles included.** A fail-closed guard registered somewhere you did not think to look outlives the thing it guarded and takes the session with it. Artifact: `check_gate2_lock.py` was registered twice; the sweep covered `plugins/`, `docs/`, and `.agents/`, and the second registration was in `.claude/`. Every mutating tool errored until a human ran one command. (Moved from AGENTS.md, 2026-11-03.)
+5. **Filling a section to satisfy a form.** A linter that demands content which does not exist yet produces fabricated filler. An empty section is correct when there is nothing to say. Artifact: nine records ended up byte-identical, citing a directory that does not exist. (Moved from AGENTS.md, 2026-11-03.)

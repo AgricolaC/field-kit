@@ -1,0 +1,56 @@
+---
+name: knowledge-rename
+description: Batch-rename attachments (PDFs, images) by Author-Year_Title or context.
+disable-model-invocation: true
+---
+
+
+# Attachment Renaming Protocol
+
+Standardize attachment filenames (PDFs, images, office documents) according to Obsidian vault conventions and automatically update all referencing Wikilinks via Obsidian's file rename API.
+
+---
+
+## 1. Naming Conventions
+
+### 1.A Source Documents (PDFs, Office Documents)
+Schema: `Author-Year_Title.ext`
+- **Author**: Lead author's surname.
+- **Year**: Four-digit publication year (`YYYY`).
+- **Title**: Descriptive short title, words hyphen-separated.
+- *Example*: `Ahrens-2017_Das-Zettelkasten-Prinzip.pdf`
+
+### 1.B Images & Diagrams
+Schema: `Context-Description.ext`
+- **Primary**: Derived from embedding note title and structural section.
+- **Fallback**: Multimodal visual content description.
+- *Example*: `Agentic-AI-Architecture-Diagram.png`
+
+---
+
+## 2. Workflows
+
+### Single File Renaming
+1. User requests renaming an active attachment or embedded file.
+2. Read the file content or enclosing note context.
+3. Infer the canonical standard name.
+4. Present proposed name to user.
+5. Upon confirmation, execute `move_file` (automatically updating all inbound Wikilinks).
+
+### Batch Renaming
+1. User requests batch renaming across the attachments folder.
+2. Call `list_files` in the attachments directory.
+3. For each non-standard or hash-named attachment:
+   - If embedded in a note: derive name from enclosing context.
+   - If PDF/doc: extract author, year, title metadata from document header.
+   - If image: derive descriptive label from visual context.
+4. Present old-to-new proposal table.
+5. Upon user confirmation, execute batch `move_file` operations.
+
+---
+
+## 3. Invariants & Rules
+
+1. **User Gate**: Always present the proposal table and obtain confirmation before mutating filenames.
+2. **Link Preservation**: Always use `move_file` so all Wikilinks in notes remain unbroken.
+3. **Character Sanitization**: Disallow invalid filename characters (`?`, `!`, `/`, `\`, `*`, `"`, `<`, `>`). Replace spaces with hyphens.

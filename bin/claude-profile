@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""
+Claude Code MCP Profile Switcher
+Easily switch between Developer and Personal/Productivity MCP profiles,
+saving ~100k-140k tokens of context window overhead.
+"""
+
+import sys
+import os
+import json
+import argparse
+from pathlib import Path
+
+CLAUDE_JSON_PATH = Path(os.path.expanduser("~/.claude.json"))
+
+# Canva and Zoom are permanently disabled across all profiles
+PERMANENTLY_DISABLED = [
+    "claude.ai Canva",
+    "claude.ai Zoom for Claude"
+]
+
+PROFILES = {
+    "dev": {
+        "name": "Developer Profile",
+        "description": "t3-code, firefox-devtools, colab-mcp, Claude Docs (Disables Workspace & Zoom/Canva)",
+        "disabled": PERMANENTLY_DISABLED + [
+            "claude.ai Gmail",
+            "claude.ai Google Calendar",
+            "claude.ai Google Drive",
+            "blender",
+        ],
+        "enabled_hints": ["t3-code", "firefox-devtools", "colab-mcp", "claude.ai Claude Docs"],
+        "token_overhead": "~28k tokens (saves ~145k tokens)"
+    },
+    "productivity": {
+        "name": "Personal / Productivity Profile",
+        "description": "t3-code, Gmail, Google Calendar, Google Drive, Claude Docs (Disables DevTools, Blender, Zoom/Canva)",
+        "disabled": PERMANENTLY_DISABLED + [
+            "firefox-devtools",
+            "blender",
+        ],
+        "enabled_hints": [
+            "t3-code",
+            "claude.ai Gmail",
+            "claude.ai Google Calendar",
+            "claude.ai Google Drive",
+            "claude.ai Claude Docs"
+        ],
+        "token_overhead": "~64k tokens (saves ~109k tokens)"
+    }
+}
+
+
+def load_claude_json():
+    if not CLAUDE_JSON_PATH.exists():
+        print(f"Error: {CLAUDE_JSON_PATH} not found.", file=sys.stderr)
+        sys.exit(1)
+    with open(CLAUDE_JSON_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_claude_json(data):
+    temp_path = CLAUDE_JSON_PATH.with_suffix(".tmp")
+    with open(temp_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    temp_path.replace(CLAUDE_JSON_PATH)
+
+
+def get_target_project(path_arg):
+    if path_arg:
+        target = Path(path_arg).resolve()
+    else:
+        target = Path.cwd().resolve()
+    return str(target)
+
+
+def apply_profile(profile_key, target_project=None, apply_all=False):
+    if profile_key not in PROFILES:
+        print(f"Unknown profile '{profile_key}'. Available: {', '.join(PROFILES.keys())}", file=sys.stderr)
+        sys.exit(1)
+
+    profile = PROFILES[profile_key]
+    data = load_claude_json()
+    projects = data.setdefault("projects", {})
+
+    target_projects = []
+    if apply_all:
+        target_projects = list(projects.keys())
+        if target_project and target_project not in target_projects:
+            target_projects.append(target_project)
+    else:
+        if not target_project:
+            target_project = get_target_project(None)
+        target_projects = [target_project]
+
+    for proj in target_projects:
+        proj_data = projects.setdefault(proj, {})
+        existing_disabled = set(proj_data.get("disabledMcpServers", []))
+
+        # Remove servers that this profile enables
+        allowed_servers = set(profile["enabled_hints"])
+        new_disabled = [s for s in existing_disabled if s not in allowed_servers]
+
+        # Add servers that this profile disables
+        for s in profile["disabled"]:
+            if s not in new_disabled:
+                new_disabled.append(s)
+
+        proj_data["disabledMcpServers"] = new_disabled
+
+    save_claude_json(data)
+
+    print(f"\n✅ Activated '{profile['name']}'")
+    print(f"   Target: {'All projects (' + str(len(target_projects)) + ')' if apply_all else target_projects[0]}")
+    print(f"   Active tools: {', '.join(profile['enabled_hints'])}")
+    print(f"   Disabled tools: {', '.join(profile['disabled'])}")
+    print(f"   Est. Context Overhead: {profile['token_overhead']}\n")
+
+
+def disable_canva_zoom_globally():
+    data = load_claude_json()
+    projects = data.setdefault("projects", {})
+    count = 0
+    for proj, proj_data in projects.items():
+        disabled = set(proj_data.get("disabledMcpServers", []))
+        for server in PERMANENTLY_DISABLED:
+            disabled.add(server)
+        proj_data["disabledMcpServers"] = list(disabled)
+        count += 1
+    save_claude_json(data)
+    print(f"\n🚫 Permanently disabled Canva & Zoom across all {count} projects in ~/.claude.json.\n")
+
+
+def show_status(target_project=None):
+    if not target_project:
+        target_project = get_target_project(None)
+
+    data = load_claude_json()
+    projects = data.get("projects", {})
+    proj_data = projects.get(target_project, {})
+    disabled = set(proj_data.get("disabledMcpServers", []))
+
+    print(f"\nProject: {target_project}")
+    print("Disabled MCP Servers for this project:")
+    if not disabled:
+        print("  (None - all configured servers are enabled)")
+    else:
+        for s in sorted(disabled):
+            print(f"  ⊘ {s}")
+
+    # Check which profile matches best
+    dev_disabled = set(PROFILES["dev"]["disabled"])
+    prod_disabled = set(PROFILES["productivity"]["disabled"])
+
+    if dev_disabled.issubset(disabled):
+        current_profile = "Developer Profile"
+    elif prod_disabled.issubset(disabled):
+        current_profile = "Personal / Productivity Profile"
+    else:
+        current_profile = "Custom Configuration"
+
+    print(f"\nEstimated Profile Match: {current_profile}\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Claude Code MCP Profile Manager")
+    subparsers = parser.add_subparsers(dest="command")
+
+    # dev command
+    p_dev = subparsers.add_parser("dev", help="Switch to Developer Profile")
+    p_dev.add_argument("path", nargs="?", help="Project path (default: current directory)")
+    p_dev.add_argument("--all", action="store_true", help="Apply to all projects")
+
+    # productivity command
+    p_prod = subparsers.add_parser("productivity", aliases=["personal", "prod"], help="Switch to Productivity Profile")
+    p_prod.add_argument("path", nargs="?", help="Project path (default: current directory)")
+    p_prod.add_argument("--all", action="store_true", help="Apply to all projects")
+
+    # disable-canva-zoom command
+    subparsers.add_parser("disable-canva-zoom", help="Disable Canva & Zoom across all projects")
+
+    # status command
+    p_status = subparsers.add_parser("status", help="Show active profile and MCP status for a project")
+    p_status.add_argument("path", nargs="?", help="Project path (default: current directory)")
+
+    # list command
+    subparsers.add_parser("list", help="List available profiles")
+
+    args = parser.parse_args()
+
+    if args.command in ["dev"]:
+        apply_profile("dev", args.path, apply_all=args.all)
+    elif args.command in ["productivity", "personal", "prod"]:
+        apply_profile("productivity", args.path, apply_all=args.all)
+    elif args.command == "disable-canva-zoom":
+        disable_canva_zoom_globally()
+    elif args.command == "status":
+        show_status(args.path)
+    elif args.command == "list":
+        print("\nAvailable MCP Profiles:")
+        for key, p in PROFILES.items():
+            print(f"\n  • {key.upper()} ({p['name']}):")
+            print(f"    Description: {p['description']}")
+            print(f"    Overhead: {p['token_overhead']}")
+        print()
+    else:
+        parser.print_help()
+
+
+if __name__ == "__main__":
+    main()

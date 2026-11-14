@@ -1,0 +1,20 @@
+{
+  "name": "vault",
+  "description": "Unified Obsidian Knowledge Management & Agent Operations Toolkit: knowledge ingest, deep reading, note taxonomy, presentation workflows, principle tracking, and offline graph analysis.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Berk",
+    "email": "ahmetberkc2000@gmail.com"
+  },
+  "license": "MIT",
+  "keywords": [
+    "obsidian",
+    "vault",
+    "knowledge-management",
+    "pkm",
+    "ingest",
+    "principles",
+    "graph-analysis"
+  ],
+  "skills": "./skills"
+}

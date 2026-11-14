@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""A deferred skill must be named somewhere a reader or router will find it.
+
+disable-model-invocation removes a skill from the routing table entirely. If
+nothing else in the repo names it, the skill is unreachable: no router sends
+work there and no human knows it exists. This validator computes the transitive
+reachability closure starting from AGENTS.md and all active (non-deferred) skills.
+Prose notes, scratchpads, and utility scripts do not vote.
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts" / "lib"))
+from marketplace import Marketplace, Skill
+
+
+def fail(msg: str) -> int:
+    print(f"check-reachable: {msg}", file=sys.stderr)
+    return 1
+
+
+def get_skill_corpus(s: Skill) -> str:
+    texts = []
+    if s.path.is_file():
+        texts.append(s.path.read_text(errors="replace"))
+    for f in s.path.parent.glob("**/*"):
+        if f.is_file() and f != s.path:
+            texts.append(f.read_text(errors="replace"))
+    return "\n".join(texts)
+
+
+def is_referenced(s: Skill, text: str) -> bool:
+    return (
+        f"{s.plugin}:{s.name}" in text
+        or f"{s.name}/SKILL.md" in text
+        or f"`{s.name}`" in text
+        or f"**{s.name}**" in text
+    )
+
+
+def check_reachable(root: Path = ROOT) -> int:
+    m = Marketplace.discover(root)
+    skills = m.skills()
+    active_skills = [s for s in skills if not s.deferred]
+    deferred_skills = [s for s in skills if s.deferred and s.plugin != "shelf"]
+
+    corpus_parts = []
+    agents_md = root / "AGENTS.md"
+    if agents_md.exists():
+        corpus_parts.append(agents_md.read_text(errors="replace"))
+
+    for s in active_skills:
+        corpus_parts.append(get_skill_corpus(s))
+
+    reachable_names = set()
+    frontier_text = "\n".join(corpus_parts)
+    skill_map = {s.name: s for s in deferred_skills}
+
+    while True:
+        newly_reached = set()
+        for name, s in skill_map.items():
+            if name not in reachable_names and is_referenced(s, frontier_text):
+                newly_reached.add(name)
+        if not newly_reached:
+            break
+        reachable_names.update(newly_reached)
+        frontier_text = "\n".join(get_skill_corpus(skill_map[n]) for n in newly_reached)
+
+    bad = 0
+    for s in deferred_skills:
+        if s.name not in reachable_names:
+            bad += fail(
+                f"{s.path.relative_to(root)}: deferred and named by no router "
+                f"or reachable skill, so nothing can reach it"
+            )
+
+    if bad:
+        return 1
+    print(f"check-reachable: {len(deferred_skills)} deferred skill(s) are reachable")
+    return 0
+
+
+def main():
+    return check_reachable(ROOT)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,58 @@
+# The live Claude Code config must never have a path into this repo.
+#
+# Today's settings.json holds nothing secret — but the risk was never this commit, it is the
+# habit. Once a live config file has a route into a git repo, the eventual API key follows it.
+# settings.snapshot.json is a hand-transcribed, point-in-time reference and is the ONLY
+# settings-shaped file that belongs here.
+settings.json
+settings.local.json
+.claude/settings.json
+.claude/settings.local.json
+# zeromcp stack/activate.sh timestamps a backup before every rewrite.
+settings.local.json.bak-*
+.claude/settings.local.json.bak-*
+settings.reference.json
+**/.env*
+**/*.key
+**/*.pem
+**/*.token
+**/*.secret
+**/*.credentials
+
+# OS & Editor cruft
+.DS_Store
+**/.DS_Store
+*.log
+*.bak
+*.swp
+*.swo
+*~
+
+# Python artifacts
+__pycache__/
+*.pyc
+.venv/
+
+/docs/*
+!/docs/codex-integration.md
+!/docs/adr/
+!/docs/prd/
+!/docs/specs/
+!/docs/research/
+/projects/
+/vault/
+/.vault/
+/.superpowers/
+.worktrees/
+.scratch/
+.forge/
+.sdd/
+.understory/
+scripts/hud/ui/node_modules/
+node_modules/
+**/node_modules/
+
+
+# Stray harness worktree sandboxes (never commit; they are embedded git repos)
+.claude/worktrees/
+evals/routing/drafts/
