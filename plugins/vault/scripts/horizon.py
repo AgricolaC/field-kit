@@ -26,7 +26,8 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from frontmatter import parse_note_header
+from frontmatter import parse_note_header  # noqa: F401  (kept for importers of horizon)
+import pursuit_horizon
 import vault_root
 
 
@@ -106,103 +107,20 @@ def scan_horizon(
     start_time = time.perf_counter()
     ref_date = reference_date or datetime.date.today()
 
-    target_subdirs = ["30_Academic Operations", "50_Personal", "60_Projects"]
-    files_to_scan: List[Path] = []
-
-    # Check if target subdirs exist; if none exist (e.g. test fixture), scan non-hidden dirs
-    has_subdirs = any((vault_path / sd).is_dir() for sd in target_subdirs)
-
-    if not scan_all and has_subdirs:
-        # Scan targeted directories
-        for sd in target_subdirs:
-            p = vault_path / sd
-            if p.is_dir():
-                for root, dirs, files in os.walk(p):
-                    # Skip hidden subdirectories
-                    dirs[:] = [d for d in dirs if not d.startswith(".")]
-                    for f in files:
-                        if f.endswith(".md") and not f.startswith("."):
-                            files_to_scan.append(Path(root) / f)
-        # Also include any root markdown files (e.g. 00_Life_Atlas.md)
-        for f in vault_path.glob("*.md"):
-            if f.is_file() and not f.name.startswith("."):
-                files_to_scan.append(f)
-    else:
-        # Scan entire vault excluding hidden & noisy directories
-        ignored = {".understory", ".obsidian", ".trash", ".git", "node_modules", ".superpowers"}
-        for root, dirs, files in os.walk(vault_path):
-            dirs[:] = [d for d in dirs if d not in ignored and not d.startswith(".")]
-            for f in files:
-                if f.endswith(".md") and not f.startswith("."):
-                    files_to_scan.append(Path(root) / f)
-
-    deadlines: List[Dict[str, Any]] = []
-    milestones: List[Dict[str, Any]] = []
+    collector = pursuit_horizon.HorizonCollector(ref_date)
     birthdays: List[Dict[str, Any]] = []
     social_pings: List[Dict[str, Any]] = []
+    scanned = 0
 
-    for file_path in files_to_scan:
-        try:
-            # Read first 4KB to capture frontmatter quickly
-            with open(file_path, "r", encoding="utf-8", errors="ignore") as fp:
-                head = fp.read(4096)
-        except OSError:
-            continue
-
-        fm = parse_note_header(head).frontmatter
+    for note in pursuit_horizon.iter_notes(vault_path, scan_all=scan_all):
+        scanned += 1
+        # 1-2. Deadlines and milestones come from the one collector.
+        collector.add(note)
+        fm = note.frontmatter
         if not fm:
             continue
-
-        try:
-            rel_path = file_path.relative_to(vault_path).as_posix()
-        except ValueError:
-            rel_path = file_path.name
-
-        note_title = fm.get("title") or extract_title(head, file_path.stem)
-        status = str(fm.get("status", "active")).lower()
-
-        # `sitting-status` describes only the pursuit's target-date (the sitting).
-        # Dated milestones (e.g. purchasing the exam seat) stay real commitments.
-        hard = str(fm.get("sitting-status", "")).strip().lower() not in ("aspirational", "unbooked")
-
-        # 1. Target Date / Deadline
-        raw_target = fm.get("target-date") or fm.get("target_date") or fm.get("deadline") or fm.get("due")
-        target_dt = parse_date(raw_target)
-        if hard and target_dt and status not in ("stable", "archived", "done", "completed"):
-            days_rem = (target_dt - ref_date).days
-            if days_rem <= days:
-                deadlines.append({
-                    "title": note_title,
-                    "rel_path": rel_path,
-                    "target_date": target_dt.isoformat(),
-                    "days_remaining": days_rem,
-                    "is_overdue": days_rem < 0,
-                    "status": status,
-                    "domain": fm.get("domain", "general"),
-                    "regime": compute_horizon_regime(days_rem),
-                })
-
-        # 2. Milestones
-        raw_milestones = fm.get("milestones")
-        if status not in ("stable", "archived", "done", "completed") and isinstance(raw_milestones, list):
-            for m in raw_milestones:
-                if isinstance(m, dict):
-                    m_date = parse_date(m.get("date") or m.get("target"))
-                    m_event = m.get("event") or m.get("title") or m.get("name") or "Milestone"
-                    m_done = m.get("done", False) or m.get("status") in ("done", "completed")
-                    if m_date and not m_done:
-                        days_rem = (m_date - ref_date).days
-                        if days_rem <= days:
-                            milestones.append({
-                                "title": note_title,
-                                "rel_path": rel_path,
-                                "event": m_event,
-                                "date": m_date.isoformat(),
-                                "days_remaining": days_rem,
-                                "is_overdue": days_rem < 0,
-                                "aspirational_target": not hard,
-                                "domain": fm.get("domain", "general"),
-                            })
+        rel_path = note.rel_path
+        note_title = pursuit_horizon.resolve_note_title(note.text, fm, note.path)
 
         # 3. Birthdays
         raw_bday = fm.get("birthday")
@@ -256,6 +174,35 @@ def scan_horizon(
                     "overdue_days": max(0, -days_until_due),
                 })
 
+    collected = collector.result()
+    deadlines: List[Dict[str, Any]] = []
+    milestones: List[Dict[str, Any]] = []
+    for item in collected["items"]:
+        if item["days"] > days:
+            continue
+        if item["kind"] == "deadline":
+            deadlines.append({
+                "title": item["pursuit"],
+                "rel_path": item["file"],
+                "target_date": item["date"],
+                "days_remaining": item["days"],
+                "is_overdue": item["days"] < 0,
+                "status": item["status"],
+                "domain": item["domain"],
+                "regime": compute_horizon_regime(item["days"]),
+            })
+        elif not item["done"]:
+            milestones.append({
+                "title": item["pursuit"],
+                "rel_path": item["file"],
+                "event": item["event"],
+                "date": item["date"],
+                "days_remaining": item["days"],
+                "is_overdue": item["days"] < 0,
+                "aspirational_target": item["aspirational"],
+                "domain": item["domain"],
+            })
+
     # Sort results for presentation
     deadlines.sort(key=lambda x: x["days_remaining"])
     milestones.sort(key=lambda x: x["days_remaining"])
@@ -268,12 +215,13 @@ def scan_horizon(
     return {
         "reference_date": ref_date.isoformat(),
         "horizon_days": days,
-        "scanned_files": len(files_to_scan),
+        "scanned_files": scanned,
         "duration_ms": round(duration_ms, 2),
         "deadlines": deadlines,
         "milestones": milestones,
         "birthdays": birthdays,
         "social_pings": social_pings,
+        "problems": collected["problems"],
     }
 
 
@@ -353,6 +301,12 @@ def format_markdown(data: Dict[str, Any]) -> str:
         lines.append("*All relationships and social rhythms currently within cadence.*")
     lines.append("")
 
+    problems = data.get("problems") or []
+    if problems:
+        lines.append("## 3. Horizon Problems")
+        lines.extend(pursuit_horizon.format_problems(problems))
+        lines.append("")
+
     return "\n".join(lines)
 
 
@@ -373,6 +327,7 @@ def main() -> int:
     parser.add_argument("--format", choices=["markdown", "json"], default="markdown", help="Output format")
     parser.add_argument("--notify", action="store_true", help="Save digest to .understory/notifications/")
     parser.add_argument("--all", action="store_true", help="Scan all non-hidden vault directories")
+    parser.add_argument("--write-json", action="store_true", help="Write .understory/horizon.json")
     parser.add_argument("--quiet", action="store_true", help="Suppress stdout output")
 
     args = parser.parse_args()
@@ -390,6 +345,11 @@ def main() -> int:
         output_str = json.dumps(data, indent=2, ensure_ascii=False)
     else:
         output_str = format_markdown(data)
+
+    if args.write_json:
+        status = pursuit_horizon.write_horizon_json(v_path, ref_date)
+        if not args.quiet:
+            print(f"horizon.json: {status}")
 
     if args.notify:
         notif_file = write_notification(v_path, output_str, data["reference_date"])

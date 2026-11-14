@@ -28,6 +28,7 @@ EXPECTED_SYNC_FILES = frozenset([
     "decision_memory.py",
     "retrieval.py",
     "horizon.py",
+    "pursuit_horizon.py",
     "day_boundary.py",
     "life_hq.py",
     "agent_grill.py",

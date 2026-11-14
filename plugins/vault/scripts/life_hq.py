@@ -31,8 +31,9 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import pursuit_horizon
 import vault_root
-from frontmatter import parse_note_header
+from frontmatter import parse_note_header  # noqa: F401
 
 # Regex patterns for inline tasks
 TASK_PATTERN = re.compile(
@@ -150,79 +151,21 @@ def scan_life_hq(vault_path: Path, ref_date: Optional[datetime.date] = None) -> 
     start_time = time.perf_counter()
     ref_date = ref_date or datetime.date.today()
 
-    target_dirs = ["30_Academic Operations", "50_Personal", "60_Projects", "40_Journal"]
-    files_to_scan: List[Path] = []
-
-    for td in target_dirs:
-        p = vault_path / td
-        if p.is_dir():
-            for root, dirs, files in os.walk(p):
-                dirs[:] = [d for d in dirs if not d.startswith(".")]
-                for f in files:
-                    if f.endswith(".md") and not f.startswith("."):
-                        files_to_scan.append(Path(root) / f)
-
-    # Root files like 00_Life_Atlas.md
-    for f in vault_path.glob("*.md"):
-        if f.is_file() and not f.name.startswith("."):
-            files_to_scan.append(f)
-
+    collector = pursuit_horizon.HorizonCollector(ref_date)
     items: List[Dict[str, Any]] = []
+    scanned = 0
 
-    for fp in files_to_scan:
-        try:
-            content = fp.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-
-        hdr = parse_note_header(content)
-        fm = hdr.frontmatter or {}
-        rel_path = fp.relative_to(vault_path).as_posix()
+    for note in pursuit_horizon.iter_notes(vault_path, full=True):
+        scanned += 1
+        content = note.text
+        fm = note.frontmatter
+        rel_path = note.rel_path
+        fp = note.path
         subject = fm.get("course") or fm.get("pursuit-id") or fm.get("domain") or fp.parent.name
         title = resolve_note_title(content, fm, fp)
 
-        # 1. Target Date in frontmatter
-        raw_target = fm.get("target-date") or fm.get("deadline") or fm.get("due")
-        target_dt = parse_date(raw_target)
-        status = str(fm.get("status", "active")).lower()
-
-        if target_dt and status not in ("completed", "concluded", "done", "archived"):
-            raw_bm = fm.get("target-benchmark")
-            if raw_bm and isinstance(raw_bm, str) and raw_bm.strip().lower() not in GENERIC_TITLES:
-                deadline_title = f"Target Benchmark: {raw_bm.strip()}"
-            else:
-                deadline_title = title
-
-            items.append({
-                "type": "deadline",
-                "subject": subject,
-                "title": deadline_title,
-                "date": target_dt.isoformat(),
-                "days_remaining": (target_dt - ref_date).days,
-                "completed": False,
-                "file": rel_path,
-                "priority": "high",
-            })
-
-        # 2. Frontmatter Milestones
-        raw_milestones = fm.get("milestones", [])
-        if isinstance(raw_milestones, list):
-            for m in raw_milestones:
-                if isinstance(m, dict):
-                    m_date = parse_date(m.get("date") or m.get("target"))
-                    m_event = m.get("event") or m.get("name") or "Milestone"
-                    m_done = bool(m.get("done", False) or m.get("status") in ("done", "completed"))
-                    if m_date:
-                        items.append({
-                            "type": "milestone",
-                            "subject": subject,
-                            "title": m_event,
-                            "date": m_date.isoformat(),
-                            "days_remaining": (m_date - ref_date).days,
-                            "completed": m_done,
-                            "file": rel_path,
-                            "priority": "high",
-                        })
+        # 1-2. Target dates and frontmatter milestones: the one collector.
+        collector.add(note)
 
         # 3. Inline Tasks in Note Body
         for match in TASK_PATTERN.finditer(content):
@@ -300,12 +243,26 @@ def scan_life_hq(vault_path: Path, ref_date: Optional[datetime.date] = None) -> 
                     "priority": "high" if days_rem <= 0 else "normal",
                 })
 
+    collected = collector.result()
+    for item in collected["items"]:
+        items.append({
+            "type": item["kind"],
+            "subject": item["subject"],
+            "title": item["title"],
+            "date": item["date"],
+            "days_remaining": item["days"],
+            "completed": item["done"],
+            "file": item["file"],
+            "priority": "high",
+        })
+
     elapsed_ms = (time.perf_counter() - start_time) * 1000
     return {
         "reference_date": ref_date.isoformat(),
-        "scanned_files": len(files_to_scan),
+        "scanned_files": scanned,
         "elapsed_ms": round(elapsed_ms, 2),
         "items": items,
+        "problems": collected["problems"],
     }
 
 
@@ -358,12 +315,14 @@ def filter_items(
     return res
 
 
-def render_markdown(filtered: List[Dict[str, Any]], ref_date: str) -> str:
+def render_markdown(filtered: List[Dict[str, Any]], ref_date: str, problems: Optional[List[Dict[str, Any]]] = None) -> str:
     """Renders formatted Markdown for daily cockpits or terminal."""
-    if not filtered:
+    if not filtered and not problems:
         return "✨ *No active tasks or milestones matching criteria.*"
 
     lines = [f"### 🎯 Life HQ Horizon Briefing ({ref_date})", ""]
+    if not filtered:
+        lines.extend(["✨ *No active tasks or milestones matching criteria.*", ""])
 
     overdue = [i for i in filtered if i["days_remaining"] < 0 and not i["completed"]]
     today = [i for i in filtered if i["days_remaining"] == 0 and not i["completed"]]
@@ -401,6 +360,11 @@ def render_markdown(filtered: List[Dict[str, Any]], ref_date: str) -> str:
         lines.append("#### ✅ Completed Items")
         for it in completed:
             lines.append(f"- [x] **[{it['subject']}]** {it['title']} [[{it['file']}]]")
+        lines.append("")
+
+    if problems:
+        lines.append("#### ⚠️ Horizon Problems")
+        lines.extend(pursuit_horizon.format_problems(problems))
         lines.append("")
 
     return "\n".join(lines).strip()
@@ -645,6 +609,8 @@ def main():
         else:
             if res.get("status") == "synced":
                 print(f"✓ Synchronized 00_Life_Atlas.md fallback ({res['items_count']} items, {res['elapsed_ms']:.2f}ms)")
+            elif res.get("status") == "unchanged":
+                print("✓ 00_Life_Atlas.md fallback already current")
             elif res.get("status") == "warning":
                 print(f"⚠️ Warning: {res.get('reason')}", file=sys.stderr)
             elif res.get("status") == "skipped":
@@ -668,6 +634,7 @@ def main():
             "elapsed_ms": data["elapsed_ms"],
             "count": len(filtered),
             "items": filtered,
+            "problems": data["problems"],
         }
         print(json.dumps(out, indent=2))
     elif args.html:
@@ -677,7 +644,7 @@ def main():
         }
         print(render_generative_ui_html(html_payload))
     else:
-        print(render_markdown(filtered, data["reference_date"]))
+        print(render_markdown(filtered, data["reference_date"], data["problems"]))
 
 
 if __name__ == "__main__":

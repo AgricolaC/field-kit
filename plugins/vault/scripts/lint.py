@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Iterable, Optional, Sequence, Union
 
 import graphify_common as gc
+import pursuit_horizon
 import vault_root
 
 # ───────────────────────────────────────────
@@ -79,6 +80,7 @@ TYPE_LABEL = {
     "dead_link": "Broken Link",
     "duplicate_principle": "Duplicate Principle",
     "inconsistent_term": "Inconsistent Terminology",
+    "pursuit_metadata": "Pursuit Metadata",
     "er_entity_missing_in_db": "ER Entity Missing",
     "er_entity_out_of_sync": "ER Entity Out of Sync",
     "er_entity_schema_violation": "ER Entity Schema Violation",
@@ -561,6 +563,29 @@ def _detect_inconsistent_terms(principles: list[dict]) -> list[Issue]:
 # Ledger Reconciliation & Lifecycle
 # ───────────────────────────────────────────
 
+def _detect_pursuit_metadata(vault_path: Path) -> list[Issue]:
+    """Unknown/legacy status, non-ISO or missing dates, and milestones filed twice.
+
+    Reads the one horizon collector, so lint and the horizon cannot disagree.
+    """
+    collected = pursuit_horizon.collect(vault_path, date.today())
+    issues: list[Issue] = []
+    for problem in collected["problems"]:
+        kind = problem["kind"]
+        issues.append(Issue(
+            id="C-" + _sig("pursuit", kind, problem["file"], problem["field"], problem["value"]),
+            type="pursuit_metadata",
+            subtype=kind,
+            severity="low" if kind in ("legacy-status", "missing-status") else "medium",
+            status="open",
+            doc=problem["file"],
+            content=f"{problem['field']}: {problem['value']}"[:200],
+            description=problem["message"],
+            suggestion="Fix the frontmatter; the horizon does not guess.",
+        ))
+    return issues
+
+
 def _first_seen(issue: Issue, now: str) -> Issue:
     return replace(
         issue,
@@ -862,6 +887,7 @@ def lint_vault(
             + dead
             + _detect_duplicate_principles(principles)
             + _detect_inconsistent_terms(principles)
+            + _detect_pursuit_metadata(vault_path)
         )
         scope = ScanScope.full()
 

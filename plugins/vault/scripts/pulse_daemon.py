@@ -145,6 +145,59 @@ def nudge(vault, timestamp, deliver, config=None):
     return not rest
 
 
+def refresh_horizon(vault, day):
+    """Rewrite horizon.json and the Atlas block for Waking Day `day`; idempotent.
+
+    Only the text between the LIFE_HQ markers can change, written under the
+    journal lock with a compare-before-replace; nothing is written when the
+    rendered result is identical.
+    """
+    import day_boundary
+    import pursuit_horizon
+    reference = dt.date.fromisoformat(day)
+    result = {'horizon_json': pursuit_horizon.write_horizon_json(Path(vault), reference)}
+    atlas = Path(vault)/'00_Life_Atlas.md'
+    if not atlas.is_file():
+        result['atlas'] = 'skipped'
+        return result
+    block = day_boundary.DayBoundaryEngine.render_atlas_block(Path(vault), reference)['block']
+    outcome = []
+    def transform(text):
+        spliced = day_boundary.DayBoundaryEngine.splice_atlas_block(text, block)
+        outcome.append('warning' if spliced is None else ('unchanged' if spliced == text else 'synced'))
+        return spliced
+    store.update_note(vault, atlas, transform)
+    result['atlas'] = outcome[-1]
+    return result
+
+
+class HorizonRefresher:
+    """Refreshes the horizon once per Waking Day; a failure retries, never raises."""
+
+    def __init__(self, vault, run=None, retry_seconds=600):
+        self.vault = vault
+        self.run = run or (lambda day: refresh_horizon(vault, day))
+        self.retry_seconds = retry_seconds
+        self._last_attempt = None
+
+    def tick(self, day, now):
+        if store.state(self.vault, 'horizon_day') == day:
+            return None
+        if self._last_attempt is not None and now-self._last_attempt < self.retry_seconds:
+            return None
+        self._last_attempt = now
+        try:
+            result = self.run(day)
+        except Exception as error:
+            print('Pulse horizon refresh unavailable: '+type(error).__name__,file=sys.stderr)
+            return None
+        if result.get('atlas') == 'warning':
+            print('Pulse: Atlas LIFE_HQ markers missing, inverted, or duplicate; block untouched.',file=sys.stderr)
+        store.state(self.vault, 'horizon_day', day)
+        self._last_attempt = None
+        return result
+
+
 def catch_up(vault, config, bot):
     """Startup/wake jobs. External failures are explicit; no automatic repairs."""
     report = {'limitations':[]}
@@ -320,6 +373,7 @@ def _run(vault, config, Telegram, HTTPTransport, keychain_token):
             signal.signal(sig,shutdown)
         last = None
         last_rotation = time.time()
+        refresher = HorizonRefresher(vault)
         def deliver(text):
             try:
                 notify(text)
@@ -346,6 +400,7 @@ def _run(vault, config, Telegram, HTTPTransport, keychain_token):
                 try:
                     sampler.tick(now,**sources.sample(config))
                     nudge(vault,now,deliver,config)
+                    refresher.tick(sampler._waking_day(now),now)
                 except (ImportError,OSError,RuntimeError,subprocess.SubprocessError) as error:
                     sampler.close('shutdown')
                     print('Pulse sampling unavailable: '+type(error).__name__,file=sys.stderr)
