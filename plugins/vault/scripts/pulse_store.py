@@ -268,6 +268,17 @@ def _rolled_over(boundary, timestamp, spans):
     return timestamp-cursor >= SESSION_GAP_SECONDS
 
 
+def _waking_day_db(db, timestamp):
+    """Indexed Waking Day resolver on an open connection (read-only or writer)."""
+    boundary = _latest_boundary(db, timestamp)
+    if boundary is not None and timestamp-boundary > MAX_WAKE_CARRY_SECONDS:
+        cursor = boundary+MAX_WAKE_CARRY_SECONDS
+        spans = db.execute('SELECT started_ts,ended_ts FROM heartbeat_spans WHERE ended_ts>=? AND started_ts<=? ORDER BY started_ts', (cursor, timestamp)).fetchall()
+        if _rolled_over(boundary, timestamp, spans):
+            boundary = None
+    return dt.datetime.fromtimestamp(timestamp if boundary is None else boundary).date().isoformat()
+
+
 def waking_day(vault, timestamp, data=None):
     """Waking Day owning `timestamp`.
 
@@ -286,13 +297,58 @@ def waking_day(vault, timestamp, data=None):
                 boundary = None
     else:
         with existing(db_path(vault)) as db:
-            boundary = None if db is None else _latest_boundary(db, timestamp)
-            if boundary is not None and timestamp-boundary > MAX_WAKE_CARRY_SECONDS:
-                cursor = boundary+MAX_WAKE_CARRY_SECONDS
-                spans = db.execute('SELECT started_ts,ended_ts FROM heartbeat_spans WHERE ended_ts>=? AND started_ts<=? ORDER BY started_ts', (cursor, timestamp)).fetchall()
-                if _rolled_over(boundary, timestamp, spans):
-                    boundary = None
+            return dt.date.fromtimestamp(timestamp).isoformat() if db is None else _waking_day_db(db, timestamp)
     return dt.datetime.fromtimestamp(timestamp if boundary is None else boundary).date().isoformat()
+
+
+# (table, timestamp column) of every row that carries a stored Waking Day and is
+# owned by a timestamp. debrief_metrics/question_bank/rationalization_ledger are
+# keyed by a day the operator already confirmed; they are never rewritten here.
+LABELLED = (('heartbeat_spans', 'started_ts'), ('point_events', 'event_ts'),
+            ('nudge_events', 'nudge_ts'), ('voice_dumps', 'message_ts'))
+# A new boundary can only change rows from just before it (an explicit wake
+# cancels an inferred resume up to 600 s earlier) to the end of the longest
+# session it can own. Everything outside that window resolves identically.
+RELABEL_LEAD_SECONDS = 600
+
+
+def _relabel_db(db, low=None, high=None, apply=True):
+    """Recompute stored Waking Days in [low, high]; returns {table: [(id, old, new)]}.
+
+    The label is a pure function of timestamps and boundary evidence, never of
+    other labels, so every new value is computed before any row is written and
+    the result does not depend on insert order.
+    """
+    low = -(1 << 62) if low is None else low
+    high = 1 << 62 if high is None else high
+    changes = {}
+    for table, column in LABELLED:
+        rows = db.execute(f'SELECT id,{column},waking_day FROM {table} WHERE {column}>=? AND {column}<=? ORDER BY {column}', (low, high)).fetchall()
+        changed = []
+        for row_id, stamp, old in rows:
+            new = _waking_day_db(db, stamp)
+            if new != old:
+                changed.append((row_id, old, new))
+        if apply:
+            db.executemany(f'UPDATE {table} SET waking_day=? WHERE id=?', [(new, row_id) for row_id, _, new in changed])
+        changes[table] = changed
+    return changes
+
+
+def relabel_window(db, timestamps):
+    """Relabel rows a newly stored boundary at each of `timestamps` can affect."""
+    if not timestamps:
+        return {}
+    return _relabel_db(db, min(timestamps)-RELABEL_LEAD_SECONDS, max(timestamps)+MAX_SESSION_SECONDS+RELABEL_LEAD_SECONDS)
+
+
+def relabel_waking_days(vault, *, apply=False, low=None, high=None):
+    """Maintenance: recompute every stored Waking Day. Dry run unless `apply`."""
+    if not apply:
+        with existing(db_path(vault)) as db:
+            return {} if db is None else _relabel_db(db, low, high, apply=False)
+    with writer(vault) as db:
+        return _relabel_db(db, low, high, apply=True)
 
 
 def boundary_stamp(vault):
@@ -358,16 +414,31 @@ def point(vault, timestamp, kind, source='cli', payload=None, external_key=None)
         raise ValueError('Unknown Point Event kind')
     day = dt.datetime.fromtimestamp(timestamp).date().isoformat() if kind == 'awake' else waking_day(vault, timestamp)
     with writer(vault) as db:
-        db.execute('INSERT OR IGNORE INTO point_events(event_ts,source,event_kind,waking_day,payload_json,external_key) VALUES(?,?,?,?,?,?)',
-                   (timestamp, source, kind, day, json.dumps(payload) if payload is not None else None, external_key))
+        stored = db.execute('INSERT OR IGNORE INTO point_events(event_ts,source,event_kind,waking_day,payload_json,external_key) VALUES(?,?,?,?,?,?)',
+                            (timestamp, source, kind, day, json.dumps(payload) if payload is not None else None, external_key)).rowcount
+        if stored and kind == 'awake':
+            # A backfilled Awake owns the session that already ran: relabel it in
+            # the same transaction so no reader sees a half-moved day.
+            relabel_window(db, [timestamp])
     return day
 
 
 def power(vault, events):
     with writer(vault) as db:
+        added = []
         for e in events:
-            db.execute('INSERT OR IGNORE INTO power_events(event_ts,event_type,source_line) VALUES(?,?,?)',
-                       (e['event_ts'], e['event_type'], e['source_line']))
+            if db.execute('INSERT OR IGNORE INTO power_events(event_ts,event_type,source_line) VALUES(?,?,?)',
+                          (e['event_ts'], e['event_type'], e['source_line'])).rowcount and e['event_type'] in ('Sleep', 'UserWake'):
+                added.append(e)
+        # A Sleep matters at the UserWake it can qualify, which may be hours later.
+        stamps = []
+        for e in added:
+            stamp = e['event_ts']
+            if e['event_type'] == 'Sleep':
+                later = db.execute("SELECT MIN(event_ts) FROM power_events WHERE event_type='UserWake' AND event_ts>?", (stamp,)).fetchone()[0]
+                stamp = stamp if later is None else later
+            stamps.append(stamp)
+        relabel_window(db, stamps)
 
 
 def declare_rest(vault, day, timestamp, *, phase):

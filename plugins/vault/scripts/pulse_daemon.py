@@ -356,13 +356,23 @@ def _run(vault, config, Telegram, HTTPTransport, keychain_token):
             worker.join(timeout=2)
 
 
+def relabel_report(vault, *, apply=False, sample=5):
+    """Recompute stored Waking Days; dry run unless `apply`. Counts plus samples."""
+    changes = store.relabel_waking_days(vault, apply=apply)
+    return {'dry_run': not apply,
+            'changes': {table: len(rows) for table, rows in changes.items()},
+            'samples': {table: [{'id': i, 'from': old, 'to': new} for i, old, new in rows[:sample]] for table, rows in changes.items() if rows}}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=('init','run','plist','install','uninstall','status'))
+    parser.add_argument('command',choices=('init','run','plist','install','uninstall','status','relabel'))
     parser.add_argument('--vault',required=True)
     parser.add_argument('--config',type=Path)
     parser.add_argument('--output',type=Path)
     parser.add_argument('--python',default=sys.executable)
+    parser.add_argument('--apply',action='store_true',help='relabel: write the changes (default is a dry run)')
+    parser.add_argument('--json',action='store_true')
     args = parser.parse_args(argv)
     vault = vault_root.require(explicit=args.vault)
     if args.command == 'init':
@@ -385,6 +395,17 @@ def main(argv=None):
             print(str(output))
         else:
             print(data.decode(),end='')
+    elif args.command == 'relabel':
+        report = relabel_report(vault, apply=args.apply)
+        if args.json:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:
+            print(('Applied' if args.apply else 'Dry run: would change')+' '+', '.join(f'{table} {count}' for table, count in report['changes'].items()))
+            for table, rows in report['samples'].items():
+                for row in rows:
+                    print(f"  {table}#{row['id']}: {row['from']} -> {row['to']}")
+            if not args.apply and any(report['changes'].values()):
+                print('Re-run with --apply to write.')
     elif args.command == 'uninstall':
         # Caller must bootout a running agent explicitly; never touch launchctl here.
         (args.output or Path.home()/'Library/LaunchAgents/com.berkcalisir.fieldkit.pulse.plist').unlink(missing_ok=True)
