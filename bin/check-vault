@@ -6,21 +6,51 @@ set -euo pipefail
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$ROOT"
 
+# The engine runs under its own venv, not whichever python3 is first on PATH:
+# Homebrew's python3 lacks fastembed's and pygments' dependencies and fails 25
+# tests for reasons unrelated to the code. UNDERSTORY_PY overrides the venv.
+# With neither present, PATH python3 is tried, and a missing module still stops
+# the gate in one line before any test runs.
+if [ -n "${UNDERSTORY_PY:-}" ]; then
+  PY=$UNDERSTORY_PY
+  [ -x "$PY" ] || { echo "check-vault: UNDERSTORY_PY=$PY is not an executable interpreter" >&2; exit 1; }
+elif [ -x "$HOME/.understory-venv/bin/python" ]; then
+  PY=$HOME/.understory-venv/bin/python
+else
+  PY=$(command -v python3) || { echo "check-vault: no python3 on PATH and no $HOME/.understory-venv/bin/python" >&2; exit 1; }
+fi
+
 # The engine's floor and hard dependencies live in plugins/vault/pyproject.toml.
 # Check them first, so a stale interpreter fails with the fix instead of a
 # wall of import tracebacks.
 project=plugins/vault/pyproject.toml
 floor=$(sed -n 's/^requires-python = ">=\([0-9]*\.[0-9]*\)"$/\1/p' "$project")
 [ -n "$floor" ] || { echo "check-vault: no requires-python in $project" >&2; exit 1; }
-python3 -c "import sys; sys.exit(sys.version_info[:2] < tuple(map(int, '$floor'.split('.'))))" || {
-  echo "check-vault: $(command -v python3) is $(python3 -V 2>&1); the vault engine needs >= $floor. Put a newer python3 first on PATH, e.g. /opt/homebrew/bin" >&2
+"$PY" -c "import sys; sys.exit(sys.version_info[:2] < tuple(map(int, '$floor'.split('.'))))" || {
+  echo "check-vault: $PY is $("$PY" -V 2>&1); the vault engine needs >= $floor. Set UNDERSTORY_PY to a newer interpreter" >&2
   exit 1; }
-python3 -c "import yaml" 2>/dev/null || {
-  echo "check-vault: pyyaml is missing for $(command -v python3); run: python3 -m pip install pyyaml" >&2
+# Every module the suite imports, directly or through the semantic and render paths.
+missing=$("$PY" - <<'PYEOF'
+import importlib
+missing = []
+for name in ("yaml", "numpy", "fastembed", "pygments"):
+    try:
+        importlib.import_module(name)
+    except Exception:
+        missing.append(name)
+print(" ".join(missing))
+PYEOF
+)
+[ -z "$missing" ] || {
+  echo "check-vault: $PY cannot import: $missing (use ~/.understory-venv or set UNDERSTORY_PY)" >&2
   exit 1; }
+if [ "${1:-}" = "--env" ]; then
+  echo "check-vault: using $PY"
+  exit 0
+fi
 
-out=$(PYTHONPATH=plugins/vault/scripts \
-      python3 -m unittest discover -s plugins/vault/scripts/tests 2>&1) || {
+out=$(UNDERSTORY_GATE_RUNNING=1 PYTHONPATH=plugins/vault/scripts \
+      "$PY" -m unittest discover -s plugins/vault/scripts/tests 2>&1) || {
   echo "$out" >&2; exit 1; }
 
 ran=$(printf '%s\n' "$out" | sed -n 's/^Ran \([0-9]*\) test.*/\1/p')
