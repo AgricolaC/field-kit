@@ -248,7 +248,7 @@ class TestStudySessions(unittest.TestCase):
         empty_res = commit_session(self.store, "sess1", now_ts=1_000_600)
         self.assertEqual(empty_res, [])
 
-    def test_override_after_commit_raises(self):
+    def test_override_after_commit_replays_the_review_instead_of_stacking_one(self):
         save_session(self.store, self.sample_plan)
         g1 = record_grade(
             self.store,
@@ -260,9 +260,14 @@ class TestStudySessions(unittest.TestCase):
         )
         commit_session(self.store, "sess1", now_ts=1_000_200)
 
-        with self.assertRaises(ValueError) as ctx:
-            override_grade(self.store, grade_id=g1, rating=4, note="too late", now_ts=1_000_300)
-        self.assertIn("already committed", str(ctx.exception))
+        new_id = override_grade(self.store, grade_id=g1, rating=4, note="too late", now_ts=1_000_300)
+        self.assertEqual(get_grade(self.store, g1).status, "superseded")
+        self.assertEqual(get_grade(self.store, new_id).status, "committed")
+        with self.store.get_connection() as conn:
+            rows = conn.execute("SELECT rating, review_timestamp FROM srs_reviews WHERE card_id = 'c1'").fetchall()
+        self.assertEqual([(r["rating"], r["review_timestamp"]) for r in rows], [(4, 1_000_100)])
+        with self.assertRaises(ValueError):  # a superseded grade cannot be overridden again
+            override_grade(self.store, grade_id=g1, rating=2, note="again", now_ts=1_000_400)
 
     def test_commit_stale_commits_only_old_sessions(self):
         p1 = SessionPlan("sess_old", "auto", 100, 1, 10.0, None, (Bundle("b1", "single", (Slot("anchor", "c1"),), 1.0),))

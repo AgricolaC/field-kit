@@ -366,17 +366,19 @@ def cmd_grade(args) -> Dict[str, Any]:
         ctx.store, session_id=args.session, card_id=args.item, grader=grader,
         rating=rating, verdict=verdict, rationale=args.rationale or "",
         rubric=args.rubric or "", confidence=args.confidence,
-        latency_ms=int(round(latency_s * 1000)), now_ts=ctx.now_ts)
+        latency_ms=int(round(latency_s * 1000)), now_ts=ctx.now_ts, commit=True)
+    grade = ss.get_grade(ctx.store, grade_id)
     return {"grade_id": grade_id, "card_id": args.item, "grader": grader,
             "rating": rating, "rating_name": RATING_NAMES[rating],
-            "verdict": to_jsonable(verdict) if verdict else None, "status": "pending"}
+            "verdict": to_jsonable(verdict) if verdict else None, "status": grade.status,
+            "review_id": grade.review_id}
 
 
 def cmd_override(args) -> Dict[str, Any]:
     ctx = Context(args)
     new_id = ss.override_grade(ctx.store, args.grade, args.rating, args.note or "", ctx.now_ts)
     return {"grade_id": new_id, "supersedes": args.grade, "rating": args.rating,
-            "rating_name": RATING_NAMES[args.rating], "status": "pending"}
+            "rating_name": RATING_NAMES[args.rating], "status": ss.get_grade(ctx.store, new_id).status}
 
 
 def cmd_commit(args) -> Dict[str, Any]:
@@ -654,7 +656,7 @@ def cmd_review(args) -> Dict[str, Any]:
             missed.append(cid)
         ss.record_grade(ctx.store, session_id=sid, card_id=cid, grader="self", rating=rating,
                         rationale="terminal review", rubric="review", latency_ms=latency_ms,
-                        now_ts=ctx.now_ts if args.now else int(time.time()))
+                        now_ts=ctx.now_ts if args.now else int(time.time()), commit=True)
         tally[RATING_NAMES[rating]] += 1
     relearned = 0 if quit_early else _relearn(rows, missed, out)
     graded = ss.graded_card_ids(ctx.store, sid)
@@ -665,14 +667,15 @@ def cmd_review(args) -> Dict[str, Any]:
     hint = ("session complete" if finished else
             f"continue with vault:learn (session {sid})" if cards_left == 0 else
             f"{cards_left} card(s) left; run review again")
-    print(f"\nCommitted {len(results)} reviews {tally}. Next: {hint}.", file=out)
+    answered = sum(tally.values())  # each answer was committed as it was given
+    print(f"\nCommitted {answered + len(results)} reviews {tally}. Next: {hint}.", file=out)
     # Keep raw answer latency in the immutable review log; report bounded
     # Retrieval time at the CLI seam just as the wake evidence compiler does.
     start_ts, end_ts = day_bounds(commit_ts)
     effective = ledger.retrieval_actuals(ctx.store, start_ts, end_ts)
     return {"effective_minutes": effective["effective_minutes"],
             "capped_reviews_count": effective["capped_reviews_count"],
-            "session_id": sid, "reviewed": tally, "skipped": skipped, "committed": len(results),
+            "session_id": sid, "reviewed": tally, "skipped": skipped, "committed": answered + len(results),
             "relearned": relearned,
             "cards_left": cards_left, "bundles_for_agent": for_agent, "ended": finished}
 
@@ -768,13 +771,14 @@ def cmd_sort(args) -> Dict[str, Any]:
         now_ts = ctx.now_ts if args.now else int(time.time())
         ss.record_grade(ctx.store, session_id=plan.session_id, card_id=cid, grader="self",
                         rating=rating, rationale="sort pass", rubric="sort",
-                        latency_ms=latency_ms, now_ts=now_ts)
+                        latency_ms=latency_ms, now_ts=now_ts, commit=True)
         tally["known" if rating == 4 else "unknown"] += 1
         print(f"  {'✓ known' if rating == 4 else '✗ learn'} — {_first_line(row['answer'])}", file=out)
     commit_ts = ctx.now_ts if args.now else int(time.time())
-    results = ss.commit_session(ctx.store, plan.session_id, commit_ts)
-    print(f"\nCommitted {len(results)} cards: {tally}", file=out)
-    return {"session_id": plan.session_id, "tally": tally, "committed": len(results)}
+    results = ss.commit_session(ctx.store, plan.session_id, commit_ts)  # closes the session
+    committed = tally["known"] + tally["unknown"] + len(results)
+    print(f"\nCommitted {committed} cards: {tally}", file=out)
+    return {"session_id": plan.session_id, "tally": tally, "committed": committed}
 
 
 # ── parser ───────────────────────────────────────────────────────────────
