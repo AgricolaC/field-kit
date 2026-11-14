@@ -473,6 +473,13 @@ def cmd_actuals(args) -> Dict[str, Any]:
             "instructions": "Draft from cited spans; inspect underlying stores when truncated. Confirm with operator before writing actuals. No morning capacity forecast."}
 
 
+def cmd_day(args) -> Dict[str, Any]:
+    """Study counts for one Waking Day from srs_reviews and study_grades (read-only)."""
+    vault = resolve_vault(getattr(args, "vault", None))
+    day = datetime.date.fromisoformat(args.date) if args.date else local_date(parse_now(getattr(args, "now", None)))
+    return ledger.waking_day_study(vault, day)
+
+
 def cmd_cockpit(args) -> Dict[str, Any]:
     ctx = Context(args)
     items, agenda, scored = ctx.scored()
@@ -767,7 +774,7 @@ COMMANDS = {
     "override": cmd_override, "commit": cmd_commit, "why": cmd_why,
     "readiness": cmd_readiness, "sort": cmd_sort, "cockpit": cmd_cockpit,
     "review": cmd_review, "session": cmd_session, "weights": cmd_weights, "radar": cmd_radar,
-    "ledger": cmd_ledger, "actuals": cmd_actuals,
+    "ledger": cmd_ledger, "actuals": cmd_actuals, "day": cmd_day,
 }
 
 
@@ -838,6 +845,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--date")
     p = sub.add_parser("actuals", parents=[common], help="span-derived actuals for the wake debrief")
     p.add_argument("--date")
+    p = sub.add_parser("day", parents=[common], help="reviews, items by kind and minutes for a Waking Day (read-only)")
+    p.add_argument("--date", help="YYYY-MM-DD (default: today)")
     p_radar = sub.add_parser("radar", parents=[common], help="feasibility and weak points radar")
     p_radar.add_argument("--pursuit", help="pursuit id or alias (optional)")
 
@@ -893,6 +902,12 @@ def render_text(command: str, payload: Dict[str, Any]) -> str:
         return "\n".join(lines)
     if command == "cockpit":
         return payload["line"]
+    if command == "day":
+        items = payload["items"]
+        kinds = ", ".join(f"{items[k]} {k}" for k in ("card", "concept", "problem"))
+        n = payload["reviews"]
+        return (f"{payload['date']}: {n} review{'s' if n != 1 else ''} ({kinds}), {payload['minutes']} min"
+                f"; grades {payload['grades']['committed']} committed, {payload['grades']['pending']} pending")
     if command in ("plan", "compose"):
         lines = [f"{payload['mode']} session {payload['session_id']} — "
                  f"~{payload['est_minutes']} of {payload['budget_minutes']} min"]

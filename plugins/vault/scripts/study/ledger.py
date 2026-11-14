@@ -325,6 +325,66 @@ def retrieval_actuals(store: SpacedRepetitionStore, start_ts: int, end_ts: int,
                       "per-review capped srs_reviews.review_latency_ms (300s default; raw latency preserved; idle time unknown when unsampled)")}
 
 
+def waking_day_study(vault_root: Path, day: datetime.date,
+                     max_active_card_seconds: int = MAX_ACTIVE_CARD_SECONDS) -> Dict[str, Any]:
+    """Reviews, items by kind and minutes for one Waking Day, read-only.
+
+    A review or grade belongs to the Waking Day that owns its timestamp
+    (pulse_store.waking_day), so work after midnight counts toward the day the
+    operator is still living. Nothing is initialised, migrated or written.
+    """
+    import pulse_store
+
+    kinds = ("card", "concept", "problem")
+    out: Dict[str, Any] = {
+        "date": day.isoformat(), "reviews": 0, "items": {k: 0 for k in kinds},
+        "reviews_by_kind": {k: 0 for k in kinds}, "minutes": 0.0, "capped_reviews": 0,
+        "grades": {"committed": 0, "pending": 0}, "sessions": [],
+        "basis": (f"srs_reviews attributed by review_timestamp to its Waking Day; minutes sum "
+                  f"review_latency_ms capped at {max_active_card_seconds}s per review; "
+                  "grades from study_grades by created_ts"),
+    }
+    path = Path(vault_root) / ".understory" / "srs.sqlite"
+    # A Waking Day starts on its date and may run up to the 30 h session cap past midnight.
+    low = int(datetime.datetime.combine(day, datetime.time()).timestamp())
+    high = int(datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time()).timestamp()) \
+        + pulse_store.MAX_SESSION_SECONDS
+    cap_ms = max_active_card_seconds * 1000
+    with pulse_store.existing(path) as db, pulse_store.day_resolver(vault_root) as owner:
+        if db is None:
+            return out
+        today = day.isoformat()
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if {"srs_reviews", "srs_cards"} <= tables:
+            seen: Dict[str, set] = {k: set() for k in kinds}
+            milliseconds = 0
+            for r in db.execute("""
+                SELECT r.card_id, r.review_timestamp AS ts, MAX(COALESCE(r.review_latency_ms, 0), 0) AS ms, c.kind
+                FROM srs_reviews r JOIN srs_cards c USING(card_id)
+                WHERE r.review_timestamp >= ? AND r.review_timestamp < ? ORDER BY r.review_timestamp
+            """, (low, high)):
+                if owner(r["ts"]) != today or r["kind"] not in kinds:
+                    continue
+                out["reviews"] += 1
+                out["reviews_by_kind"][r["kind"]] += 1
+                seen[r["kind"]].add(r["card_id"])
+                milliseconds += min(r["ms"], cap_ms)
+                out["capped_reviews"] += r["ms"] > cap_ms
+            out["items"] = {k: len(v) for k, v in seen.items()}
+            out["minutes"] = round(milliseconds / 60000.0, 1)
+        if "study_grades" in tables:
+            sessions = set()
+            for r in db.execute("""
+                SELECT session_id, status, created_ts FROM study_grades
+                WHERE status IN ('committed', 'pending') AND created_ts >= ? AND created_ts < ?
+            """, (low, high)):
+                if owner(r["created_ts"]) == today:
+                    out["grades"][r["status"]] += 1
+                    sessions.add(r["session_id"])
+            out["sessions"] = sorted(sessions)
+    return out
+
+
 def _has_table(conn, name: str) -> bool:
     return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
 

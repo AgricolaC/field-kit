@@ -351,6 +351,16 @@ def relabel_waking_days(vault, *, apply=False, low=None, high=None):
         return _relabel_db(db, low, high, apply=True)
 
 
+@contextlib.contextmanager
+def day_resolver(vault):
+    """`timestamp -> Waking Day` over one read-only connection, for batch attribution."""
+    with existing(db_path(vault)) as db:
+        if db is None:
+            yield lambda timestamp: dt.date.fromtimestamp(timestamp).isoformat()
+        else:
+            yield lambda timestamp: _waking_day_db(db, timestamp)
+
+
 def boundary_stamp(vault):
     """Cheap fingerprint that changes whenever a wake-relevant event is added."""
     with existing(db_path(vault)) as db:
