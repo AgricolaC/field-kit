@@ -56,3 +56,6 @@ node_modules/
 # Stray harness worktree sandboxes (never commit; they are embedded git repos)
 .claude/worktrees/
 evals/routing/drafts/
+
+# The vault template ships its machine-layer rules; never ignore them.
+!plugins/vault/template/assets/.understory/
