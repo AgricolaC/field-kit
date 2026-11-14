@@ -238,7 +238,8 @@ class TestStudySessions(unittest.TestCase):
         with self.store.get_connection() as conn:
             revs = conn.execute("SELECT * FROM srs_reviews WHERE card_id = 'c1'").fetchall()
             self.assertEqual(len(revs), 1)
-            self.assertEqual(revs[0]["review_timestamp"], 1_000_500)
+            # Stamped with the answer time (grade created_ts), not the commit time.
+            self.assertEqual(revs[0]["review_timestamp"], 1_000_100)
 
             sess = conn.execute("SELECT ended_ts FROM study_sessions WHERE session_id = 'sess1'").fetchone()
             self.assertEqual(sess["ended_ts"], 1_000_500)

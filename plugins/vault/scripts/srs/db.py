@@ -173,6 +173,32 @@ def parse_markdown_for_cards(vault_dir: Path, vault_root: Optional[Path] = None)
     return cards
 
 
+def fsrs_transition(row: Any, rating: int, now_ts: int, engine: Optional[FSRS] = None) -> Dict[str, Any]:
+    """One FSRS step for a card row (anything indexable by srs_cards column names).
+
+    The single place a review becomes a new card state: `record_review` writes
+    it, and the review-time repair replays history through the same function.
+    """
+    engine = engine or FSRS()
+    old_state = State.from_int(row["state"])
+    last = row["last_review_timestamp"]
+    last_dt = datetime.datetime.fromtimestamp(last, tz=datetime.timezone.utc) if last else None
+    elapsed_days = max(0.0, (now_ts - last) / 86400.0) if last else 0.0
+    card = FSRSCard(
+        card_id=row["card_id"],
+        state=old_state,
+        difficulty=row["difficulty"],
+        stability=row["stability"],
+        last_review=last_dt,
+        due=datetime.datetime.fromtimestamp(row["due_timestamp"], tz=datetime.timezone.utc),
+        reps=row["reps"],
+        lapses=row["lapses"],
+    )
+    now_dt = datetime.datetime.fromtimestamp(now_ts, tz=datetime.timezone.utc)
+    updated = engine.repeat(card, now=now_dt)[Rating(rating)].card
+    return {"card": updated, "elapsed_days": elapsed_days, "due_timestamp": int(updated.due.timestamp())}
+
+
 class SpacedRepetitionStore:
     def __init__(
         self,
@@ -500,10 +526,8 @@ class SpacedRepetitionStore:
     ) -> Dict[str, Any]:
         if conn is None:
             self.init_db()
-        fsrs_engine = FSRS()
         if now_ts is None:
             now_ts = int(time.time())
-        now_dt = datetime.datetime.fromtimestamp(now_ts, tz=datetime.timezone.utc)
 
         own_conn = conn is None
         if own_conn:
@@ -518,38 +542,18 @@ class SpacedRepetitionStore:
             if row["state"] == State.SUSPENDED.value:
                 raise ValueError(f"Cannot record review for suspended card {card_id}. Unsuspend first.")
 
-            old_state = State.from_int(row["state"])
             old_s = row["stability"]
             old_d = row["difficulty"]
-
-            last_review_dt = None
-            if row["last_review_timestamp"]:
-                last_review_dt = datetime.datetime.fromtimestamp(row["last_review_timestamp"], tz=datetime.timezone.utc)
-                elapsed_days = max(0.0, (now_ts - row["last_review_timestamp"]) / 86400.0)
-            else:
-                elapsed_days = 0.0
-
-            due_dt = datetime.datetime.fromtimestamp(row["due_timestamp"], tz=datetime.timezone.utc)
-
-            card = FSRSCard(
-                card_id=card_id,
-                state=old_state,
-                difficulty=old_d,
-                stability=old_s,
-                last_review=last_review_dt,
-                due=due_dt,
-                reps=row["reps"],
-                lapses=row["lapses"]
-            )
-
+            step = fsrs_transition(row, rating, now_ts)
             rating_enum = Rating(rating)
-            records = fsrs_engine.repeat(card, now=now_dt)
-            record = records[rating_enum]
-            updated_card = record.card
-
-            new_due_ts = int(updated_card.due.timestamp())
+            updated_card = step["card"]
+            elapsed_days = step["elapsed_days"]
+            new_due_ts = step["due_timestamp"]
             scheduled_days = updated_card.scheduled_days
 
+            # An answer committed late can predate the card's newest review; the
+            # card's last review never moves backwards.
+            last_review_ts = max(row["last_review_timestamp"] or 0, now_ts)
             active_conn.execute("""
                 UPDATE srs_cards
                 SET state = ?, difficulty = ?, stability = ?, retrievability = 1.0,
@@ -560,7 +564,7 @@ class SpacedRepetitionStore:
                 updated_card.difficulty,
                 updated_card.stability,
                 new_due_ts,
-                now_ts,
+                last_review_ts,
                 updated_card.reps,
                 updated_card.lapses,
                 now_ts,

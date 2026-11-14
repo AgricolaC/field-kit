@@ -138,6 +138,8 @@ def override_grade(
     if rating not in (1, 2, 3, 4):
         raise ValueError(f"Rating {rating} must be in 1..4")
 
+    # `now_ts` is when the override was made. The review keeps the original
+    # answer's time: an override changes the rating, not when the answer happened.
     with store.get_connection() as conn:
         row = conn.execute("SELECT * FROM study_grades WHERE grade_id = ?", (grade_id,)).fetchone()
         if row is None:
@@ -155,7 +157,7 @@ def override_grade(
                 session_id, card_id, grader, rating, verdict_json, rationale,
                 rubric, confidence, latency_ms, status, review_id, created_ts
             ) VALUES (?, ?, 'self', ?, NULL, ?, 'override', NULL, ?, 'pending', NULL, ?)
-        """, (row["session_id"], row["card_id"], rating, rationale, row["latency_ms"], now_ts))
+        """, (row["session_id"], row["card_id"], rating, rationale, row["latency_ms"], row["created_ts"]))
         new_id = cursor.lastrowid
         conn.commit()
         return new_id
@@ -168,7 +170,12 @@ def commit_session(
     end: bool = True,
 ) -> List[Dict[str, Any]]:
     """Apply pending grades to FSRS. `end=False` keeps the session open, so the
-    terminal review can commit cards while the agent continues with concepts."""
+    terminal review can commit cards while the agent continues with concepts.
+
+    Each review is stamped with its grade's `created_ts`, the moment the answer
+    was graded, not `now_ts` (the commit). FSRS elapsed time and the next due
+    date are computed from the answer; committing days later cannot stretch them.
+    `now_ts` only ends the session."""
     ensure_study_schema(store)
     with store.get_connection() as conn:
         if not conn.in_transaction:
@@ -215,7 +222,7 @@ def commit_session(
                     reason = 'suspended' if card is not None else f'Card {cid} not found in srs store'
                     results.append({"grade_id": gid, "card_id": cid, "skipped": reason})
                     continue
-                res = store.record_review(cid, rating, latency_ms=lat, now_ts=now_ts, conn=conn)
+                res = store.record_review(cid, rating, latency_ms=lat, now_ts=r["created_ts"], conn=conn)
                 conn.execute(
                     "UPDATE study_grades SET status = 'committed', review_id = ? WHERE grade_id = ? AND status = 'pending'",
                     (res['review_id'], gid)

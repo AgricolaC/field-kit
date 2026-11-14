@@ -480,6 +480,16 @@ def cmd_day(args) -> Dict[str, Any]:
     return ledger.waking_day_study(vault, day)
 
 
+def cmd_repair_review_times(args) -> Dict[str, Any]:
+    """Restamp committed reviews with their grade's answer time and replay FSRS (dry run by default)."""
+    from study import repair
+    vault = resolve_vault(getattr(args, "vault", None))
+    path = vault / ".understory" / "srs.sqlite"
+    if not path.is_file():
+        raise CommandError(f"No study store at {path}")
+    return repair.run(path, apply=args.apply, threshold=args.threshold_seconds)
+
+
 def cmd_cockpit(args) -> Dict[str, Any]:
     ctx = Context(args)
     items, agenda, scored = ctx.scored()
@@ -775,6 +785,7 @@ COMMANDS = {
     "readiness": cmd_readiness, "sort": cmd_sort, "cockpit": cmd_cockpit,
     "review": cmd_review, "session": cmd_session, "weights": cmd_weights, "radar": cmd_radar,
     "ledger": cmd_ledger, "actuals": cmd_actuals, "day": cmd_day,
+    "repair-review-times": cmd_repair_review_times,
 }
 
 
@@ -847,6 +858,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--date")
     p = sub.add_parser("day", parents=[common], help="reviews, items by kind and minutes for a Waking Day (read-only)")
     p.add_argument("--date", help="YYYY-MM-DD (default: today)")
+    p = sub.add_parser("repair-review-times", parents=[common],
+                       help="restamp reviews committed late with their answer time and replay FSRS (dry run unless --apply)")
+    p.add_argument("--apply", action="store_true", help="write the corrected reviews and card states (takes a backup first)")
+    p.add_argument("--threshold-seconds", type=int, default=600, help="only repair gaps larger than this (default 600)")
     p_radar = sub.add_parser("radar", parents=[common], help="feasibility and weak points radar")
     p_radar.add_argument("--pursuit", help="pursuit id or alias (optional)")
 
@@ -902,6 +917,19 @@ def render_text(command: str, payload: Dict[str, Any]) -> str:
         return "\n".join(lines)
     if command == "cockpit":
         return payload["line"]
+    if command == "repair-review-times":
+        lines = [("DRY RUN: nothing written. " if payload["dry_run"] else f"APPLIED (backup {payload.get('backup')}). ")
+                 + f"{payload['affected_reviews']} review(s) stamped >{payload['threshold_seconds']}s from their grade; "
+                 f"{len(payload['cards'])} card(s) replayed, {len(payload['skipped'])} skipped."]
+        for c in payload["cards"]:
+            lines.append(f"  {c['card_id']} {c['question']!r}: stability {c['old']['stability']:.2f} -> {c['new']['stability']:.2f}, "
+                         f"difficulty {c['old']['difficulty']:.2f} -> {c['new']['difficulty']:.2f}, "
+                         f"due {c['old']['due']} -> {c['new']['due']} ({c['due_shift_days']:+.1f}d)")
+        for sk in payload["skipped"]:
+            lines.append(f"  SKIPPED {sk['card_id']}: {sk['reason']}")
+        if payload["dry_run"] and payload["cards"]:
+            lines.append("Re-run with --apply to write.")
+        return "\n".join(lines)
     if command == "day":
         items = payload["items"]
         kinds = ", ".join(f"{items[k]} {k}" for k in ("card", "concept", "problem"))

@@ -20,6 +20,10 @@ from study.agenda import find_pursuits
 from study.params import DEFAULT_PARAMS, StudyParams
 
 MAX_ACTIVE_CARD_SECONDS = 300
+# A mean latency is meant to describe recall speed, not how long the operator was
+# away: one abandoned card at 15 min moves a 6.8 s median to a 35 s mean. Every
+# latency that enters an average or median is capped here first.
+MAX_AVERAGED_LATENCY_SECONDS = 60
 
 CONTAINERS = ("deep", "build", "retrieval", "maintenance")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -251,6 +255,18 @@ def forward_capacity(vault_root: Path, start: datetime.date, days: int,
     return {c: round(v / days, 1) for c, v in totals.items()}
 
 
+def latency_summary(latencies_ms: Sequence[float]) -> Dict[str, Any]:
+    """Mean and median seconds over measured (> 0) latencies, each capped at 60 s."""
+    cap = MAX_AVERAGED_LATENCY_SECONDS
+    seconds = sorted(min(ms / 1000.0, cap) for ms in latencies_ms if ms and ms > 0)
+    if not seconds:
+        return {"mean_latency_s": None, "median_latency_s": None, "latency_samples": 0}
+    mid = len(seconds) // 2
+    median = seconds[mid] if len(seconds) % 2 else (seconds[mid - 1] + seconds[mid]) / 2
+    return {"mean_latency_s": round(sum(seconds) / len(seconds), 2), "median_latency_s": round(median, 2),
+            "latency_samples": len(seconds)}
+
+
 def _merge_intervals(intervals):
     merged = []
     for a, b in sorted((a, b) for a, b in intervals if b > a):
@@ -313,8 +329,12 @@ def retrieval_actuals(store: SpacedRepetitionStore, start_ts: int, end_ts: int,
             WHERE status = 'committed' AND created_ts >= ? AND created_ts < ?
             ORDER BY session_id
         """, (start_ts, end_ts)).fetchall()] if _has_table(conn, "study_grades") else []
+        latencies = [r[0] for r in conn.execute(
+            "SELECT review_latency_ms FROM srs_reviews WHERE review_timestamp >= ? AND review_timestamp < ?",
+            (start_ts, end_ts))]
     minutes = sum(r["ms"] for r in rows) / 60000.0
-    return {"minutes": round(minutes, 1), "effective_minutes": round(minutes, 1),
+    return {**latency_summary(latencies),
+            "minutes": round(minutes, 1), "effective_minutes": round(minutes, 1),
             "capped_reviews_count": int(capped_total), "reviews": int(sum(r["n"] for r in rows)),
             "idle_subtracted_seconds": int(round(subtracted)),
             "by_deck": [{"kind": r["kind"], "deck": r["deck"], "reviews": r["n"],
@@ -339,9 +359,10 @@ def waking_day_study(vault_root: Path, day: datetime.date,
     out: Dict[str, Any] = {
         "date": day.isoformat(), "reviews": 0, "items": {k: 0 for k in kinds},
         "reviews_by_kind": {k: 0 for k in kinds}, "minutes": 0.0, "capped_reviews": 0,
-        "grades": {"committed": 0, "pending": 0}, "sessions": [],
+        "grades": {"committed": 0, "pending": 0}, "sessions": [], **latency_summary([]),
         "basis": (f"srs_reviews attributed by review_timestamp to its Waking Day; minutes sum "
-                  f"review_latency_ms capped at {max_active_card_seconds}s per review; "
+                  f"review_latency_ms capped at {max_active_card_seconds}s per review; mean and median latency cap each review at "
+                  f"{MAX_AVERAGED_LATENCY_SECONDS}s and skip unmeasured (0) latencies; "
                   "grades from study_grades by created_ts"),
     }
     path = Path(vault_root) / ".understory" / "srs.sqlite"
@@ -358,6 +379,7 @@ def waking_day_study(vault_root: Path, day: datetime.date,
         if {"srs_reviews", "srs_cards"} <= tables:
             seen: Dict[str, set] = {k: set() for k in kinds}
             milliseconds = 0
+            latencies: List[float] = []
             for r in db.execute("""
                 SELECT r.card_id, r.review_timestamp AS ts, MAX(COALESCE(r.review_latency_ms, 0), 0) AS ms, c.kind
                 FROM srs_reviews r JOIN srs_cards c USING(card_id)
@@ -369,9 +391,11 @@ def waking_day_study(vault_root: Path, day: datetime.date,
                 out["reviews_by_kind"][r["kind"]] += 1
                 seen[r["kind"]].add(r["card_id"])
                 milliseconds += min(r["ms"], cap_ms)
+                latencies.append(r["ms"])
                 out["capped_reviews"] += r["ms"] > cap_ms
             out["items"] = {k: len(v) for k, v in seen.items()}
             out["minutes"] = round(milliseconds / 60000.0, 1)
+            out.update(latency_summary(latencies))
         if "study_grades" in tables:
             sessions = set()
             for r in db.execute("""
