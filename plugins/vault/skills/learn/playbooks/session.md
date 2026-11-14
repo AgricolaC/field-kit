@@ -20,10 +20,12 @@ All commands: `python3 .understory/scripts/study_cli.py <command> --json` from t
    | "timed exam on MSM4AI", "mock paper" | `compose --mode exam --pursuit MSM4AI --minutes 60` |
    | "sort my GRE words" | tell them to run `python3 .understory/scripts/study_cli.py sort` in a terminal; it is keypress-driven and does not need you |
 
-   **Daily plans have two surfaces (ADR-0024).** Cards are reviewed in the terminal with `python3 .understory/scripts/study_cli.py review`, which composes today's plan if none exists, self-grades by keypress, and commits the cards while leaving the session open. You take the remaining concept, problem, and nested bundles of the same session: run only slots whose `status` is `open` and whose `kind` is not `card`, then `commit`. Never walk the operator through cards one chat turn at a time.
+   **Daily plans have two surfaces (ADR-0024).** Cards are reviewed in the terminal with `python3 .understory/scripts/study_cli.py review`, which composes today's plan if none exists and self-grades by keypress; each answer is committed to FSRS the moment it is graded. You take the remaining concept, problem, and nested bundles of the same session: run only slots whose `status` is `open` and whose `kind` is not `card`. Never walk the operator through cards one chat turn at a time.
 
-   Show the plan briefly: minutes, counts by kind, and the next checkpoint. If the plan has `warnings` (unresolved `covers:` entries, passed checkpoints), mention them in one line.
-4. **Run each bundle in order** (below), then **commit**: `commit --session S`. Report what moved, for example "12 reviews; 2 concepts lapsed: MLE vs MAP, Bellman contraction".
+   **How a plan is built.** Its minutes are the smaller of the budget asked for and the median size of the last five sessions that committed a grade (30 min with fewer than three), measured in the planner's own estimate minutes of the items graded. A plan with the default budget always holds at least one block (about 20 items) when that many are plannable; a budget the operator stated (`--minutes`, or `study-budget:`) is respected as a ceiling. The order is value-first: due items already seen under a checkpoint (nearest checkpoint, then lowest recall); concepts and problems under a checkpoint within 21 days; the other due items; new items last. New items still obey the daily cap, and the love sector keeps its reserved share. The plan arrives as ordered blocks of about 20 items (`blocks` in the plan, `plan_json` in the store), so ending at a block boundary drops only the lowest-value tail. Never reorder the plan to put what the operator prefers first.
+
+   Show the plan briefly: minutes, counts by kind, number of blocks, and the next checkpoint. If the plan has `warnings` (unresolved `covers:` entries, passed checkpoints), mention them in one line.
+4. **Run each bundle in order, block by block** (below). Stopping after any block is a normal end of session. Every `grade` is committed on the spot, so there is nothing to submit at the end. Run `commit --session S` only to close the session. Report what moved, for example "12 reviews; 2 concepts lapsed: MLE vs MAP, Bellman contraction".
 
 If the operator asks "why this item?", run `why --item ID` and read out the per-checkpoint terms. The numbers are exact, so do not paraphrase them into a story.
 
@@ -59,18 +61,18 @@ python3 .understory/scripts/study_cli.py grade --json --session S --item ID \
 - `error_class` when not correct: `concept` (missing idea), `method` (knew the idea, wrong approach), `execution` (slip). For execution, add `bug_type` 1–5 from the taxonomy.
 - `latency_s`: time to answer. For a nested bundle, pass `--bundle-latency-s TOTAL` on each part instead, and the engine splits it by cost.
 - The engine derives the rating; you never choose 1–4. Show the operator the rating name and your rationale right after grading.
-- If the operator disagrees: `override --grade G --rating N --note "..."`. Overrides work until commit.
+- If the operator disagrees: `override --grade G --rating N --note "..."`. An override on an already-committed grade changes that review's rating and replays the card's history; it never adds a second review, and it keeps the original answer time. A card whose history does not replay is refused, so tell the operator rather than retry.
 - In exam mode: no hints, no feedback until the deadline (`deadline_ts`) or until the operator submits; then grade everything and run the review: for each lost point, concept, method, or execution, and the check that would have caught it.
 
 ## Defaults when no policy note exists
 
 - Strictness: `correct` means the answer would earn full marks from the course's examiner; a right idea with a missing justification is `partial`.
 - Persona: an adversarial examiner, brief and precise, never cheerleading.
-- Budget: today's Retrieval capacity from the ledger.
+- Budget: the plan's own sized minutes (see "How a plan is built"); the ledger's Retrieval capacity is context, not the plan.
 
 ## Never
 
 - Write review state into notes, or edit `20_Concepts/` prose without a diff the operator approves.
 - Grade with a bare rating as the agent (`--rating` is for the operator's self-grades only).
-- Skip `commit`. If a session is abandoned, the engine commits pending grades after 12 hours, but say so.
+- Leave a finished session open. `grade` already committed every answer; `commit --session S` is what closes the session.
 - Build study infrastructure during a study session. If the session produced no answered items, it was not a study session.

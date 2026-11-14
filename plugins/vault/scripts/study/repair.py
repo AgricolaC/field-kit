@@ -46,7 +46,7 @@ def _replay(card: sqlite3.Row, reviews: List[Dict[str, Any]], times: List[int]) 
     for review, now_ts in zip(reviews, times):
         step = fsrs_transition(state, review["rating"], now_ts, engine)
         updated = step["card"]
-        steps.append({"review_id": review["review_id"], "review_timestamp": now_ts,
+        steps.append({"review_id": review["review_id"], "review_timestamp": now_ts, "rating": review["rating"],
                       "elapsed_days": step["elapsed_days"], "scheduled_days": updated.scheduled_days,
                       "old_stability": state["stability"], "new_stability": updated.stability,
                       "old_difficulty": state["difficulty"], "new_difficulty": updated.difficulty})
@@ -118,6 +118,43 @@ def plan(conn: sqlite3.Connection, threshold: int = THRESHOLD_SECONDS) -> Dict[s
     return report
 
 
+def write_history(conn: sqlite3.Connection, card_id: str, steps: List[Dict[str, Any]], end: Dict[str, Any]) -> None:
+    """Persist a replayed history: every review row, then the card's end state."""
+    for s in steps:
+        conn.execute("""UPDATE srs_reviews SET rating=?, review_timestamp=?, elapsed_days=?, scheduled_days=?,
+                        old_stability=?, new_stability=?, old_difficulty=?, new_difficulty=? WHERE review_id=?""",
+                     (s["rating"], s["review_timestamp"], s["elapsed_days"], s["scheduled_days"], s["old_stability"],
+                      s["new_stability"], s["old_difficulty"], s["new_difficulty"], s["review_id"]))
+    conn.execute("""UPDATE srs_cards SET state=?, difficulty=?, stability=?, due_timestamp=?,
+                    last_review_timestamp=?, reps=?, lapses=? WHERE card_id=?""",
+                 (end["state"], end["difficulty"], end["stability"], end["due_timestamp"],
+                  end["last_review_timestamp"], end["reps"], end["lapses"], card_id))
+
+
+def restate_review(conn: sqlite3.Connection, review_id: int, rating: int) -> None:
+    """Change one review's rating and replay its card's whole history.
+
+    A corrected rating changes every later stability and due date, so the card is
+    replayed through the same `fsrs_transition` the live engine uses; no second
+    review is added. Refuses (ValueError) when the recorded history does not
+    replay, rather than writing a guess.
+    """
+    conn.row_factory = sqlite3.Row
+    target = conn.execute("SELECT card_id FROM srs_reviews WHERE review_id = ?", (review_id,)).fetchone()
+    if target is None:
+        raise ValueError(f"review {review_id} not found")
+    card = conn.execute("SELECT * FROM srs_cards WHERE card_id = ?", (target["card_id"],)).fetchone()
+    reviews = [dict(r) for r in conn.execute("SELECT * FROM srs_reviews WHERE card_id = ? ORDER BY review_id", (target["card_id"],))]
+    reason = _skip_reason(card, reviews)
+    if reason:
+        raise ValueError(f"cannot replay {target['card_id']} with a corrected rating: {reason}")
+    corrected = [dict(r, rating=rating) if r["review_id"] == review_id else r for r in reviews]
+    ordered = sorted(corrected, key=lambda r: (r["review_timestamp"], r["review_id"]))
+    steps = _replay(card, ordered, [r["review_timestamp"] for r in ordered])
+    end = steps.pop()
+    write_history(conn, target["card_id"], steps, end)
+
+
 def public(report: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in report.items() if not k.startswith("_")}
 
@@ -145,15 +182,7 @@ def run(db_path: Path, *, apply: bool = False, threshold: int = THRESHOLD_SECOND
         try:
             report = plan(conn, threshold)  # planned inside the write lock: no review can slip in between
             for card_id, steps, end in report["_writes"]:
-                for s in steps:
-                    conn.execute("""UPDATE srs_reviews SET review_timestamp=?, elapsed_days=?, scheduled_days=?,
-                                    old_stability=?, new_stability=?, old_difficulty=?, new_difficulty=? WHERE review_id=?""",
-                                 (s["review_timestamp"], s["elapsed_days"], s["scheduled_days"], s["old_stability"],
-                                  s["new_stability"], s["old_difficulty"], s["new_difficulty"], s["review_id"]))
-                conn.execute("""UPDATE srs_cards SET state=?, difficulty=?, stability=?, due_timestamp=?,
-                                last_review_timestamp=?, reps=?, lapses=? WHERE card_id=?""",
-                             (end["state"], end["difficulty"], end["stability"], end["due_timestamp"],
-                              end["last_review_timestamp"], end["reps"], end["lapses"], card_id))
+                write_history(conn, card_id, steps, end)
             conn.commit()
         except Exception:
             conn.rollback()

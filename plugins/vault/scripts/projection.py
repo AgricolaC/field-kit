@@ -63,6 +63,7 @@ EXPECTED_SYNC_FILES = frozenset([
     "study/compose.py",
     "study/ledger.py",
     "study/repair.py",
+    "study/planner.py",
     "tests/__init__.py",
     "tests/test_telemetry.py",
     "migrations/001_init.sql",

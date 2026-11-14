@@ -33,7 +33,7 @@ If no contradiction is supported, state the specific evidence gap and present th
 
 Present one compact draft of yesterday's record for correction, targeting **passes-to-freeze <= 2**:
 
-- Deterministic prefill: `wake-time`, `sleep-time`, `study-minutes`, `fsrs-cards`, `deep-focus`, `sleep-anchor`. Unobserved values are `null`. A Mac sleep alone does not establish the operator's bedtime.
+- Deterministic prefill: `wake-time`, `sleep-time`, `study-minutes`, `deep-focus`, `sleep-anchor`. Unobserved values are `null`. A Mac sleep alone does not establish the operator's bedtime.
 - Span-derived `actuals: {deep, build, retrieval, maintenance}` with citations. Retrieval uses `effective_minutes`, preserves raw review latency, and exposes `capped_reviews_count`. Deep/Build/Maintenance are drafts based on Heartbeat Spans, folder edits, explicitly inferred domains, and paired off-PC Point Events. Merge overlapping intervals per container. Unsupported time stays unsourced. Ask who generated the key step before treating agent-assisted time as Deep work.
 - Habit Tetrad and care flags: ask only for facts missing from the draft. Unknown is not false.
 - Six effort dimensions from `90_Meta/Catholic Effort Telemetry Rubric.md`: a proposed baseline with one-sentence evidence only where supported; otherwise ask. Final scores (1–10) and proofs are **100% operator-sovereign**. Sensors never clamp, calculate, or override them.
@@ -41,7 +41,7 @@ Present one compact draft of yesterday's record for correction, targeting **pass
 
 Apply the operator's correction once, retain source citations, then set that reviewed note's `status: frozen`. Do not freeze without a human pass. Record machine metrics with `understory_cli.py debrief freeze-metric --date YYYY-MM-DD --passes N --duration-seconds N --contradictions N --json`; passes and timestamps stay only in `.understory/activity.sqlite`, never in note markdown.
 
-Capture today's one `study-output:` and Retrieval `study-budget:`. Retire morning capacity arithmetic and planned/actual ratios. Existing historical capacity fields remain readable. Use the study planner for Retrieval intent rather than forecasting the whole day.
+Capture today's one `study-output:` and Retrieval `study-budget:`. Retire morning capacity arithmetic and planned/actual ratios. Existing historical capacity fields remain readable. Use the study planner for Retrieval intent rather than forecasting the whole day: `study-budget:` is a ceiling, and the plan's minutes come from the median size of recent sessions, delivered as value-first blocks of about 20 items that the operator may stop after at any block boundary. Read yesterday's study numbers (reviews, items by kind, minutes) from `study_cli.py day --date D --json`; a note never holds a review count (the daily-note `fsrs-cards` field is retired).
 
 ## Voice transcript confirmation and cleanup
 

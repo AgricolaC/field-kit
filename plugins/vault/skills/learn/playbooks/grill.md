@@ -22,7 +22,7 @@ Adversarial Socratic examiner that conducts multi-step blank-sheet theorem deriv
 
 ### Grading seam
 
-Open a study session on the concept before posing the problem: `python3 .understory/scripts/study_cli.py compose --json --mode request --anchor "<concept note>"`. Grade each attempt with `study_cli.py grade --verdict '{...}' --rationale "..."` (Strike 1 means `hints_used: 1`, Strike 2 means `2`, Strike 3 means `3`) and finish with `study_cli.py commit --session <id>`. The engine derives the FSRS rating from the verdict; never write a rating into `.understory/srs.sqlite` directly. Verdict fields are defined in `session.md`.
+Open a study session on the concept before posing the problem: `python3 .understory/scripts/study_cli.py compose --json --mode request --anchor "<concept note>"`. Grade each attempt with `study_cli.py grade --verdict '{...}' --rationale "..."` (Strike 1 means `hints_used: 1`, Strike 2 means `2`, Strike 3 means `3`); each grade is committed on the spot, so `study_cli.py commit --session <id>` only closes the session. A mis-graded attempt is corrected with `study_cli.py override`, which replays the card rather than adding a review. The engine derives the FSRS rating from the verdict; never write a rating into `.understory/srs.sqlite` directly. Verdict fields are defined in `session.md`.
 
 ### 1. Challenge Initiation
 

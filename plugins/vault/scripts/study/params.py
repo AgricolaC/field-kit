@@ -33,12 +33,6 @@ def _latency() -> Dict[str, LatencyThresholds]:
     }
 
 
-def _min_share() -> Dict[str, float]:
-    # Per-minute scores favour 15-second cards over 3-minute concepts by an
-    # order of magnitude, so without a reserve a GRE deck starves the concepts.
-    return {"concept": 0.30, "problem": 0.20}
-
-
 def _sector_share() -> Dict[str, float]:
     # Interests have no deadlines, so dated pursuits would always outscore them.
     return {"love": 0.15}
@@ -78,8 +72,12 @@ class StudyParams:
     evergreen_weight: float = 0.5
     cost_minutes: Dict[str, float] = field(default_factory=_cost)
     max_new_per_day: Dict[str, int] = field(default_factory=_new_caps)
-    min_share: Dict[str, float] = field(default_factory=_min_share)  # budget reserved per kind in auto mode
     sector_share: Dict[str, float] = field(default_factory=_sector_share)  # budget reserved per sector
+    near_checkpoint_days: int = 21          # concepts/problems under a checkpoint this close are planned early
+    block_items: int = 20                   # a plan is delivered in blocks of about this many items
+    sizing_sessions: int = 5                # plan minutes come from the median of this many recent sessions
+    sizing_min_sessions: int = 3            # with fewer sessions than this ...
+    sizing_default_minutes: float = 30.0    # ... the evidence is this many minutes
     weights_reconfirm_days: int = 14
     success_split: Tuple[float, float, float] = (0.15, 0.70, 0.15)  # Hard, Good, Easy given success
     p_new_fail: float = 0.4

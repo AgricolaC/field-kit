@@ -174,6 +174,7 @@ class StudyCliTest(unittest.TestCase):
                                 "--rubric", "concept")
         self.assertEqual(code, 0, g1)
         self.assertEqual(g1["rating"], 3)  # concept: 60 < 100 <= 180 -> Good
+        self.assertEqual(g1["status"], "committed")  # each answer commits as it is graded
 
         code, g2 = self.run_cli("grade", "--session", session, "--item", quant, "--rating", "4")
         self.assertEqual((code, g2["grader"]), (0, "self"))
@@ -181,10 +182,11 @@ class StudyCliTest(unittest.TestCase):
         code, ov = self.run_cli("override", "--grade", str(g1["grade_id"]), "--rating", "2",
                                 "--note", "I hesitated")
         self.assertEqual(code, 0, ov)
+        self.assertEqual(ov["status"], "committed")  # replayed in place, not a second review
 
-        code, done = self.run_cli("commit", "--session", session)
+        code, done = self.run_cli("commit", "--session", session)  # only closes the session
         self.assertEqual(code, 0, done)
-        self.assertEqual(len(done["committed"]), 2)
+        self.assertEqual(done["committed"], [])
         with self.db() as conn:
             ratings = dict(conn.execute("SELECT card_id, rating FROM srs_reviews").fetchall())
             stamps = {r[0] for r in conn.execute("SELECT review_timestamp FROM srs_reviews")}
@@ -197,8 +199,8 @@ class StudyCliTest(unittest.TestCase):
         self.assertEqual(code, 0, why_i)
         self.assertIn("evergreen", {t["label"] for t in why_i["terms"]})
 
-        code, again = self.run_cli("override", "--grade", str(ov["grade_id"]), "--rating", "4")
-        self.assertEqual((code, again["ok"]), (1, False))
+        code, again = self.run_cli("override", "--grade", str(g1["grade_id"]), "--rating", "4")
+        self.assertEqual((code, again["ok"]), (1, False))  # g1 is superseded by the override
 
     def test_agent_grade_requires_exactly_one_of_verdict_or_rating(self):
         self.run_cli("sync")

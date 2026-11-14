@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from srs.db import SpacedRepetitionStore
 from srs.fsrs import State
+from study import repair
 from study.store import ensure_study_schema
 from study.types import (
     GRADERS,
@@ -75,7 +76,11 @@ def record_grade(
     confidence: Optional[float] = None,
     latency_ms: int = 0,
     now_ts: int,
+    commit: bool = False,
 ) -> int:
+    """Record a grade. With `commit=True` it is applied to FSRS in the same
+    transaction, stamped `now_ts` (the answer time), so stopping a session
+    early loses nothing that was answered."""
     ensure_study_schema(store)
     if grader not in GRADERS:
         raise ValueError(f"Invalid grader {grader!r}, must be one of {GRADERS}")
@@ -123,6 +128,12 @@ def record_grade(
             rubric, confidence, latency_ms, now_ts
         ))
         grade_id = cursor.lastrowid
+        if commit:
+            try:
+                _commit_row(store, conn, conn.execute("SELECT * FROM study_grades WHERE grade_id = ?", (grade_id,)).fetchone())
+            except Exception:
+                conn.rollback()
+                raise
         conn.commit()
         return grade_id
 
@@ -144,23 +155,51 @@ def override_grade(
         row = conn.execute("SELECT * FROM study_grades WHERE grade_id = ?", (grade_id,)).fetchone()
         if row is None:
             raise ValueError(f"Grade #{grade_id} not found")
-        if row["status"] == "committed":
-            raise ValueError("grade already committed")
-        if row["status"] != "pending":
+        if row["status"] not in ("pending", "committed"):
             raise ValueError(f"grade is not pending (status: {row['status']})")
+        committed = row["status"] == "committed"
+        try:
+            conn.execute("UPDATE study_grades SET status = 'superseded' WHERE grade_id = ?", (grade_id,))
+            rationale = f"override of #{grade_id}: {note}"
+            cursor = conn.execute("""
+                INSERT INTO study_grades (
+                    session_id, card_id, grader, rating, verdict_json, rationale,
+                    rubric, confidence, latency_ms, status, review_id, created_ts
+                ) VALUES (?, ?, 'self', ?, NULL, ?, 'override', NULL, ?, ?, ?, ?)
+            """, (row["session_id"], row["card_id"], rating, rationale, row["latency_ms"],
+                  "committed" if committed else "pending", row["review_id"] if committed else None, row["created_ts"]))
+            new_id = cursor.lastrowid
+            if committed:
+                # The review already moved the card. Correct it in place and replay the
+                # card's history; a second review would count the answer twice.
+                repair.restate_review(conn, row["review_id"], rating)
+            conn.commit()
+            return new_id
+        except Exception:
+            conn.rollback()
+            raise
 
-        conn.execute("UPDATE study_grades SET status = 'superseded' WHERE grade_id = ?", (grade_id,))
 
-        rationale = f"override of #{grade_id}: {note}"
-        cursor = conn.execute("""
-            INSERT INTO study_grades (
-                session_id, card_id, grader, rating, verdict_json, rationale,
-                rubric, confidence, latency_ms, status, review_id, created_ts
-            ) VALUES (?, ?, 'self', ?, NULL, ?, 'override', NULL, ?, 'pending', NULL, ?)
-        """, (row["session_id"], row["card_id"], rating, rationale, row["latency_ms"], row["created_ts"]))
-        new_id = cursor.lastrowid
-        conn.commit()
-        return new_id
+def _commit_row(store: SpacedRepetitionStore, conn, r) -> Optional[Dict[str, Any]]:
+    """Apply one pending grade to FSRS at its answer time (`created_ts`).
+
+    Returns the review result, a `skipped` record for a suspended or missing
+    card, or None when the grade is no longer pending.
+    """
+    gid = r["grade_id"]
+    cid = r["card_id"]
+    g_check = conn.execute("SELECT status FROM study_grades WHERE grade_id = ?", (gid,)).fetchone()
+    if g_check is None or g_check["status"] != "pending":
+        return None
+    card = conn.execute('SELECT state FROM srs_cards WHERE card_id = ?', (cid,)).fetchone()
+    if card is None or card['state'] == State.SUSPENDED.value:
+        conn.execute("UPDATE study_grades SET status = 'superseded' WHERE grade_id = ? AND status = 'pending'", (gid,))
+        reason = 'suspended' if card is not None else f'Card {cid} not found in srs store'
+        return {"grade_id": gid, "card_id": cid, "skipped": reason}
+    res = store.record_review(cid, r["rating"], latency_ms=r["latency_ms"], now_ts=r["created_ts"], conn=conn)
+    conn.execute("UPDATE study_grades SET status = 'committed', review_id = ? WHERE grade_id = ? AND status = 'pending'",
+                 (res['review_id'], gid))
+    return dict(res, grade_id=gid)
 
 
 def commit_session(
@@ -201,33 +240,9 @@ def commit_session(
             results: List[Dict[str, Any]] = []
 
             for r in pending_rows:
-                gid = r["grade_id"]
-                cid = r["card_id"]
-                rating = r["rating"]
-                lat = r["latency_ms"]
-
-                g_check = conn.execute(
-                    "SELECT status FROM study_grades WHERE grade_id = ?",
-                    (gid,)
-                ).fetchone()
-                if g_check is None or g_check["status"] != "pending":
-                    continue
-
-                card = conn.execute('SELECT state FROM srs_cards WHERE card_id = ?', (cid,)).fetchone()
-                if card is None or card['state'] == State.SUSPENDED.value:
-                    conn.execute(
-                        "UPDATE study_grades SET status = 'superseded' WHERE grade_id = ? AND status = 'pending'",
-                        (gid,)
-                    )
-                    reason = 'suspended' if card is not None else f'Card {cid} not found in srs store'
-                    results.append({"grade_id": gid, "card_id": cid, "skipped": reason})
-                    continue
-                res = store.record_review(cid, rating, latency_ms=lat, now_ts=r["created_ts"], conn=conn)
-                conn.execute(
-                    "UPDATE study_grades SET status = 'committed', review_id = ? WHERE grade_id = ? AND status = 'pending'",
-                    (res['review_id'], gid)
-                )
-                results.append(dict(res, grade_id=gid))
+                result = _commit_row(store, conn, r)
+                if result is not None:
+                    results.append(result)
 
             if end:
                 conn.execute(

@@ -170,19 +170,17 @@ class TestComposeAuto(unittest.TestCase):
         # Each card costs 0.25 min, so exactly 4 cards fit in 1.0 min
         self.assertEqual(len(plan1.card_ids()), 4)
 
-    def test_compose_auto_greedy_skip_misfit_and_continue(self):
+    def test_compose_auto_takes_a_strict_prefix_and_stops_at_the_first_misfit(self):
         self.assertIsNotNone(compose, "study.compose module not implemented")
-        # Budget = 3.25 min.
-        # Item 1: Concept, cost 3.0, score 10.0 (fits, total=3.0)
-        # Item 2: Concept, cost 3.0, score 9.0 (misfit, 3.0 + 3.0 > 3.25, skipped!)
-        # Item 3: Card, cost 0.25, score 8.0 (fits! 3.0 + 0.25 <= 3.25, selected!)
+        # Budget 3.25 min. c1 (concept, 3.0) fits; c2 (3.0) does not. The card behind it
+        # is lower in the order, so it is dropped with the rest of the tail rather than
+        # jumping ahead of c2.
         c1 = make_scored(make_item("c1", kind="concept", question="Concept 1"), score=10.0)
         c2 = make_scored(make_item("c2", kind="concept", question="Concept 2"), score=9.0)
         card1 = make_scored(make_item("card1", kind="card", question="Define **card1**"), score=8.0)
 
         plan = compose.compose_auto([c1, c2, card1], budget_minutes=3.25, now_ts=1000, seed=1)
-        self.assertEqual(plan.card_ids(), ("c1", "card1"))
-        self.assertAlmostEqual(sum(b.est_minutes for b in plan.bundles), 3.25)
+        self.assertEqual(plan.card_ids(), ("c1",))
 
     def test_compose_auto_non_positive_excluded(self):
         self.assertIsNotNone(compose, "study.compose module not implemented")
@@ -421,47 +419,65 @@ class TestComposeSort(unittest.TestCase):
         self.assertEqual(len(plan.card_ids()), 2)
 
 
+class TestLoveSectorReserve(unittest.TestCase):
+    """ADR 0026: auto plans reserve a share of the budget for the love sector."""
+
+    def build(self):
+        due = [make_scored(make_item(f"d{i:03d}", state=2, reps=2, last_review_ts=1, due_ts=10), recall_now=0.1 + i / 1000)
+               for i in range(200)]
+        love = [make_scored(make_item(f"l{i}", kind="concept", deck="Concept::Game Design", question=f"L{i}", state=0),
+                            score=0.01)
+                for i in range(6)]
+        return due + love, {"love": frozenset(s.item.card_id for s in love)}
+
+    def test_love_items_get_their_share_though_value_order_would_starve_them(self):
+        items, sectors = self.build()
+        plan = compose.compose_auto(items, 40.0, 1000, 0, sectors=sectors)
+        love = [c for c in plan.card_ids() if c.startswith("l")]
+        self.assertEqual(len(love), 2)  # 15% of 40 min = 6 min = 2 love concepts at 3 min
+        self.assertLessEqual(sum(b.est_minutes for b in plan.bundles), 40.0 + 1e-9)
+
+    def test_reserved_love_items_come_before_other_new_items_but_after_due_review(self):
+        items, sectors = self.build()
+        other_new = [make_scored(make_item(f"n{i}", state=0, question=f"Define **n{i}**"), score=5.0) for i in range(30)]
+        plan = compose.compose_auto(items + other_new, 60.0, 1000, 0, sectors=sectors)
+        ids = list(plan.card_ids())
+        love_at = [ids.index(c) for c in ids if c.startswith("l")]
+        last_due = max(i for i, c in enumerate(ids) if c.startswith("d"))
+        first_new = min(i for i, c in enumerate(ids) if c.startswith("n"))
+        self.assertTrue(all(last_due < i < first_new for i in love_at), (love_at, last_due, first_new))
+
+    def test_no_love_items_means_the_share_is_released(self):
+        items, _ = self.build()
+        plan = compose.compose_auto(items, 40.0, 1000, 0, sectors={})
+        self.assertAlmostEqual(sum(b.est_minutes for b in plan.bundles), 40.0)
+
+
+class TestPlanFloor(unittest.TestCase):
+    def test_floor_items_extends_a_plan_that_the_minutes_would_cut_short(self):
+        items = [make_scored(make_item(f"d{i:03d}", state=2, reps=2, last_review_ts=1, due_ts=10), recall_now=i / 1000) for i in range(70)]
+        short = compose.compose_auto(items, 2.0, 1000, 0)
+        floored = compose.compose_auto(items, 2.0, 1000, 0, floor_items=20)
+        self.assertEqual((len(short.card_ids()), len(floored.card_ids())), (8, 20))
+        self.assertEqual(floored.card_ids()[:8], short.card_ids())  # a longer prefix of the same order
+
+    def test_floor_is_bounded_by_what_is_plannable(self):
+        items = [make_scored(make_item(f"d{i}", state=2, reps=2, last_review_ts=1, due_ts=10)) for i in range(5)]
+        self.assertEqual(len(compose.compose_auto(items, 0.25, 1000, 0, floor_items=20).card_ids()), 5)
+
+    def test_sort_and_request_fit_honour_the_floor(self):
+        cards = [make_item(f"w{i}", question=f"Define **w{i}**") for i in range(100)]
+        sort = compose.compose_sort(cards, "Theory::GRE-Vocab", None, 1000, 1, minutes=1.0, floor_items=20)
+        self.assertEqual(len(sort.bundles), 20)
+
+    def test_fit_to_minutes_keeps_a_floor_for_stated_free_plans_and_none_when_the_operator_stated_a_budget(self):
+        bundles = tuple(Bundle(bundle_id=f"b{i:02d}", kind="nested", slots=(Slot("anchor", f"a{i}"), Slot("x", f"x{i}")), est_minutes=1.0)
+                        for i in range(30))
+        plan = SessionPlan("s", "request", 1000, 1, 30.0, None, bundles)
+        floored = compose.fit_to_minutes(plan, 3.0, sizing={"floor_items": 20})
+        stated = compose.fit_to_minutes(plan, 3.0, sizing={"floor_items": 0})
+        self.assertEqual((len(floored.bundles), len(stated.bundles)), (10, 3))  # 10 bundles x 2 items = one block
+
+
 if __name__ == "__main__":
     unittest.main()
-
-
-class TestAutoReserve(unittest.TestCase):
-    def test_concepts_get_their_reserved_share_despite_lower_scores(self):
-        cards = [make_scored(make_item(f"c{i:03d}", state=2, last_review_ts=1), score=5.0)
-                 for i in range(200)]
-        concepts = [make_scored(make_item(f"k{i}", kind="concept", deck="Concept::Statistics",
-                                          doc_path=f"20_Concepts/Statistics/N{i}.md",
-                                          question=f"Note {i}", state=2, last_review_ts=1),
-                                score=0.1)
-                    for i in range(10)]
-        plan = compose.compose_auto(cards + concepts, 30.0, 1_000_000, 0)
-        kinds = [plan.scored[c].item.kind for c in plan.card_ids()]
-        concept_minutes = kinds.count("concept") * DEFAULT_PARAMS.cost("concept")
-        self.assertEqual(concept_minutes, 9.0)  # 30% of 30 min = 9 min = 3 concepts
-        self.assertLessEqual(sum(b.est_minutes for b in plan.bundles), 30.0)
-
-    def test_unused_share_is_released_to_the_pool(self):
-        cards = [make_scored(make_item(f"c{i:03d}", state=2, last_review_ts=1), score=5.0)
-                 for i in range(200)]
-        plan = compose.compose_auto(cards, 30.0, 1_000_000, 0)
-        self.assertAlmostEqual(sum(b.est_minutes for b in plan.bundles), 30.0)
-
-
-class TestSectorReserve(unittest.TestCase):
-    def test_love_sector_gets_its_share_and_counts_toward_concepts(self):
-        cards = [make_scored(make_item(f"c{i:03d}", state=2, last_review_ts=1), score=5.0)
-                 for i in range(200)]
-        need = [make_scored(make_item(f"n{i}", kind="concept", deck="Concept::Statistics",
-                                      question=f"N{i}", state=2, last_review_ts=1), score=1.0)
-                for i in range(10)]
-        love = [make_scored(make_item(f"l{i}", kind="concept", deck="Concept::Game Design",
-                                      question=f"L{i}", state=2, last_review_ts=1), score=0.01)
-                for i in range(10)]
-        sectors = {"love": frozenset(s.item.card_id for s in love)}
-        plan = compose.compose_auto(cards + need + love, 40.0, 1_000_000, 0, sectors=sectors)
-        ids = plan.card_ids()
-        love_min = sum(3.0 for c in ids if c.startswith("l"))
-        concept_min = sum(3.0 for c in ids if c[0] in "nl")
-        self.assertEqual(love_min, 6.0)       # 15% of 40 = 6 min = 2 love concepts
-        self.assertEqual(concept_min, 12.0)   # 30% of 40 = 12 min, love concepts included
-        self.assertLessEqual(sum(b.est_minutes for b in plan.bundles), 40.0)

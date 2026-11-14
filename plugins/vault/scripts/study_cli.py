@@ -33,6 +33,7 @@ from srs.db import SpacedRepetitionStore
 from study import agenda as ag
 from study import compose as cp
 from study import ledger
+from study import planner
 from study import rating as rt
 from study import sessions as ss
 from study import store as st
@@ -116,6 +117,15 @@ class Context:
         start, end = day_bounds(self.now_ts)
         return ss.new_cards_introduced(self.store, start, end)
 
+    def sized(self, requested: Optional[float], explicit: bool = False) -> Tuple[float, Dict[str, Any]]:
+        """Plan minutes: the smaller of `requested` (None for no budget) and the
+        median size of recent sessions that committed a grade. `explicit` is a
+        budget the operator stated (argument or daily note): it switches the
+        one-block floor off."""
+        with self.store.get_connection() as conn:
+            recent = planner.recent_session_minutes(conn, self.params)
+        return planner.size_minutes(requested, recent, self.params, floor=not explicit)
+
     def intent(self) -> Dict[str, Any]:
         return ag.load_daily_intent(self.vault, self.today)
 
@@ -143,10 +153,11 @@ class Context:
             out[cpnt.sector] = out.get(cpnt.sector, frozenset()) | ids
         return out
 
-    def auto_plan(self, items, agenda, scored, minutes: float, seed: int) -> SessionPlan:
+    def auto_plan(self, items, agenda, scored, requested: float, seed: int, explicit: bool = False) -> SessionPlan:
+        minutes, sizing = self.sized(requested, explicit)
         return cp.compose_auto(scored, minutes, self.now_ts, seed, self.params,
                                groups=self.groups(), new_today=self.new_today(),
-                               sectors=self.sectors(items, agenda))
+                               sectors=self.sectors(items, agenda), agenda=agenda, sizing=sizing)
 
     def read_meta(self, key: str) -> Optional[str]:
         with self.store.get_connection() as conn:
@@ -235,6 +246,7 @@ def plan_payload(ctx: Context, plan: SessionPlan, agenda=None) -> Dict[str, Any]
                 "question": row.get("question"),
                 "answer": row.get("answer"),
                 "new": row.get("reps", 0) == 0,
+                "reason": plan.reasons.get(s.card_id),
                 "score": None if si is None else round(si.score, 6),
                 "recall_now": None if si is None else round(si.recall_now, 4),
             })
@@ -249,6 +261,9 @@ def plan_payload(ctx: Context, plan: SessionPlan, agenda=None) -> Dict[str, Any]
         "deadline_ts": plan.deadline_ts,
         "counts": by_kind,
         "bundles": bundles,
+        "blocks": [{"block_id": k.block_id, "bundle_ids": list(k.bundle_ids), "items": k.items,
+                    "est_minutes": round(k.est_minutes, 2)} for k in plan.blocks],
+        "sizing": plan.sizing,
         "notes": list(plan.notes),
     }
     if agenda is not None:
@@ -280,7 +295,7 @@ def cmd_plan(args) -> Dict[str, Any]:
     committed = ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
     minutes, source = ctx.budget(args.minutes)
-    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed)
+    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default")
     payload = plan_payload(ctx, plan, agenda)
     payload["auto_committed_sessions"] = committed
     payload["budget_source"] = source
@@ -299,8 +314,9 @@ def cmd_compose(args) -> Dict[str, Any]:
     committed = ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
     minutes, source = ctx.budget(args.minutes)
+    sized, sizing = ctx.sized(None if args.mode == "sort" else minutes, explicit=source != "default")
     if args.mode == "auto":
-        plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed)
+        plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default")
     elif args.mode == "request":
         if not args.anchor:
             raise CommandError("--anchor is required for --mode request")
@@ -309,13 +325,16 @@ def cmd_compose(args) -> Dict[str, Any]:
         plan = cp.compose_request(scored, anchor_id, slots, args.per_slot, args.rounds,
                                   ctx.now_ts, args.seed, ctx.params,
                                   scopes=ctx.scopes(items, agenda), groups=ctx.groups())
+        plan = cp.fit_to_minutes(plan, sized, ctx.params, sizing)
     elif args.mode == "exam":
         if not args.pursuit:
             raise CommandError("--pursuit is required for --mode exam")
         scope = resolve_pursuit_scope(ctx, items, agenda, args.pursuit)
-        plan = cp.compose_exam(scored, scope, minutes, ctx.now_ts, args.seed, ctx.params)
+        plan = cp.compose_exam(scored, scope, sized, ctx.now_ts, args.seed, ctx.params)
+        plan = dataclasses.replace(plan, sizing=dict(sizing, floor_items=0))  # a timed exam keeps its clock
     else:
-        plan = cp.compose_sort(items, args.deck, args.limit, ctx.now_ts, args.seed, ctx.params)
+        plan = cp.compose_sort(items, args.deck, args.limit, ctx.now_ts, args.seed, ctx.params,
+                               minutes=sized, sizing=sizing)
     if not plan.bundles:
         raise CommandError("nothing to study for this request")
     ss.save_session(ctx.store, plan)
@@ -366,17 +385,19 @@ def cmd_grade(args) -> Dict[str, Any]:
         ctx.store, session_id=args.session, card_id=args.item, grader=grader,
         rating=rating, verdict=verdict, rationale=args.rationale or "",
         rubric=args.rubric or "", confidence=args.confidence,
-        latency_ms=int(round(latency_s * 1000)), now_ts=ctx.now_ts)
+        latency_ms=int(round(latency_s * 1000)), now_ts=ctx.now_ts, commit=True)
+    grade = ss.get_grade(ctx.store, grade_id)
     return {"grade_id": grade_id, "card_id": args.item, "grader": grader,
             "rating": rating, "rating_name": RATING_NAMES[rating],
-            "verdict": to_jsonable(verdict) if verdict else None, "status": "pending"}
+            "verdict": to_jsonable(verdict) if verdict else None, "status": grade.status,
+            "review_id": grade.review_id}
 
 
 def cmd_override(args) -> Dict[str, Any]:
     ctx = Context(args)
     new_id = ss.override_grade(ctx.store, args.grade, args.rating, args.note or "", ctx.now_ts)
     return {"grade_id": new_id, "supersedes": args.grade, "rating": args.rating,
-            "rating_name": RATING_NAMES[args.rating], "status": "pending"}
+            "rating_name": RATING_NAMES[args.rating], "status": ss.get_grade(ctx.store, new_id).status}
 
 
 def cmd_commit(args) -> Dict[str, Any]:
@@ -494,7 +515,7 @@ def cmd_cockpit(args) -> Dict[str, Any]:
     ctx = Context(args)
     items, agenda, scored = ctx.scored()
     minutes, source = ctx.budget(args.minutes)
-    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed)
+    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default")
     payload = plan_payload(ctx, plan, agenda)
     counts = payload["counts"]
     parts = [f"{counts[k]} {k}{'s' if counts[k] != 1 else ''}"
@@ -502,7 +523,8 @@ def cmd_cockpit(args) -> Dict[str, Any]:
     upcoming = [c for c in agenda.checkpoints if (c.start - ctx.today).days >= 0]
     nxt = f" · next checkpoint: {upcoming[0].event} ({upcoming[0].start.isoformat()})" if upcoming else ""
     body = " · ".join(parts) if parts else "nothing due"
-    line = f"**Study** (~{payload['est_minutes']:.0f} of {minutes:.0f} retrieval min): {body}{nxt}"
+    planned = payload["sizing"].get("minutes", minutes)
+    line = f"**Study** (~{payload['est_minutes']:.0f} of {planned:.0f} retrieval min): {body}{nxt}"
     if source == "default":
         line += " · default budget"
     output = ctx.intent()["output"]
@@ -559,8 +581,8 @@ def _today_session(ctx: Context, args) -> str:
         return sid
     ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
-    minutes, _ = ctx.budget(getattr(args, "minutes", None))
-    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed)
+    minutes, source = ctx.budget(getattr(args, "minutes", None))
+    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default")
     if not plan.bundles:
         raise CommandError("nothing to study today")
     ss.save_session(ctx.store, plan)
@@ -654,7 +676,7 @@ def cmd_review(args) -> Dict[str, Any]:
             missed.append(cid)
         ss.record_grade(ctx.store, session_id=sid, card_id=cid, grader="self", rating=rating,
                         rationale="terminal review", rubric="review", latency_ms=latency_ms,
-                        now_ts=ctx.now_ts if args.now else int(time.time()))
+                        now_ts=ctx.now_ts if args.now else int(time.time()), commit=True)
         tally[RATING_NAMES[rating]] += 1
     relearned = 0 if quit_early else _relearn(rows, missed, out)
     graded = ss.graded_card_ids(ctx.store, sid)
@@ -665,14 +687,15 @@ def cmd_review(args) -> Dict[str, Any]:
     hint = ("session complete" if finished else
             f"continue with vault:learn (session {sid})" if cards_left == 0 else
             f"{cards_left} card(s) left; run review again")
-    print(f"\nCommitted {len(results)} reviews {tally}. Next: {hint}.", file=out)
+    answered = sum(tally.values())  # each answer was committed as it was given
+    print(f"\nCommitted {answered + len(results)} reviews {tally}. Next: {hint}.", file=out)
     # Keep raw answer latency in the immutable review log; report bounded
     # Retrieval time at the CLI seam just as the wake evidence compiler does.
     start_ts, end_ts = day_bounds(commit_ts)
     effective = ledger.retrieval_actuals(ctx.store, start_ts, end_ts)
     return {"effective_minutes": effective["effective_minutes"],
             "capped_reviews_count": effective["capped_reviews_count"],
-            "session_id": sid, "reviewed": tally, "skipped": skipped, "committed": len(results),
+            "session_id": sid, "reviewed": tally, "skipped": skipped, "committed": answered + len(results),
             "relearned": relearned,
             "cards_left": cards_left, "bundles_for_agent": for_agent, "ended": finished}
 
@@ -740,7 +763,9 @@ def _first_line(text: str, limit: int = 140) -> str:
 def cmd_sort(args) -> Dict[str, Any]:
     ctx = Context(args)
     items = st.load_items(ctx.store)
-    plan = cp.compose_sort(items, args.deck, args.limit, ctx.now_ts, args.seed, ctx.params)
+    sized, sizing = ctx.sized(None)
+    plan = cp.compose_sort(items, args.deck, args.limit, ctx.now_ts, args.seed, ctx.params,
+                           minutes=sized, sizing=sizing)
     if not plan.bundles:
         raise CommandError(f"no new cards in decks starting with {args.deck!r}")
     ss.save_session(ctx.store, plan)
@@ -768,13 +793,14 @@ def cmd_sort(args) -> Dict[str, Any]:
         now_ts = ctx.now_ts if args.now else int(time.time())
         ss.record_grade(ctx.store, session_id=plan.session_id, card_id=cid, grader="self",
                         rating=rating, rationale="sort pass", rubric="sort",
-                        latency_ms=latency_ms, now_ts=now_ts)
+                        latency_ms=latency_ms, now_ts=now_ts, commit=True)
         tally["known" if rating == 4 else "unknown"] += 1
         print(f"  {'✓ known' if rating == 4 else '✗ learn'} — {_first_line(row['answer'])}", file=out)
     commit_ts = ctx.now_ts if args.now else int(time.time())
-    results = ss.commit_session(ctx.store, plan.session_id, commit_ts)
-    print(f"\nCommitted {len(results)} cards: {tally}", file=out)
-    return {"session_id": plan.session_id, "tally": tally, "committed": len(results)}
+    results = ss.commit_session(ctx.store, plan.session_id, commit_ts)  # closes the session
+    committed = tally["known"] + tally["unknown"] + len(results)
+    print(f"\nCommitted {committed} cards: {tally}", file=out)
+    return {"session_id": plan.session_id, "tally": tally, "committed": committed}
 
 
 # ── parser ───────────────────────────────────────────────────────────────
