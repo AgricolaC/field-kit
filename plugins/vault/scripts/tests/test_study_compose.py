@@ -170,19 +170,17 @@ class TestComposeAuto(unittest.TestCase):
         # Each card costs 0.25 min, so exactly 4 cards fit in 1.0 min
         self.assertEqual(len(plan1.card_ids()), 4)
 
-    def test_compose_auto_greedy_skip_misfit_and_continue(self):
+    def test_compose_auto_takes_a_strict_prefix_and_stops_at_the_first_misfit(self):
         self.assertIsNotNone(compose, "study.compose module not implemented")
-        # Budget = 3.25 min.
-        # Item 1: Concept, cost 3.0, score 10.0 (fits, total=3.0)
-        # Item 2: Concept, cost 3.0, score 9.0 (misfit, 3.0 + 3.0 > 3.25, skipped!)
-        # Item 3: Card, cost 0.25, score 8.0 (fits! 3.0 + 0.25 <= 3.25, selected!)
+        # Budget 3.25 min. c1 (concept, 3.0) fits; c2 (3.0) does not. The card behind it
+        # is lower in the order, so it is dropped with the rest of the tail rather than
+        # jumping ahead of c2.
         c1 = make_scored(make_item("c1", kind="concept", question="Concept 1"), score=10.0)
         c2 = make_scored(make_item("c2", kind="concept", question="Concept 2"), score=9.0)
         card1 = make_scored(make_item("card1", kind="card", question="Define **card1**"), score=8.0)
 
         plan = compose.compose_auto([c1, c2, card1], budget_minutes=3.25, now_ts=1000, seed=1)
-        self.assertEqual(plan.card_ids(), ("c1", "card1"))
-        self.assertAlmostEqual(sum(b.est_minutes for b in plan.bundles), 3.25)
+        self.assertEqual(plan.card_ids(), ("c1",))
 
     def test_compose_auto_non_positive_excluded(self):
         self.assertIsNotNone(compose, "study.compose module not implemented")
@@ -194,7 +192,7 @@ class TestComposeAuto(unittest.TestCase):
         plan = compose.compose_auto(items, budget_minutes=10.0, now_ts=1000, seed=1)
         self.assertEqual(plan.card_ids(), ("pos",))
 
-    def test_compose_auto_new_card_caps_and_new_today(self):
+    def test_compose_auto_has_no_new_item_cap(self):
         self.assertIsNotNone(compose, "study.compose module not implemented")
         concepts = [
             make_scored(
@@ -203,16 +201,8 @@ class TestComposeAuto(unittest.TestCase):
             )
             for i in range(10)
         ]
-        params = DEFAULT_PARAMS
-        plan = compose.compose_auto(concepts, budget_minutes=100.0, now_ts=1000, seed=1, params=params)
-        # Capped at default 5
-        self.assertEqual(len(plan.card_ids()), 5)
-
-        # With new_today offset
-        plan_offset = compose.compose_auto(
-            concepts, budget_minutes=100.0, now_ts=1000, seed=1, params=params, new_today={"concept": 3}
-        )
-        self.assertEqual(len(plan_offset.card_ids()), 2)
+        plan = compose.compose_auto(concepts, budget_minutes=100.0, now_ts=1000, seed=1)
+        self.assertEqual(len(plan.card_ids()), 10)  # the sized minutes are the only limit
 
     def test_compose_auto_groups_and_round_robin_streams(self):
         self.assertIsNotNone(compose, "study.compose module not implemented")
@@ -423,45 +413,3 @@ class TestComposeSort(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class TestAutoReserve(unittest.TestCase):
-    def test_concepts_get_their_reserved_share_despite_lower_scores(self):
-        cards = [make_scored(make_item(f"c{i:03d}", state=2, last_review_ts=1), score=5.0)
-                 for i in range(200)]
-        concepts = [make_scored(make_item(f"k{i}", kind="concept", deck="Concept::Statistics",
-                                          doc_path=f"20_Concepts/Statistics/N{i}.md",
-                                          question=f"Note {i}", state=2, last_review_ts=1),
-                                score=0.1)
-                    for i in range(10)]
-        plan = compose.compose_auto(cards + concepts, 30.0, 1_000_000, 0)
-        kinds = [plan.scored[c].item.kind for c in plan.card_ids()]
-        concept_minutes = kinds.count("concept") * DEFAULT_PARAMS.cost("concept")
-        self.assertEqual(concept_minutes, 9.0)  # 30% of 30 min = 9 min = 3 concepts
-        self.assertLessEqual(sum(b.est_minutes for b in plan.bundles), 30.0)
-
-    def test_unused_share_is_released_to_the_pool(self):
-        cards = [make_scored(make_item(f"c{i:03d}", state=2, last_review_ts=1), score=5.0)
-                 for i in range(200)]
-        plan = compose.compose_auto(cards, 30.0, 1_000_000, 0)
-        self.assertAlmostEqual(sum(b.est_minutes for b in plan.bundles), 30.0)
-
-
-class TestSectorReserve(unittest.TestCase):
-    def test_love_sector_gets_its_share_and_counts_toward_concepts(self):
-        cards = [make_scored(make_item(f"c{i:03d}", state=2, last_review_ts=1), score=5.0)
-                 for i in range(200)]
-        need = [make_scored(make_item(f"n{i}", kind="concept", deck="Concept::Statistics",
-                                      question=f"N{i}", state=2, last_review_ts=1), score=1.0)
-                for i in range(10)]
-        love = [make_scored(make_item(f"l{i}", kind="concept", deck="Concept::Game Design",
-                                      question=f"L{i}", state=2, last_review_ts=1), score=0.01)
-                for i in range(10)]
-        sectors = {"love": frozenset(s.item.card_id for s in love)}
-        plan = compose.compose_auto(cards + need + love, 40.0, 1_000_000, 0, sectors=sectors)
-        ids = plan.card_ids()
-        love_min = sum(3.0 for c in ids if c.startswith("l"))
-        concept_min = sum(3.0 for c in ids if c[0] in "nl")
-        self.assertEqual(love_min, 6.0)       # 15% of 40 = 6 min = 2 love concepts
-        self.assertEqual(concept_min, 12.0)   # 30% of 40 = 12 min, love concepts included
-        self.assertLessEqual(sum(b.est_minutes for b in plan.bundles), 40.0)

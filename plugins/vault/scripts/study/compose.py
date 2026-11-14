@@ -2,11 +2,13 @@
 
 Produces deterministic session plans for auto, request, exam, and sort modes,
 parses meaning groups, extracts vocabulary targets, and matches slot filters.
-Consumes only study.types, study.params, and the standard library.
+Consumes study.types, study.params, study.planner, and the standard library.
 """
 
 from __future__ import annotations
 
+import dataclasses
+import datetime
 import hashlib
 import re
 from collections import defaultdict
@@ -24,7 +26,8 @@ from typing import (
 )
 
 from study.params import DEFAULT_PARAMS, StudyParams
-from study.types import Bundle, Item, ScoredItem, SessionPlan, Slot
+from study import planner
+from study.types import Agenda, Block, Bundle, Item, ScoredItem, SessionPlan, Slot
 
 
 def _tiebreak(seed: int, card_id: str) -> str:
@@ -123,6 +126,50 @@ def make_session_id(mode: str, now_ts: int, seed: int, card_ids: Sequence[str]) 
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 
 
+def make_blocks(bundles: Sequence[Bundle], block_items: int) -> Tuple[Block, ...]:
+    """Cut `bundles`, in order, into blocks of at least `block_items` items (the last may be shorter).
+
+    A bundle is never split, so a block can run a few items over. Stopping a
+    session at a block boundary leaves a plan prefix done and only the tail undone.
+    """
+    blocks: List[Block] = []
+    ids: List[str] = []
+    items, est = 0, 0.0
+    for b in bundles:
+        ids.append(b.bundle_id)
+        items += len(b.slots)
+        est += b.est_minutes
+        if items >= block_items:
+            blocks.append(Block(f"k{len(blocks) + 1:02d}", tuple(ids), items, est))
+            ids, items, est = [], 0, 0.0
+    if ids:
+        blocks.append(Block(f"k{len(blocks) + 1:02d}", tuple(ids), items, est))
+    return tuple(blocks)
+
+
+def with_blocks(plan: SessionPlan, params: StudyParams) -> SessionPlan:
+    return dataclasses.replace(plan, blocks=make_blocks(plan.bundles, params.block_items))
+
+
+def fit_to_minutes(plan: SessionPlan, minutes: float, params: StudyParams = DEFAULT_PARAMS,
+                   sizing: Optional[Mapping[str, Any]] = None) -> SessionPlan:
+    """Keep the longest prefix of `plan.bundles` that fits `minutes` (always at least one bundle)."""
+    kept: List[Bundle] = []
+    total = 0.0
+    for b in plan.bundles:
+        if kept and total + b.est_minutes > minutes + 1e-9:
+            break
+        kept.append(b)
+        total += b.est_minutes
+    card_ids = [s.card_id for b in kept for s in b.slots]
+    return with_blocks(dataclasses.replace(
+        plan, bundles=tuple(kept), budget_minutes=float(minutes),
+        session_id=make_session_id(plan.mode, plan.created_ts, plan.seed, card_ids),
+        scored={cid: v for cid, v in plan.scored.items() if cid in set(card_ids)},
+        reasons={cid: v for cid, v in plan.reasons.items() if cid in set(card_ids)},
+        sizing=dict(sizing or plan.sizing)), params)
+
+
 def compose_auto(
     scored: Union[Sequence[ScoredItem], Mapping[str, ScoredItem]],
     budget_minutes: float,
@@ -130,150 +177,75 @@ def compose_auto(
     seed: int,
     params: StudyParams = DEFAULT_PARAMS,
     groups: Optional[Mapping[str, str]] = None,
-    new_today: Optional[Mapping[str, int]] = None,
-    sectors: Optional[Mapping[str, Container[str]]] = None,
+    agenda: Optional[Agenda] = None,
+    sizing: Optional[Mapping[str, Any]] = None,
 ) -> SessionPlan:
-    """Compose an auto-scheduled study session greedy by score within budget.
+    """Compose a value-first session (see study.planner) cut to `budget_minutes`.
 
-    `sectors` maps a sector name (e.g. "love") to the card ids inside it; each
-    sector in `params.sector_share` gets that share of the budget reserved.
+    The plan is the longest prefix of the ranked items that fits the budget (at
+    least one item), grouped into meaning-group bundles within a tier, then
+    delivered as blocks of about `params.block_items` items.
     """
-    if isinstance(scored, Mapping):
-        scored_list = list(scored.values())
-    else:
-        scored_list = list(scored)
-
+    scored_list = list(scored.values()) if isinstance(scored, Mapping) else list(scored)
     groups_map = groups or {}
-    new_today_map = new_today or {}
+    agenda = agenda or Agenda(ref_date=datetime.datetime.fromtimestamp(now_ts, datetime.timezone.utc).date(), checkpoints=())
+    ranked = planner.rank(scored_list, agenda, now_ts, seed, params)
 
-    candidates = [s for s in scored_list if s.score > 0]
-    candidates.sort(key=lambda s: (-s.score, _tiebreak(seed, s.item.card_id)))
+    chosen: List[planner.Ranked] = []
+    total = 0.0
+    for r in ranked:
+        cost = params.cost(r.scored.item.kind)
+        if chosen and total + cost > budget_minutes + 1e-9:
+            break
+        chosen.append(r)
+        total += cost
 
-    selected: List[ScoredItem] = []
-    chosen: set = set()
-    total_cost = 0.0
-    new_counts: Dict[str, int] = defaultdict(int)
-
-    def _take(pool: Iterable[ScoredItem], limit: float) -> float:
-        nonlocal total_cost
-        spent = 0.0
-        for s in pool:
-            if s.item.card_id in chosen:
+    # Group vocab cards that share a meaning label, but only inside one tier, so
+    # a group never pulls a lower-value card ahead of higher-value ones.
+    bundles_raw: List[Dict[str, Any]] = []
+    open_groups: Dict[Tuple[int, str], Dict[str, Any]] = {}
+    for r in chosen:
+        item = r.scored.item
+        word = vocab_word(item.question) if item.kind == "card" else None
+        label = groups_map.get(word) if word else None
+        slot_cost = params.cost(item.kind)
+        if label is not None:
+            open_bundle = open_groups.get((r.tier, label))
+            if open_bundle is not None and len(open_bundle["ids"]) < params.group_max_size:
+                open_bundle["ids"].append(item.card_id)
+                open_bundle["est"] += slot_cost
                 continue
-            cost = params.cost(s.item.kind)
-            if s.item.state == 0:
-                kind = s.item.kind
-                allowed = params.max_new_per_day.get(kind, 0) - new_today_map.get(kind, 0)
-                if new_counts[kind] >= allowed:
-                    continue
-            if spent + cost > limit + 1e-9 or total_cost + cost > budget_minutes + 1e-9:
-                continue
-            selected.append(s)
-            chosen.add(s.item.card_id)
-            spent += cost
-            total_cost += cost
-            if s.item.state == 0:
-                new_counts[s.item.kind] += 1
-        return spent
-
-    def _reserve(pred, share: float) -> None:
-        # A reserve counts what earlier phases already picked for it, so a love
-        # concept chosen first also counts toward the concept share.
-        already = sum(params.cost(s.item.kind) for s in selected if pred(s))
-        _take((s for s in candidates if pred(s)), share - already)
-
-    # Reserved shares first (sectors, then kinds; best score first), then the
-    # rest of the budget goes to the best remaining items of any kind. A share
-    # with no candidates is simply released to the general pool.
-    for sector in sorted(params.sector_share):
-        members = (sectors or {}).get(sector)
-        if members:
-            _reserve(lambda s, m=members: s.item.card_id in m,
-                     params.sector_share[sector] * budget_minutes)
-    for kind in sorted(params.min_share):
-        _reserve(lambda s, k=kind: s.item.kind == k, params.min_share[kind] * budget_minutes)
-    _take(candidates, budget_minutes)
-    selected.sort(key=lambda s: (-s.score, _tiebreak(seed, s.item.card_id)))
-
-    selected_by_id = {s.item.card_id: s for s in selected}
-
-    # Partition selected items into group bundles vs single bundles
-    # For vocab cards in groups, group them by label while preserving score order
-    group_buckets: Dict[str, List[ScoredItem]] = defaultdict(list)
-    single_items: List[ScoredItem] = []
-
-    for s in selected:
-        word = vocab_word(s.item.question) if s.item.kind == "card" else None
-        if word and word in groups_map:
-            label = groups_map[word]
-            group_buckets[label].append(s)
+            bundle = {"kind": "group", "label": label, "ids": [item.card_id], "est": slot_cost}
+            open_groups[(r.tier, label)] = bundle
         else:
-            single_items.append(s)
-
-    bundles_raw: List[Bundle] = []
-    # Create group bundles in chunks of params.group_max_size
-    for label, items in group_buckets.items():
-        chunk_size = params.group_max_size
-        for idx in range(0, len(items), chunk_size):
-            chunk = items[idx : idx + chunk_size]
-            slots = tuple(Slot(role="member", card_id=item.item.card_id) for item in chunk)
-            est = sum(params.cost(item.item.kind) for item in chunk)
-            bundles_raw.append(Bundle(bundle_id="", kind="group", slots=slots, est_minutes=est, label=label))
-
-    for s in single_items:
-        slots = (Slot(role="anchor", card_id=s.item.card_id),)
-        est = params.cost(s.item.kind)
-        bundles_raw.append(Bundle(bundle_id="", kind="single", slots=slots, est_minutes=est, label=""))
-
-    # Order bundles by round-robin over streams keyed by first slot item deck
-    # Streams are ordered by their best bundle score; score order kept inside each stream
-    streams: Dict[str, List[Bundle]] = defaultdict(list)
-    for b in bundles_raw:
-        deck = selected_by_id[b.slots[0].card_id].item.deck
-        streams[deck].append(b)
-
-    for deck, b_list in streams.items():
-        b_list.sort(key=lambda b: (-selected_by_id[b.slots[0].card_id].score, _tiebreak(seed, b.slots[0].card_id)))
-
-    # Order the stream keys by best score descending, then deck name
-    ordered_decks = sorted(
-        streams.keys(),
-        key=lambda d: (-selected_by_id[streams[d][0].slots[0].card_id].score, d),
-    )
-
-    ordered_bundles: List[Bundle] = []
-    stream_queues = [streams[d] for d in ordered_decks]
-    max_len = max((len(q) for q in stream_queues), default=0)
-    for step in range(max_len):
-        for q in stream_queues:
-            if step < len(q):
-                ordered_bundles.append(q[step])
+            bundle = {"kind": "single", "label": "", "ids": [item.card_id], "est": slot_cost}
+        bundles_raw.append(bundle)
 
     final_bundles = [
         Bundle(
             bundle_id=f"b{idx:02d}",
-            kind=b.kind,
-            slots=b.slots,
-            est_minutes=b.est_minutes,
-            label=b.label,
+            kind=b["kind"],
+            slots=tuple(Slot(role="member" if b["kind"] == "group" else "anchor", card_id=cid) for cid in b["ids"]),
+            est_minutes=b["est"],
+            label=b["label"],
         )
-        for idx, b in enumerate(ordered_bundles, 1)
+        for idx, b in enumerate(bundles_raw, 1)
     ]
-
     card_ids = [s.card_id for b in final_bundles for s in b.slots]
-    session_id = make_session_id("auto", now_ts, seed, card_ids)
-
-    return SessionPlan(
-        session_id=session_id,
+    plan = SessionPlan(
+        session_id=make_session_id("auto", now_ts, seed, card_ids),
         mode="auto",
         created_ts=now_ts,
         seed=seed,
         budget_minutes=float(budget_minutes),
         deadline_ts=None,
         bundles=tuple(final_bundles),
-        scored=selected_by_id,
+        scored={r.scored.item.card_id: r.scored for r in chosen},
         notes=(),
+        reasons={r.scored.item.card_id: r.reason for r in chosen},
+        sizing=dict(sizing or {}),
     )
+    return with_blocks(plan, params)
 
 
 def compose_request(
@@ -358,7 +330,7 @@ def compose_request(
     budget = sum(b.est_minutes for b in bundles)
     plan_scored = {cid: scored_dict[cid] for cid in all_card_ids if cid in scored_dict}
 
-    return SessionPlan(
+    return with_blocks(SessionPlan(
         session_id=session_id,
         mode="request",
         created_ts=now_ts,
@@ -368,7 +340,7 @@ def compose_request(
         bundles=tuple(bundles),
         scored=plan_scored,
         notes=tuple(notes),
-    )
+    ), params)
 
 
 def compose_exam(
@@ -443,7 +415,7 @@ def compose_exam(
     session_id = make_session_id("exam", now_ts, seed, card_ids)
     plan_scored = {s.item.card_id: s for s in selected}
 
-    return SessionPlan(
+    return with_blocks(SessionPlan(
         session_id=session_id,
         mode="exam",
         created_ts=now_ts,
@@ -453,7 +425,7 @@ def compose_exam(
         bundles=tuple(bundles),
         scored=plan_scored,
         notes=(),
-    )
+    ), params)
 
 
 def compose_sort(
@@ -463,8 +435,10 @@ def compose_sort(
     now_ts: int,
     seed: int,
     params: StudyParams = DEFAULT_PARAMS,
+    minutes: Optional[float] = None,
+    sizing: Optional[Mapping[str, Any]] = None,
 ) -> SessionPlan:
-    """Compose a fast sorting pass over new cards."""
+    """Compose a fast sorting pass over new cards, cut to `minutes` when given."""
     candidates = [
         it
         for it in items
@@ -476,6 +450,15 @@ def compose_sort(
 
     if limit is not None:
         candidates = candidates[:limit]
+    if minutes is not None:
+        kept, total = [], 0.0
+        for it in candidates:
+            cost = params.cost(it.kind)
+            if kept and total + cost > minutes + 1e-9:
+                break
+            kept.append(it)
+            total += cost
+        candidates = kept
 
     bundles = [
         Bundle(
@@ -492,7 +475,7 @@ def compose_sort(
     session_id = make_session_id("sort", now_ts, seed, card_ids)
     budget = sum(b.est_minutes for b in bundles)
 
-    return SessionPlan(
+    return with_blocks(SessionPlan(
         session_id=session_id,
         mode="sort",
         created_ts=now_ts,
@@ -502,4 +485,6 @@ def compose_sort(
         bundles=tuple(bundles),
         scored={},
         notes=(),
-    )
+        reasons={it.card_id: "new (sort pass)" for it in candidates},
+        sizing=dict(sizing or {}),
+    ), params)

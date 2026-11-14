@@ -33,6 +33,7 @@ from srs.db import SpacedRepetitionStore
 from study import agenda as ag
 from study import compose as cp
 from study import ledger
+from study import planner
 from study import rating as rt
 from study import sessions as ss
 from study import store as st
@@ -112,9 +113,12 @@ class Context:
             return {}
         return cp.parse_meaning_groups(path.read_text(encoding="utf-8"))
 
-    def new_today(self) -> Dict[str, int]:
-        start, end = day_bounds(self.now_ts)
-        return ss.new_cards_introduced(self.store, start, end)
+    def sized(self, requested: Optional[float]) -> Tuple[float, Dict[str, Any]]:
+        """Plan minutes: the smaller of `requested` (None for no budget) and the
+        median actual minutes of recent sessions that committed a grade."""
+        with self.store.get_connection() as conn:
+            recent = planner.recent_session_minutes(conn, self.params)
+        return planner.size_minutes(requested, recent, self.params)
 
     def intent(self) -> Dict[str, Any]:
         return ag.load_daily_intent(self.vault, self.today)
@@ -134,19 +138,10 @@ class Context:
             return budget, "daily-note"
         return self.params.default_budget_minutes, "default"
 
-    def sectors(self, items, agenda) -> Dict[str, frozenset]:
-        out: Dict[str, frozenset] = {}
-        for cpnt in agenda.checkpoints:
-            if cpnt.sector == "need":
-                continue
-            ids = frozenset(i.card_id for i in items if ag.item_in_scope(i, cpnt.covers))
-            out[cpnt.sector] = out.get(cpnt.sector, frozenset()) | ids
-        return out
-
-    def auto_plan(self, items, agenda, scored, minutes: float, seed: int) -> SessionPlan:
+    def auto_plan(self, items, agenda, scored, requested: float, seed: int) -> SessionPlan:
+        minutes, sizing = self.sized(requested)
         return cp.compose_auto(scored, minutes, self.now_ts, seed, self.params,
-                               groups=self.groups(), new_today=self.new_today(),
-                               sectors=self.sectors(items, agenda))
+                               groups=self.groups(), agenda=agenda, sizing=sizing)
 
     def read_meta(self, key: str) -> Optional[str]:
         with self.store.get_connection() as conn:
@@ -235,6 +230,7 @@ def plan_payload(ctx: Context, plan: SessionPlan, agenda=None) -> Dict[str, Any]
                 "question": row.get("question"),
                 "answer": row.get("answer"),
                 "new": row.get("reps", 0) == 0,
+                "reason": plan.reasons.get(s.card_id),
                 "score": None if si is None else round(si.score, 6),
                 "recall_now": None if si is None else round(si.recall_now, 4),
             })
@@ -249,6 +245,9 @@ def plan_payload(ctx: Context, plan: SessionPlan, agenda=None) -> Dict[str, Any]
         "deadline_ts": plan.deadline_ts,
         "counts": by_kind,
         "bundles": bundles,
+        "blocks": [{"block_id": k.block_id, "bundle_ids": list(k.bundle_ids), "items": k.items,
+                    "est_minutes": round(k.est_minutes, 2)} for k in plan.blocks],
+        "sizing": plan.sizing,
         "notes": list(plan.notes),
     }
     if agenda is not None:
@@ -299,6 +298,7 @@ def cmd_compose(args) -> Dict[str, Any]:
     committed = ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
     minutes, source = ctx.budget(args.minutes)
+    sized, sizing = ctx.sized(None if args.mode == "sort" else minutes)
     if args.mode == "auto":
         plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed)
     elif args.mode == "request":
@@ -309,13 +309,16 @@ def cmd_compose(args) -> Dict[str, Any]:
         plan = cp.compose_request(scored, anchor_id, slots, args.per_slot, args.rounds,
                                   ctx.now_ts, args.seed, ctx.params,
                                   scopes=ctx.scopes(items, agenda), groups=ctx.groups())
+        plan = cp.fit_to_minutes(plan, sized, ctx.params, sizing)
     elif args.mode == "exam":
         if not args.pursuit:
             raise CommandError("--pursuit is required for --mode exam")
         scope = resolve_pursuit_scope(ctx, items, agenda, args.pursuit)
-        plan = cp.compose_exam(scored, scope, minutes, ctx.now_ts, args.seed, ctx.params)
+        plan = cp.compose_exam(scored, scope, sized, ctx.now_ts, args.seed, ctx.params)
+        plan = dataclasses.replace(plan, sizing=sizing)
     else:
-        plan = cp.compose_sort(items, args.deck, args.limit, ctx.now_ts, args.seed, ctx.params)
+        plan = cp.compose_sort(items, args.deck, args.limit, ctx.now_ts, args.seed, ctx.params,
+                               minutes=sized, sizing=sizing)
     if not plan.bundles:
         raise CommandError("nothing to study for this request")
     ss.save_session(ctx.store, plan)
@@ -504,7 +507,8 @@ def cmd_cockpit(args) -> Dict[str, Any]:
     upcoming = [c for c in agenda.checkpoints if (c.start - ctx.today).days >= 0]
     nxt = f" · next checkpoint: {upcoming[0].event} ({upcoming[0].start.isoformat()})" if upcoming else ""
     body = " · ".join(parts) if parts else "nothing due"
-    line = f"**Study** (~{payload['est_minutes']:.0f} of {minutes:.0f} retrieval min): {body}{nxt}"
+    planned = payload["sizing"].get("minutes", minutes)
+    line = f"**Study** (~{payload['est_minutes']:.0f} of {planned:.0f} retrieval min): {body}{nxt}"
     if source == "default":
         line += " · default budget"
     output = ctx.intent()["output"]
@@ -743,7 +747,9 @@ def _first_line(text: str, limit: int = 140) -> str:
 def cmd_sort(args) -> Dict[str, Any]:
     ctx = Context(args)
     items = st.load_items(ctx.store)
-    plan = cp.compose_sort(items, args.deck, args.limit, ctx.now_ts, args.seed, ctx.params)
+    sized, sizing = ctx.sized(None)
+    plan = cp.compose_sort(items, args.deck, args.limit, ctx.now_ts, args.seed, ctx.params,
+                           minutes=sized, sizing=sizing)
     if not plan.bundles:
         raise CommandError(f"no new cards in decks starting with {args.deck!r}")
     ss.save_session(ctx.store, plan)

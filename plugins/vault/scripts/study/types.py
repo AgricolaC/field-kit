@@ -110,6 +110,16 @@ class Bundle:
 
 
 @dataclass(frozen=True)
+class Block:
+    """About `block_items` items in plan order: the unit a session can stop at."""
+
+    block_id: str
+    bundle_ids: Tuple[str, ...]
+    items: int
+    est_minutes: float
+
+
+@dataclass(frozen=True)
 class SessionPlan:
     session_id: str
     mode: str                       # one of MODES
@@ -120,6 +130,9 @@ class SessionPlan:
     bundles: Tuple[Bundle, ...]
     scored: Dict[str, ScoredItem] = field(default_factory=dict)  # card_id -> breakdown
     notes: Tuple[str, ...] = ()     # deterministic notes, e.g. "anchor has no matching slot items"
+    blocks: Tuple[Block, ...] = ()  # ordered blocks of ~20 items; stopping at a boundary drops only the tail
+    reasons: Dict[str, str] = field(default_factory=dict)  # card_id -> why it is in the plan, where it sits
+    sizing: Dict[str, Any] = field(default_factory=dict)   # how the plan's minutes were chosen
 
     def card_ids(self) -> Tuple[str, ...]:
         return tuple(s.card_id for b in self.bundles for s in b.slots)
