@@ -249,6 +249,8 @@ class RotatingStream:
 
     def __init__(self, path, max_bytes=2*1024*1024, backups=2):
         self._handler = logging.handlers.RotatingFileHandler(path, maxBytes=max_bytes, backupCount=backups, encoding='utf-8')
+        # Local time on every line, or errors cannot be matched to sleep/wake.
+        self._handler.setFormatter(logging.Formatter('%(asctime)s %(message)s', '%Y-%m-%d %H:%M:%S'))
         self._buffer = ''
         self._lock = threading.Lock()
 
@@ -319,6 +321,42 @@ def launchagent(vault, python=sys.executable, *, config=None):
 
 
 
+def retry_delay(error, failures):
+    """Seconds to wait after `failures` consecutive maintenance errors.
+
+    A network error (timeout, reset, 5xx, 429) retries after 2 s, doubling to
+    30 s, so a long poll killed by sleep or a dropped connection costs seconds,
+    not a fixed 30 s on top of the 40 s read timeout. Other errors wait 30 s.
+    """
+    from pulse_telegram import is_transient
+    return min(30, 2**failures) if is_transient(error) else 30
+
+
+def maintenance(vault, config, bot, stop, wake):
+    """Catch-up after start or wake, otherwise the Telegram long poll."""
+    if bot:
+        try:
+            bot.controls()
+        except Exception:
+            print('Pulse: Telegram controls unavailable; retry on restart.',file=sys.stderr)
+    failures = 0
+    while not stop.is_set():
+        try:
+            if wake.is_set():
+                wake.clear()
+                catch_up(vault,config,bot)
+            elif bot:
+                bot.poll()
+            else:
+                stop.wait(30)
+            failures = 0
+        except Exception as error:
+            failures += 1
+            delay = retry_delay(error, failures)
+            print(f'Pulse maintenance unavailable: {type(error).__name__}; retry in {delay}s',file=sys.stderr)
+            stop.wait(delay)
+
+
 def run(vault, config):
     """One process lock; heartbeat never waits on HTTP, Whisper, or catch-up jobs."""
     from pulse_telegram import Telegram, HTTPTransport, keychain_token
@@ -348,25 +386,7 @@ def _run(vault, config, Telegram, HTTPTransport, keychain_token):
         bot = Telegram(vault,config['chat_ids'],HTTPTransport(token)) if token else None
         if config['chat_ids'] and not token:
             print('Pulse: Keychain token absent; Telegram disabled.',file=sys.stderr)
-        def maintenance():
-            if bot:
-                try:
-                    bot.controls()
-                except Exception:
-                    print('Pulse: Telegram controls unavailable; retry on restart.',file=sys.stderr)
-            while not stop.is_set():
-                try:
-                    if wake.is_set():
-                        wake.clear()
-                        catch_up(vault,config,bot)
-                    elif bot:
-                        bot.poll()
-                    else:
-                        stop.wait(30)
-                except Exception as error:
-                    print('Pulse maintenance unavailable: '+type(error).__name__,file=sys.stderr)
-                    stop.wait(30)
-        worker = threading.Thread(target=maintenance,daemon=True)
+        worker = threading.Thread(target=maintenance,args=(vault,config,bot,stop,wake),daemon=True)
         worker.start()
         def shutdown(*_): stop.set()
         for sig in (signal.SIGINT,signal.SIGTERM):

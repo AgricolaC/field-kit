@@ -2,23 +2,27 @@
 from __future__ import annotations
 
 import datetime as dt
+import http.client
 import importlib.util
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPSHandler, Request, build_opener
 
 import pulse_store as store
 
 MAX_ATTEMPTS = 3            # non-transient failures per update before quarantine
 MAX_TRANSIENT_ATTEMPTS = 100  # network/5xx/429/timeouts: explicit safety cap, separate budget
+CONNECT_TIMEOUT = 5         # per address; a TCP handshake to api.telegram.org takes ~0.05 s
+READ_TIMEOUT = 40           # getUpdates holds the request open for up to 25 s
 
 
 class TelegramError(RuntimeError):
@@ -162,6 +166,51 @@ def keychain_token():
         return None
 
 
+def connect_ipv4_first(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+    """socket.create_connection, but IPv4 first and CONNECT_TIMEOUT per address.
+
+    Measured 2026-11-15 on the home network: 4/40 (curl) and 7/24 (Python) IPv6
+    connections to api.telegram.org never completed, against 0/64 over IPv4.
+    create_connection tries IPv6 first and waits the full read timeout before
+    falling back, so about one poll in ten stalled 40 s without any log line.
+    IPv6 stays as the fallback for IPv6-only networks. The socket keeps
+    `timeout` for the TLS handshake and the long-poll read.
+    """
+    host, port = address
+    candidates = sorted(socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM), key=lambda info: info[0] != socket.AF_INET)
+    error = None
+    for family, kind, proto, _, sockaddr in candidates:
+        sock = socket.socket(family, kind, proto)
+        try:
+            sock.settimeout(CONNECT_TIMEOUT)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+        except OSError as exc:
+            sock.close()
+            error = exc
+            continue
+        sock.settimeout(socket.getdefaulttimeout() if timeout is socket._GLOBAL_DEFAULT_TIMEOUT else timeout)
+        return sock
+    raise error if error is not None else OSError(f'no address for {host}')
+
+
+class IPv4FirstHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # CPython's own seam for replacing socket.create_connection.
+        self._create_connection = connect_ipv4_first
+
+
+class IPv4FirstHTTPSHandler(HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(IPv4FirstHTTPSConnection, req, context=self._context)
+
+
+# A subclass of HTTPSHandler replaces build_opener's default HTTPS handler.
+OPENER = build_opener(IPv4FirstHTTPSHandler)
+
+
 class HTTPTransport:
     def __init__(self, token):
         self._token = token
@@ -169,7 +218,7 @@ class HTTPTransport:
     def call(self, method, payload):
         request = Request(f'https://api.telegram.org/bot{self._token}/{method}', data=json.dumps(payload).encode(), headers={'Content-Type':'application/json'})
         try:
-            with urlopen(request, timeout=40) as response:
+            with OPENER.open(request, timeout=READ_TIMEOUT) as response:
                 data = json.load(response)
         except HTTPError as error:
             # Never chain: urllib messages for other failures may carry the URL.
@@ -183,7 +232,7 @@ class HTTPTransport:
         return data['result']
 
     def download(self, path):
-        with urlopen(f'https://api.telegram.org/file/bot{self._token}/{path}', timeout=40) as response:
+        with OPENER.open(f'https://api.telegram.org/file/bot{self._token}/{path}', timeout=READ_TIMEOUT) as response:
             return response.read()
 
 
