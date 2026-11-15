@@ -211,7 +211,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_sleep_prefill_requires_next_wake_and_reads_single_canonical_health_target(self):
         store.initialize(self.v);store.point(self.v,ts('08'),'awake')
-        store.power(self.v,[{'event_ts':ts('23'),'event_type':'Sleep','source_line':'sleep'}])
+        store.point(self.v,ts('23'),'sleep')
         self.assertIsNone(self.debrief.prefill(self.v,DAY)['sleep-time'])
         store.point(self.v,ts('08','2026-11-13'),'awake')
         health=self.v/'60_Projects/health/PURSUIT.md';health.parent.mkdir(parents=True)

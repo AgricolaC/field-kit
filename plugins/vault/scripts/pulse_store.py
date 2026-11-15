@@ -419,8 +419,13 @@ def update_note(vault, path, transform, attempts=4):
         return rewrite_note(path, transform, attempts)
 
 
+POINT_KINDS = ('awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'voice_dump', 'rest_declared')
+# Sources /undo may remove. Voice receipts and CLI/debrief writes are never undone from Telegram.
+UNDOABLE_SOURCES = ('telegram_button', 'telegram_backfill')
+
+
 def point(vault, timestamp, kind, source='cli', payload=None, external_key=None):
-    if kind not in ('awake', 'hard_work_start', 'off_the_rails', 'done', 'voice_dump', 'rest_declared'):
+    if kind not in POINT_KINDS:
         raise ValueError('Unknown Point Event kind')
     day = dt.datetime.fromtimestamp(timestamp).date().isoformat() if kind == 'awake' else waking_day(vault, timestamp)
     with writer(vault) as db:
@@ -431,6 +436,39 @@ def point(vault, timestamp, kind, source='cli', payload=None, external_key=None)
             # the same transaction so no reader sees a half-moved day.
             relabel_window(db, [timestamp])
     return day
+
+
+def undo_last(vault, token, is_frozen=None):
+    """Delete the newest Telegram-logged Point Event; a backfilled span or night goes as one.
+
+    Idempotent per `token` (the /undo update): a retried /undo returns its first
+    result instead of deleting a second event. Returns the removed rows oldest
+    first, or [] when nothing is left. Raises ValueError, writing nothing, when
+    the event belongs to a day whose note `is_frozen(day)` reports frozen.
+    """
+    key = 'undo:' + token
+    with writer(vault) as db:
+        seen = db.execute('SELECT value FROM pulse_state WHERE key=?', (key,)).fetchone()
+        if seen:
+            return json.loads(seen[0])
+        marks = ','.join('?' * len(UNDOABLE_SOURCES))
+        last = db.execute(f"SELECT external_key FROM point_events WHERE source IN ({marks}) AND external_key LIKE 'telegram:%' "
+                          'ORDER BY id DESC LIMIT 1', UNDOABLE_SOURCES).fetchone()
+        removed = []
+        if last:
+            # One message is one group: `telegram:<uid>` or its `:start`/`:end`/`:sleep`/`:wake` halves.
+            group = 'telegram:' + last[0].split(':')[1]
+            rows = db.execute('SELECT id,event_ts,event_kind,waking_day FROM point_events WHERE external_key=? OR external_key LIKE ? ORDER BY event_ts',
+                              (group, group + ':%')).fetchall()
+            removed = [dict(r) for r in rows]
+            frozen = sorted({r['waking_day'] for r in removed if is_frozen and is_frozen(r['waking_day'])})
+            if frozen:
+                raise ValueError(f"the last event belongs to frozen day {', '.join(frozen)}; correct it in the debrief")
+            db.executemany('DELETE FROM point_events WHERE id=?', [(r['id'],) for r in removed])
+            # A removed Awake was a wake boundary: the session it owned moves back.
+            relabel_window(db, [r['event_ts'] for r in removed if r['event_kind'] == 'awake'])
+        db.execute('INSERT INTO pulse_state(key,value) VALUES(?,?)', (key, json.dumps(removed)))
+    return removed
 
 
 def power(vault, events):
@@ -519,7 +557,7 @@ def validate_span(vault, start_ts, end_ts, *, max_ts=None):
     if start_day != end_day:
         raise ValueError(f'Span crosses waking days ({start_day} to {end_day})')
     for event in snapshot(vault)['point_events']:
-        if event['event_kind'] in ('awake', 'off_the_rails') and start_ts < event['event_ts'] < end_ts:
+        if event['event_kind'] in ('awake', 'sleep', 'off_the_rails') and start_ts < event['event_ts'] < end_ts:
             stamp = dt.datetime.fromtimestamp(event['event_ts']).strftime('%H:%M')
             raise ValueError(f"Span crosses existing {event['event_kind']} event at {stamp}")
     return start_day

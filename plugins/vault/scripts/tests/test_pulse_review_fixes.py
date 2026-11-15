@@ -109,7 +109,7 @@ class SurgicalPrefillTests(unittest.TestCase):
         store.point(self.v, ts('08'), 'awake')
         store.point(self.v, ts('09'), 'hard_work_start')
         store.point(self.v, ts('12'), 'done')
-        store.power(self.v, [{'event_ts': ts('23'), 'event_type': 'Sleep', 'source_line': 'sleep'}])
+        store.point(self.v, ts('23'), 'sleep')
         store.point(self.v, ts('08', '2026-11-13'), 'awake')
 
     def test_comment_rich_note_with_confirmed_values_is_byte_identical(self):

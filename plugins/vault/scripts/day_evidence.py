@@ -118,11 +118,54 @@ def off_pc_spans(points):
         if event['event_kind'] == 'hard_work_start':
             if start is None:
                 start = event
-        elif event['event_kind'] in ('done','off_the_rails','awake') and start:
+        elif event['event_kind'] in ('done','off_the_rails','awake','sleep') and start:
             if event['event_kind'] == 'done' and event['waking_day'] == start['waking_day']:
                 spans.append({'start':start['event_ts'],'end':event['event_ts'],'source':f"activity.sqlite:point_events:{start['id']},{event['id']}", 'waking_day':start['waking_day']})
             start = None
     return spans
+
+
+MAX_NIGHT_SECONDS = 18*3600
+MAX_DAY_SECONDS = 36*3600
+
+
+def _local_day(ts):
+    return dt.datetime.fromtimestamp(ts).date().isoformat()
+
+
+def operator_wakes(points):
+    """First Awake tap of each calendar date. Mac power/idle evidence never counts."""
+    first = {}
+    for ts in sorted(p['event_ts'] for p in points if p['event_kind'] == 'awake'):
+        first.setdefault(_local_day(ts), ts)
+    return sorted(first.values())
+
+
+def operator_sleep(points, day):
+    """Wake, sleep and prior-night hours for `day` from Awake/Sleep taps or statements only.
+
+    Mac `Sleep`/`UserWake` and idle gaps decide which Waking Day activity belongs
+    to; they never produce these values. `wake` is the first Awake tap on the date.
+    `sleep` is the last Sleep tap before the next date's first Awake (both within
+    36 h), so a nap earlier that day does not count. `sleep_hours` runs from the
+    last Sleep tap before `wake` (within 18 h, no Awake between) to `wake`: time
+    from phone down to out of bed, not measured sleep. Missing taps stay None.
+    """
+    wakes = operator_wakes(points)
+    sleeps = sorted(p['event_ts'] for p in points if p['event_kind'] == 'sleep')
+    awakes = sorted(p['event_ts'] for p in points if p['event_kind'] == 'awake')
+    wake = next((w for w in wakes if _local_day(w) == day), None)
+    out = {'wake': wake, 'sleep': None, 'sleep_hours': None}
+    if wake is None:
+        return out
+    following = next((w for w in wakes if w > wake), None)
+    if following is not None and following-wake <= MAX_DAY_SECONDS:
+        night = [t for t in sleeps if wake < t < following]
+        out['sleep'] = night[-1] if night else None
+    before = [t for t in sleeps if wake-MAX_NIGHT_SECONDS <= t < wake]
+    if before and not any(before[-1] < t < wake for t in awakes):
+        out['sleep_hours'] = round((wake-before[-1])/3600, 1)
+    return out
 
 
 def union_seconds(intervals):
@@ -483,6 +526,14 @@ def bounded(packet):
     return packet
 
 
+def body_day(all_points, points, day):
+    """Tap-only sleep/wake and joint times for one day; empty when nothing was tapped."""
+    night = operator_sleep(all_points, day)
+    clock = lambda ts: dt.datetime.fromtimestamp(ts).strftime('%H:%M') if ts is not None else None
+    joints = [clock(p['event_ts']) for p in sorted(points, key=lambda p: p['event_ts']) if p['event_kind'] == 'joint' and p['waking_day'] == day]
+    return {'wake':clock(night['wake']),'sleep':clock(night['sleep']),'sleep_hours':night['sleep_hours'],'joints':joints}
+
+
 def compile_evidence(vault, start=None, end=None, *, mode='wake', today=None, as_of=None):
     vault = Path(vault)
     first,last = resolve_window(vault,start,end,mode,today)
@@ -552,7 +603,8 @@ def compile_evidence(vault, start=None, end=None, *, mode='wake', today=None, as
               'power_events':[e for e in data['power_events'] if start_ts<=e['event_ts']<end_ts],
               'horizon':horizon,'intent':{day:{'study-output':fm.get('study-output'),'status':fm.get('status')} for day,fm,_ in notes},
               'rationalization_matches':matches,
-              'contradictions':contradictions(notes,spans,points,wakes,edits,reviews,offpc,horizon,as_of,voice,pursuit_terms(vault)),
+              'body':{day:body_day(data['point_events'],points,day) for day,_,_ in notes},
+              'contradictions':contradictions(notes,spans,points,operator_wakes(data['point_events']),edits,reviews,offpc,horizon,as_of,voice,pursuit_terms(vault)),
               'voice_issues':issues,
               'actuals':span_actuals(spans,offpc,retrieved,edits,domains),
               'patterns':{'longest_break_days':habit_breaks,'off_the_rails':sum(p['event_kind']=='off_the_rails' for p in points)},
