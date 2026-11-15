@@ -13,12 +13,15 @@ Validates:
    The field-kit root shipped that for two weeks and nobody noticed, because
    the reference resolved on disk and the earlier checks only ask that.
 """
+import os
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-INSTRUCTION_FILES = [ROOT / "AGENTS.md", ROOT / "CLAUDE.md", ROOT / "learnings.md"]
+sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts" / "lib"))
+import global_install  # noqa: E402
+INSTRUCTION_FILES = [ROOT / "AGENTS.md", ROOT / "CLAUDE.md", ROOT / "learnings.md", ROOT / "rules" / "global.md"]
 POINTER_FILES = [ROOT / "CLAUDE.md", ROOT / "plugins" / "factory" / "template" / "CLAUDE.md"]
 
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
@@ -121,6 +124,21 @@ def check_file_refs(doc_path: Path):
     return bad
 
 
+def check_global_links() -> int:
+    """The global rules only reach other repositories through these links.
+
+    FIELD_KIT_HOME points the check at another home, for tests."""
+    home = Path(os.environ.get("FIELD_KIT_HOME", Path.home()))
+    root = global_install.clone_root(ROOT)
+    bad = 0
+    for problem in global_install.check(root, home).problems:
+        bad += fail(f"global link: {problem}")
+    idle = global_install.codex_idle_days(home)
+    if idle is not None and idle > global_install.CODEX_IDLE_DAYS:
+        warn(f"no Codex session in {idle} days; Codex support is due for removal (ADR-0032)")
+    return bad
+
+
 def main():
     total_bad = 0
     checked = 0
@@ -130,6 +148,7 @@ def main():
             checked += 1
     for doc in POINTER_FILES:
         total_bad += check_pointer(doc)
+    total_bad += check_global_links()
 
     if total_bad:
         return 1
