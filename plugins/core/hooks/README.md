@@ -16,7 +16,7 @@ The single denylist of POSIX ERE patterns lives in `dangerous-patterns.txt`.
 | Claude Code | `~/.claude/settings.json` | `PreToolUse` matcher `Bash` | `deny-dangerous.sh`, exit 2 |
 | Codex | `~/.codex/hooks.json` | `PreToolUse` matcher `Bash` | `deny-dangerous.sh`, exit 2 |
 | Cursor | `~/.cursor/hooks.json` | `beforeShellExecution` | `deny-dangerous.sh cursor` (`failClosed: false`) |
-| Antigravity (per-project) | `.agents/hooks.json` (per-repo only; no global hook config supported) | `PreToolUse` matcher `run_command` | `deny-dangerous.sh antigravity` (`{"decision":"deny",...}`, exit 0) |
+| Antigravity | `~/.gemini/config/plugins/field-kit/hooks.json`, a global plugin linked by `bin/setup-global` from `harness/antigravity/` | `PreToolUse` matcher `run_command` | `deny-dangerous.sh antigravity` (`{"decision":"deny",...}`, exit 0; safe commands get `"ask"`) |
 | Grok | Claude/Cursor compat or `~/.grok/hooks/*.json` | `PreToolUse` | `deny-dangerous.sh` (`.toolInput.command`) |
 | OpenCode | `~/.config/opencode/plugins/command-guard.ts` | `tool.execute.before` | Adapter throws `Error` |
 | Pi | `~/.pi/agent/extensions/command-guard.ts` | `pi.on("tool_call")` | Adapter returns `{block:true}` |
@@ -55,6 +55,7 @@ The sub-agent gate is currently **Claude-Code-only**. Neither Codex nor Antigrav
 
 ## Hard-Won Gotchas
 
+- **Antigravity `allow` Auto-Approves:** Antigravity's PreToolUse has no "no opinion" answer. `{"decision":"allow"}` runs the command without the user's review, whatever their permission preset. The guard answers `"ask"` for safe commands, which hands the call back to Antigravity's normal permission flow and its Always Allow grants.
 - **Antigravity Non-Zero Return Code Is Fatal:** In Antigravity/ACP harnesses, non-zero exit codes are treated as hook execution crashes (`"External hook 'deny-dangerous' failed to execute"`), blocking all tool use. Antigravity requires exit 0 with JSON `{"decision":"allow"}` or `{"decision":"deny","reason":"..."}`.
 - **Codex Trust Hash Pinning:** Hook edits in `~/.codex/hooks.json` invalidate trust hashes pinned in `~/.codex/config.toml` (`[hooks.state]`). Run `/hooks` in Codex to re-trust, or pass `--dangerously-bypass-hook-trust` in CI scripts.
 - **Cursor `failClosed: false`:** Cursor background/worker hosts cannot run hook scripts; setting `failClosed: true` bricks all shell commands in those contexts. Keep `failClosed: false`.

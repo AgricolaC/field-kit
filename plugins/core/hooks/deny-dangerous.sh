@@ -7,7 +7,7 @@
 #   Claude Code  ~/.claude/settings.json  PreToolUse (matcher Bash)
 #   Codex        ~/.codex/hooks.json      PreToolUse (matcher Bash)
 #   Cursor       ~/.cursor/hooks.json     beforeShellExecution (arg: cursor)
-#   Antigravity  .agents/hooks.json       PreToolUse (matcher run_command, arg: antigravity)
+#   Antigravity  ~/.gemini/config/plugins/field-kit/hooks.json  PreToolUse (matcher run_command, arg: antigravity)
 #
 # stdin:  hook JSON. Claude/Codex put the command at .tool_input.command,
 #         Cursor at .command, Antigravity at .toolCall.args.CommandLine.
@@ -16,7 +16,7 @@
 #         "antigravity" mode -> {"decision":"deny","reason":...} JSON on stdout, exit 0.
 # Allow:  default mode       -> exit 0, silent.
 #         "cursor" mode      -> {"permission":"allow"} on stdout.
-#         "antigravity" mode -> {"decision":"allow"} on stdout.
+#         "antigravity" mode -> {"decision":"ask"} on stdout (never "allow": it auto-approves).
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 
@@ -36,7 +36,11 @@ allow() {
   if [ "$MODE" = "cursor" ]; then
     printf '{"permission":"allow"}\n'
   elif [ "$MODE" = "antigravity" ]; then
-    printf '{"decision":"allow"}\n'
+    # Antigravity has no "no opinion" answer, and "allow" auto-approves the
+    # command past the user's own review setting. "ask" hands the decision
+    # back to Antigravity's normal permission flow, which respects the
+    # user's Always Allow grants.
+    printf '{"decision":"ask"}\n'
   fi
   exit 0
 }
