@@ -43,6 +43,11 @@ not require a process step for every request.
 - **Implementer thread continuity**: When verification or review uncovers defects in an implementer's work, route remediation findings back to the existing implementer subagent/thread rather than spawning a replacement agent. The implementer retains the working tree, mental model, and context of its changes. Spawning a fresh subagent for repair leads to context severance, duplicate codebase exploration, and diff explosion.
 - **Reviewer isolation**: Code reviews, spec compliance audits, and re-reviews must be performed by an independent agent with fresh context (never self-reviewed or biased by implementer dialogue).
 
+## Delegation plan
+
+- Before the first spawn, write the plan file the sub-agent gate matches against, and tag each spawn with its role. The format is in `plugins/core/hooks/README.md`. The first spawn's permission prompt carries the whole plan, so the user approves the plan once.
+- One worker per write scope. Two workers writing the same path is the failure to design out.
+
 ## Model choice
 
 - Use the model the user names for a role; otherwise inherit the current model.

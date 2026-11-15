@@ -31,6 +31,20 @@ _Avoid_: Pseudo-keys such as `router-exempt:` that silence repo linters while st
 **Clean seam**: Clear boundary between global/project execution context and private domain stores. Project codebases do not store personal pursuits or life tracking; vault operations route via `plugins/vault` to the Obsidian Vault (`~/Documents/Obsidian Vault`).
 _Avoid_: Leaking private life atlas state or FSRS internal algorithms into general project instructions.
 
-**Universal agent kernel**: The minimal machine-wide contract (<60 lines) defining inviolable invariants, safety hooks, and routing principles across all harnesses.
+**Universal agent kernel**: The minimal machine-wide contract in `rules/global.md`, loaded in every harness through a symlink, defining inviolable invariants and routing principles.
 _Avoid_: Loading domain-specific directories or narrative post-mortem lore into root instructions.
 
+**Coordinator**: The session the user talks to. It writes plans and briefs, and does the synthesis.
+_Avoid_: Orchestrator as a separate role; a coordinator that does the workers' reading itself.
+
+**Worker**: A sub-agent that executes one brief and returns evidence or a diff, never conclusions.
+_Avoid_: Worker summaries treated as findings.
+
+**Reviewer**: A persistent adversarial sub-agent, from another model family where possible, whose memory is its own review log.
+_Avoid_: Calling a worker that runs tests a reviewer.
+
+**Plan file**: The approved list of roles, models, write scopes and deliverables that `ask-subagent.sh` matches each spawn against.
+_Avoid_: A plan stated only in chat.
+
+**Blind pass**: The first half of a review, over files only, before the reviewer reads any coordination chat.
+_Avoid_: Reading the chat first and calling the review independent.

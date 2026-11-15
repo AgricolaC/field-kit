@@ -36,11 +36,14 @@ check() { # $1 = expected: block|allow, $2 = command string
     echo "FAIL [cursor] expected=$expected got=$verdict : $cmd"
   fi
 
-  # Antigravity shape: .toolCall.args.CommandLine, block = {"decision":"deny"}
+  # Antigravity shape: .toolCall.args.CommandLine, block = {"decision":"deny"}.
+  # A safe command must come back "ask", never "allow": Antigravity treats
+  # "allow" as auto-approval and would skip the user's own review setting.
   out=$(jq -cn --arg c "$cmd" '{"toolCall":{"name":"run_command","args":{"CommandLine":$c,"Cwd":"/tmp"}}}' | "$GUARD" antigravity 2>/dev/null)
   case "$out" in
     *'"deny"'*) verdict="block" ;;
-    *'"allow"'*) verdict="allow" ;;
+    *'"decision":"ask"'*) verdict="allow" ;;
+    *'"allow"'*) verdict="auto-approved" ;;
     *) verdict="invalid-output" ;;
   esac
   if [ "$verdict" = "$expected" ]; then

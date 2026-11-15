@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+REQUIRED_GUARDS = ("deny-dangerous.sh", "ask-subagent.sh")
 
 
 def fail(msg):
@@ -53,9 +54,39 @@ def main():
             elif not os.access(path, os.X_OK):
                 bad += fail(f"{hooks_file.relative_to(ROOT)}: hook script is not executable: {script}")
 
+    # Antigravity runs each command from the directory holding hooks.json.
+    antigravity_hooks = ROOT / "harness" / "antigravity" / "hooks.json"
+    try:
+        antigravity = json.loads(antigravity_hooks.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        bad += fail(f"{antigravity_hooks.relative_to(ROOT)} is unreadable: {exc}")
+        antigravity = {}
+    for command in commands(antigravity):
+        found += 1
+        path = antigravity_hooks.parent / command.split()[0]
+        if not path.is_file():
+            bad += fail(f"{antigravity_hooks.relative_to(ROOT)}: no such hook script: {command.split()[0]}")
+        elif not os.access(path, os.X_OK):
+            bad += fail(f"{antigravity_hooks.relative_to(ROOT)}: hook script is not executable: {command.split()[0]}")
+
+    # A guard AGENTS.md promises must be wired in every harness it lists.
+    claude_core = ROOT / "plugins" / "core" / "hooks" / "hooks.json"
+    try:
+        claude = json.loads(claude_core.read_text())
+    except (OSError, json.JSONDecodeError):
+        claude = {}
+    wired = {
+        "Claude Code": " ".join(commands(claude)),
+        "Antigravity": " ".join(commands(antigravity)),
+    }
+    for harness, text in wired.items():
+        for guard in REQUIRED_GUARDS:
+            if guard not in text:
+                bad += fail(f"{harness} does not run {guard}; AGENTS.md promises it in every harness")
+
     if bad:
         return 1
-    print(f"check-hooks: {found} hook command(s) resolve")
+    print(f"check-hooks: {found} hook command(s) resolve; guards wired in {len(wired)} harnesses")
     return 0
 
 

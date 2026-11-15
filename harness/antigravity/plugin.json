@@ -1,0 +1,5 @@
+{
+  "name": "field-kit",
+  "displayName": "field-kit",
+  "description": "Machine-wide rules and fail-closed guards from ~/dev/field-kit. Installed by bin/setup-global; every file is a link into the clone."
+}

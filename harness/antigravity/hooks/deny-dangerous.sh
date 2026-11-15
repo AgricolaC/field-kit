@@ -1,0 +1,1 @@
+../../../plugins/core/hooks/deny-dangerous.sh
