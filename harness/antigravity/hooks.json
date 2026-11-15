@@ -12,5 +12,31 @@
         ]
       }
     ]
+  },
+  "subagent-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "swarm|.*subagent.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/ask-subagent.sh antigravity",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "swarm|.*subagent.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/ask-subagent.sh antigravity post",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }

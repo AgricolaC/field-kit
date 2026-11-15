@@ -1,5 +1,5 @@
 {
-  "description": "Blocks catastrophic shell commands before any agent runs them. Fails closed: if jq is missing or the denylist is gone, every Bash command is blocked until a human fixes it.",
+  "description": "Blocks catastrophic shell commands before any agent runs them. Fails closed: if jq is missing or the denylist is gone, every Bash command is blocked until a human fixes it. The sub-agent gate asks for any spawn outside an approved plan file and records approval after a spawn runs.",
   "hooks": {
     "PreToolUse": [
       {
@@ -18,6 +18,18 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/ask-subagent.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Agent|Task|mcp__t3-code__delegate_task|mcp__t3-code__t3_thread_launch|mcp__t3-code__create_threads",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/ask-subagent.sh post",
             "timeout": 10
           }
         ]
