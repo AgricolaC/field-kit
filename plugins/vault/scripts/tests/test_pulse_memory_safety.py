@@ -204,7 +204,21 @@ class AutoreleasePoolSamplingTests(unittest.TestCase):
                     events.append('frontmostApplication')
                 return App()
 
-        return types.SimpleNamespace(NSWorkspace=Workspace)
+        class RunLoop:
+            @staticmethod
+            def currentRunLoop():
+                return RunLoop()
+
+            def runUntilDate_(self, date):
+                if events is not None:
+                    events.append(('runUntilDate_', date))
+
+        class Date:
+            @staticmethod
+            def dateWithTimeIntervalSinceNow_(seconds):
+                return seconds
+
+        return types.SimpleNamespace(NSWorkspace=Workspace, NSRunLoop=RunLoop, NSDate=Date)
 
     def _mock_system(self, args, **kwargs):
         result = '"HIDIdleTime" = 0' if args[0].endswith('ioreg') else '10 1 /System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal'
@@ -233,6 +247,32 @@ class AutoreleasePoolSamplingTests(unittest.TestCase):
         self.assertEqual(events[-1], 'pool_exit')
         for call in ('frontmostApplication', 'bundleIdentifier', 'localizedName', 'bundleURL', 'processIdentifier'):
             self.assertIn(call, events[1:-1])
+
+    def test_sample_runs_the_run_loop_before_reading_the_cached_frontmost_app(self):
+        # frontmostApplication() only refreshes when the run loop delivers
+        # activation events; without a pump the launch-time app sticks forever.
+        events = []
+        with patch.dict('sys.modules', {'AppKit': self._mock_appkit(events), 'objc': None}), \
+             patch('subprocess.run', side_effect=self._mock_system):
+            sources.sample({})
+        pump = events.index(('runUntilDate_', sources.RUN_LOOP_PUMP_SECONDS))
+        self.assertLess(pump, events.index('frontmostApplication'))
+        self.assertGreater(sources.RUN_LOOP_PUMP_SECONDS, 0)
+
+    def test_sample_refuses_worker_threads_whose_run_loop_never_sees_activation(self):
+        import threading
+        errors = []
+        def worker():
+            try:
+                sources.sample({})
+            except RuntimeError as error:
+                errors.append(error)
+        with patch.dict('sys.modules', {'AppKit': self._mock_appkit(), 'objc': None}), \
+             patch('subprocess.run', side_effect=self._mock_system):
+            thread = threading.Thread(target=worker)
+            thread.start()
+            thread.join()
+        self.assertEqual(len(errors), 1)
 
     def test_sample_succeeds_with_mocked_appkit_when_objc_is_absent(self):
         appkit = self._mock_appkit()
