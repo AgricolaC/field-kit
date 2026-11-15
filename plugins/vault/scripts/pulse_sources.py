@@ -11,6 +11,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -210,11 +211,25 @@ def _autorelease_pool():
     return getattr(objc, 'autorelease_pool', contextlib.nullcontext)()
 
 
+# NSWorkspace.frontmostApplication() is a cached property. AppKit refreshes it
+# only when the calling thread's run loop delivers workspace activation events.
+# A daemon sleeping in threading.Event.wait never runs one, so it reported the
+# app frontmost at launch for the life of the process (2026-11-14: 14.5 h of
+# Spotify over T3 Code and Obsidian). Run the loop briefly before every read.
+RUN_LOOP_PUMP_SECONDS = 0.05
+
+
 def sample(config):
-    """Frontmost metadata and idle duration only. ps is used for process ancestry."""
+    """Frontmost metadata and idle duration only. ps is used for process ancestry.
+
+    Call from the main thread: activation events reach the main run loop.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        raise RuntimeError('frontmost sampling must run on the main thread')
     # AppKit is optional; no model/package installation happens in this adapter.
-    from AppKit import NSWorkspace
+    from AppKit import NSDate, NSRunLoop, NSWorkspace
     with _autorelease_pool():
+        NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(RUN_LOOP_PUMP_SECONDS))
         app = NSWorkspace.sharedWorkspace().frontmostApplication()
         bundle = str(app.bundleIdentifier() or '')
         name = str(app.localizedName() or bundle)

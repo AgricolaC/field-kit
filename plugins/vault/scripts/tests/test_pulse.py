@@ -277,7 +277,14 @@ class PulseLifecycleTests(unittest.TestCase):
             return subprocess.CompletedProcess(args,0,result,'')
         with tempfile.TemporaryDirectory() as tmp:
             v=Path(tmp)
-            with patch.dict('sys.modules',{'AppKit':types.SimpleNamespace(NSWorkspace=Workspace)}), patch('signal.signal',side_effect=lambda s,h:handlers.update({s:h})), patch('subprocess.run',side_effect=system):
+            class RunLoop:
+                @staticmethod
+                def currentRunLoop(): return RunLoop()
+                def runUntilDate_(self,date): pass
+            class Date:
+                @staticmethod
+                def dateWithTimeIntervalSinceNow_(seconds): return seconds
+            with patch.dict('sys.modules',{'AppKit':types.SimpleNamespace(NSWorkspace=Workspace,NSRunLoop=RunLoop,NSDate=Date)}), patch('signal.signal',side_effect=lambda s,h:handlers.update({s:h})), patch('subprocess.run',side_effect=system):
                 daemon.run(v,{**daemon.DEFAULTS,'field_kit_root':'/source','bundle_categories':{'study.app':'study'}})
             rows=store.snapshot(v)['heartbeat_spans']
             self.assertEqual(len(rows),1)

@@ -2,23 +2,27 @@
 from __future__ import annotations
 
 import datetime as dt
+import http.client
 import importlib.util
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPSHandler, Request, build_opener
 
 import pulse_store as store
 
 MAX_ATTEMPTS = 3            # non-transient failures per update before quarantine
 MAX_TRANSIENT_ATTEMPTS = 100  # network/5xx/429/timeouts: explicit safety cap, separate budget
+CONNECT_TIMEOUT = 5         # per address; a TCP handshake to api.telegram.org takes ~0.05 s
+READ_TIMEOUT = 40           # getUpdates holds the request open for up to 25 s
 
 
 class TelegramError(RuntimeError):
@@ -44,16 +48,24 @@ class TranscriptionUnavailable(RuntimeError):
     """Local Whisper tooling is not installed; retried only after a restart."""
 
 
-BUTTONS = {'Awake':'awake', 'Hard work start':'hard_work_start', 'Off the rails':'off_the_rails', 'Done':'done'}
-KIND_LABELS = {'awake': 'Awake', 'hard_work_start': 'Hard work start', 'off_the_rails': 'Off the rails', 'done': 'Done'}
+# Insertion order is the keyboard order, two buttons per row.
+BUTTONS = {'Awake':'awake', 'Sleep':'sleep', 'Hard work start':'hard_work_start', 'Done':'done',
+           'Off the rails':'off_the_rails', 'Joint':'joint'}
+KIND_LABELS = {'awake': 'Awake', 'sleep': 'Sleep', 'hard_work_start': 'Hard work start', 'off_the_rails': 'Off the rails',
+               'done': 'Done', 'joint': 'Joint'}
 HELP_TEXT = (
-    "Buttons: Awake, Hard work start, Off the rails, Done\n"
+    "Buttons: Awake, Sleep, Hard work start, Done, Off the rails, Joint\n"
+    "Sleep means phone down, lights out. Awake means out of bed.\n"
     "Retroactive commands (HH:MM or YYYY-MM-DD HH:MM):\n"
-    "• awake 08:15 | /awake 08:15\n"
+    "• slept 02:40 woke 10:15 (the night in one message)\n"
+    "• sleep 23:50 | slept 02:40 (a time later than now means last night)\n"
+    "• awake 08:15 | woke 08:15 | /awake 08:15\n"
     "• hard work start 09:00 | work start 09:00\n"
     "• done 11:30 | /done 11:30\n"
     "• off the rails 14:00 | /off_the_rails 14:00\n"
-    "• work 09:00-11:30 | /work 2026-11-13 09:00-11:30 | hard work 09:00 to 11:30"
+    "• joint 22:15 | /joint 22:15\n"
+    "• work 09:00-11:30 | /work 2026-11-13 09:00-11:30 | hard work 09:00 to 11:30\n"
+    "• /undo removes the last event you logged here"
 )
 _DATE_RE = r'\d{4}-\d{2}-\d{2}'
 _TIME_RE = r'\d{1,2}:\d{2}'
@@ -62,18 +74,32 @@ _SINGLE_CMDS = (
     (re.compile(r'^hard[\s_-]+work[\s_-]+start(?:\s+(.*))?$', re.IGNORECASE), 'hard_work_start'),
     (re.compile(r'^work[\s_-]+start(?:\s+(.*))?$', re.IGNORECASE), 'hard_work_start'),
     (re.compile(r'^off[\s_-]+the[\s_-]+rails(?:\s+(.*))?$', re.IGNORECASE), 'off_the_rails'),
-    (re.compile(r'^awake(?:\s+(.*))?$', re.IGNORECASE), 'awake'),
+    (re.compile(r'^(?:awake|woke(?:[\s_-]+up)?)(?:\s+(.*))?$', re.IGNORECASE), 'awake'),
+    (re.compile(r'^(?:sleep|slept|asleep)(?:\s+(.*))?$', re.IGNORECASE), 'sleep'),
     (re.compile(r'^done(?:\s+(.*))?$', re.IGNORECASE), 'done'),
+    (re.compile(r'^joint(?:\s+(.*))?$', re.IGNORECASE), 'joint'),
 )
 _SPAN_CMD = re.compile(r'^(?:hard[\s_-]+work|work)(?:\s+(.*))?$', re.IGNORECASE)
 _SPAN_ARG = re.compile(rf'^({_TS_RE})\s*(?:[-–—]|\s+to\s+|\s+)\s*({_TS_RE})$', re.IGNORECASE)
+_NIGHT_CMD = re.compile(rf'^(?:slept|sleep)\s+(?:at\s+)?({_TS_RE})\s*(?:,|;|and)?\s*(?:woke|wake|awake)(?:\s+up)?\s+(?:at\s+)?({_TS_RE})$',
+                        re.IGNORECASE)
+MAX_NIGHT_SECONDS = 18 * 3600
+
+
+def _sleep_ts(arg, default_date, before):
+    """A clock-only Sleep later than `before` means the evening of the previous day."""
+    ts = store.parse_timestamp(arg, default_date=default_date, allow_unix=False)
+    if ts >= before and not re.match(_DATE_RE, arg):
+        ts = store.parse_timestamp(arg, default_date=default_date - dt.timedelta(days=1), allow_unix=False)
+    return ts
 
 
 def parse_retro_command(text, message_ts):
     """Parse explicit retroactive point/span text or /help /start commands.
 
-    Returns ('help', None), ('point', (kind, ts)), ('span', (start_ts, end_ts)),
-    or None for non-command prose. Raises ValueError on malformed recognized commands.
+    Returns ('help', None), ('undo', None), ('point', (kind, ts)),
+    ('span', (start_ts, end_ts)), ('night', (sleep_ts, wake_ts)), or None for
+    non-command prose. Raises ValueError on malformed recognized commands.
     """
     raw = str(text or '').strip()
     if not raw:
@@ -86,16 +112,30 @@ def parse_retro_command(text, message_ts):
         body = cmd if len(parts) == 1 else f'{cmd} {parts[1]}'
         if cmd.lower() in ('help', 'start'):
             return ('help', None)
+    if body.lower() == 'undo':
+        return ('undo', None)
     msg_date = dt.datetime.fromtimestamp(message_ts).date()
+    m = _NIGHT_CMD.fullmatch(body)
+    if m:
+        wake_ts = store.parse_timestamp(m.group(2), default_date=msg_date, allow_unix=False)
+        if wake_ts > message_ts + 60:
+            raise ValueError('Future timestamps cannot be logged')
+        sleep_ts = _sleep_ts(m.group(1), dt.datetime.fromtimestamp(wake_ts).date(), wake_ts)
+        if not 0 < wake_ts - sleep_ts <= MAX_NIGHT_SECONDS:
+            raise ValueError('Sleep must fall within 18 h before waking; log each separately')
+        return ('night', (sleep_ts, wake_ts))
     for pattern, kind in _SINGLE_CMDS:
         m = pattern.fullmatch(body)
         if m:
-            arg = (m.group(1) or '').strip()
+            arg = re.sub(r'^at\s+', '', (m.group(1) or '').strip(), flags=re.IGNORECASE)
             if not had_slash and (not arg or not any(ch.isdigit() for ch in arg)):
                 return None
             if not arg:
                 raise ValueError(f'Missing time for {KIND_LABELS[kind]} (use HH:MM or YYYY-MM-DD HH:MM)')
-            ts = store.parse_timestamp(arg, default_date=msg_date, allow_unix=False)
+            if kind == 'sleep':
+                ts = _sleep_ts(arg, msg_date, message_ts + 61)
+            else:
+                ts = store.parse_timestamp(arg, default_date=msg_date, allow_unix=False)
             if ts > message_ts + 60:
                 raise ValueError('Future timestamps cannot be logged')
             return ('point', (kind, ts))
@@ -126,6 +166,51 @@ def keychain_token():
         return None
 
 
+def connect_ipv4_first(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+    """socket.create_connection, but IPv4 first and CONNECT_TIMEOUT per address.
+
+    Measured 2026-11-15 on the home network: 4/40 (curl) and 7/24 (Python) IPv6
+    connections to api.telegram.org never completed, against 0/64 over IPv4.
+    create_connection tries IPv6 first and waits the full read timeout before
+    falling back, so about one poll in ten stalled 40 s without any log line.
+    IPv6 stays as the fallback for IPv6-only networks. The socket keeps
+    `timeout` for the TLS handshake and the long-poll read.
+    """
+    host, port = address
+    candidates = sorted(socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM), key=lambda info: info[0] != socket.AF_INET)
+    error = None
+    for family, kind, proto, _, sockaddr in candidates:
+        sock = socket.socket(family, kind, proto)
+        try:
+            sock.settimeout(CONNECT_TIMEOUT)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+        except OSError as exc:
+            sock.close()
+            error = exc
+            continue
+        sock.settimeout(socket.getdefaulttimeout() if timeout is socket._GLOBAL_DEFAULT_TIMEOUT else timeout)
+        return sock
+    raise error if error is not None else OSError(f'no address for {host}')
+
+
+class IPv4FirstHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # CPython's own seam for replacing socket.create_connection.
+        self._create_connection = connect_ipv4_first
+
+
+class IPv4FirstHTTPSHandler(HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(IPv4FirstHTTPSConnection, req, context=self._context)
+
+
+# A subclass of HTTPSHandler replaces build_opener's default HTTPS handler.
+OPENER = build_opener(IPv4FirstHTTPSHandler)
+
+
 class HTTPTransport:
     def __init__(self, token):
         self._token = token
@@ -133,7 +218,7 @@ class HTTPTransport:
     def call(self, method, payload):
         request = Request(f'https://api.telegram.org/bot{self._token}/{method}', data=json.dumps(payload).encode(), headers={'Content-Type':'application/json'})
         try:
-            with urlopen(request, timeout=40) as response:
+            with OPENER.open(request, timeout=READ_TIMEOUT) as response:
                 data = json.load(response)
         except HTTPError as error:
             # Never chain: urllib messages for other failures may carry the URL.
@@ -147,7 +232,7 @@ class HTTPTransport:
         return data['result']
 
     def download(self, path):
-        with urlopen(f'https://api.telegram.org/file/bot{self._token}/{path}', timeout=40) as response:
+        with OPENER.open(f'https://api.telegram.org/file/bot{self._token}/{path}', timeout=READ_TIMEOUT) as response:
             return response.read()
 
 
@@ -201,9 +286,14 @@ def _controls_signature():
     return ','.join(BUTTONS)
 
 
+def keyboard_rows():
+    labels = list(BUTTONS)
+    return [[{'text': label} for label in labels[i:i + 2]] for i in range(0, len(labels), 2)]
+
+
 def _controls_markup():
     return {
-        'keyboard': [[{'text': s}] for s in BUTTONS],
+        'keyboard': keyboard_rows(),
         'resize_keyboard': True,
         'is_persistent': True,
     }
@@ -291,6 +381,19 @@ class Telegram:
                     if action == 'help':
                         if self._reply(chat_id, HELP_TEXT, reply_markup=_controls_markup()):
                             store.state(self.vault, f'controls_sent:{chat_id}', _controls_signature())
+                    elif action == 'undo':
+                        removed = store.undo_last(self.vault, f'telegram:{uid}', self._frozen)
+                        if removed:
+                            stamps = ', '.join(f"{KIND_LABELS.get(r['event_kind'], r['event_kind'])} {self._stamp(r['event_ts'], msg_date)}" for r in removed)
+                            self._reply(chat_id, f"Undid {stamps} (waking day {removed[0]['waking_day']}).")
+                        else:
+                            self._reply(chat_id, 'Nothing to undo.')
+                    elif action == 'night':
+                        sleep_ts, wake_ts = data
+                        store.point(self.vault, sleep_ts, 'sleep', 'telegram_backfill', external_key=f'telegram:{uid}:sleep')
+                        store.point(self.vault, wake_ts, 'awake', 'telegram_backfill', external_key=f'telegram:{uid}:wake')
+                        hours = (wake_ts - sleep_ts) / 3600
+                        self._reply(chat_id, f'Logged Sleep {self._stamp(sleep_ts, msg_date)} → Awake {self._stamp(wake_ts, msg_date)} ({hours:.1f} h).')
                     elif action == 'point':
                         kind, ts = data
                         day = store.point(self.vault, ts, kind, 'telegram_backfill', external_key=f'telegram:{uid}')
@@ -311,6 +414,16 @@ class Telegram:
                 self._reply(chat_id, f'Could not log event: {error}')
         if message.get('voice'):
             self._voice(message, drained_ts)
+
+    @staticmethod
+    def _stamp(ts, msg_date):
+        local = dt.datetime.fromtimestamp(ts)
+        return local.strftime('%H:%M' if local.date() == msg_date else '%Y-%m-%d %H:%M')
+
+    def _frozen(self, day):
+        from frontmatter import parse_note_header
+        note = self.vault/'40_Journal'/f'{day}.md'
+        return note.is_file() and parse_note_header(note.read_text(encoding='utf-8')).frontmatter.get('status') == 'frozen'
 
     def _failed(self, key, update, error):
         """Record a failed update. True once quarantined (offset already past it).

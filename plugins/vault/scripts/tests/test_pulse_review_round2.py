@@ -536,7 +536,7 @@ class PlaceholderCommentTests(Vault):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding='utf-8')
         store.point(self.v, ts('08'), 'awake')
-        store.power(self.v, [{'event_ts': ts('23'), 'event_type': 'Sleep', 'source_line': 's'}])
+        store.point(self.v, ts('23'), 'sleep')
         store.point(self.v, ts('08', '2026-11-13'), 'awake')
         wake_debrief.write_prefill(self.v, DAY)
         after = path.read_text(encoding='utf-8')

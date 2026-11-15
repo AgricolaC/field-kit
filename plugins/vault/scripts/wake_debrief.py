@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from day_evidence import compile_evidence, note_data, off_pc_spans, union_seconds
+from day_evidence import compile_evidence, note_data, off_pc_spans, operator_sleep, union_seconds
 import pulse_store as store
 
 # (frontmatter path, prefill key). Elapsed study telemetry lives in `gear-5:`
@@ -16,10 +16,12 @@ import pulse_store as store
 PREFILL_SLOTS = (
     (('biometrics', 'wake-time'), 'wake-time'),
     (('biometrics', 'sleep-time'), 'sleep-time'),
+    (('biometrics', 'sleep-duration-hours'), 'sleep-duration-hours'),
     (('habits', 'deep-focus'), 'deep-focus'),
     (('habits', 'sleep-anchor'), 'sleep-anchor'),
     (('gear-5', 'study-minutes'), 'study-minutes'),
     (('gear-5', 'fsrs-cards'), 'fsrs-cards'),
+    (('gear-5', 'cannabis-doses'), 'cannabis-doses'),
 )
 _ENTRY = re.compile(r'^(?P<lead> *)(?P<key>[^\s:#][^:#\r\n]*?):(?P<gap>[ \t]*)'
                     r'(?P<val>"(?:[^"\\\r\n]|\\.)*"|\'[^\'\r\n]*\'|[^#\s][^#\r\n]*?)?'
@@ -34,13 +36,12 @@ def prefill(vault, day, deep_threshold_minutes=180):
     dt.date.fromisoformat(day)
     evidence = compile_evidence(vault,day,day)
     data = store.snapshot(vault)
-    wakes = [w for w in store.boundaries(data) if dt.datetime.fromtimestamp(w).date().isoformat() == day]
-    wake = min(wakes) if wakes else None
-    next_wake = next((w for w in store.boundaries(data) if wake is not None and w>wake),None)
-    sleeps = [p['event_ts'] for p in data['power_events'] if p['event_type'] == 'Sleep' and wake is not None and p['event_ts']>wake and (next_wake is None or p['event_ts']<next_wake)]
-    # Last sleep before the next waking boundary; a Mac nap is not proof of bedtime.
-    sleep = max(sleeps) if sleeps and next_wake is not None else None
+    # Wake and sleep come only from Awake/Sleep taps or stated times; a Mac
+    # sleep, wake or idle gap is not the operator's bedtime or wake time.
+    night = operator_sleep(data['point_events'], day)
+    wake, sleep = night['wake'], night['sleep']
     points = [p for p in data['point_events'] if p['waking_day'] == day]
+    joints = sum(p['event_kind'] == 'joint' for p in points)
     deep = union_seconds([(s['start'],s['end']) for s in off_pc_spans(points)])/60
     fm,_ = note_data(Path(vault)/f'40_Journal/{day}.md')
     confirmed = fm.get('actuals') or {}
@@ -56,7 +57,8 @@ def prefill(vault, day, deep_threshold_minutes=180):
             continue
         pursuit,_ = note_data(path)
         if pursuit.get('domain') == 'domain/biogenic/health':
-            target = pursuit.get('wake-target')
+            # The current walkback step, not the end-state benchmark, is today's target.
+            target = pursuit.get('wake-step-target') or pursuit.get('wake-target')
             if not target:
                 match = re.search(r'(\d\d:\d\d)\s+wake anchor',str(pursuit.get('target-benchmark','')),re.I)
                 target = match[1] if match else None
@@ -70,6 +72,9 @@ def prefill(vault, day, deep_threshold_minutes=180):
         sleep_anchor = min(delta,1440-delta)<=30
     return {'wake-time':dt.datetime.fromtimestamp(wake).strftime('%H:%M') if wake is not None else None,
             'sleep-time':dt.datetime.fromtimestamp(sleep).strftime('%H:%M') if sleep is not None else None,
+            'sleep-duration-hours':night['sleep_hours'],
+            # No tap is not proof of zero joints: only a tapped count is written.
+            'cannabis-doses':joints or None,
             'study-minutes':study, 'fsrs-cards':evidence['retrieval']['reviews'] if retrieval is not None else None,
             'deep-focus':deep>=deep_threshold_minutes if observed_deep else None,
             'sleep-anchor':sleep_anchor}

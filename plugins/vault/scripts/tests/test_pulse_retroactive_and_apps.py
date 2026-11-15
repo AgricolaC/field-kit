@@ -251,7 +251,7 @@ class TelegramControlsTests(unittest.TestCase):
         sent_chats = {payload['chat_id'] for _, payload in self.transport.sent}
         self.assertEqual(sent_chats, {42, 99})
         expected_markup = {
-            'keyboard': [[{'text': s}] for s in telegram.BUTTONS],
+            'keyboard': telegram.keyboard_rows(),
             'resize_keyboard': True,
             'is_persistent': True,
         }
@@ -319,8 +319,9 @@ class TelegramControlsTests(unittest.TestCase):
             for _, payload in self.transport.sent:
                 self.assertEqual(
                     payload['reply_markup']['keyboard'],
-                    [[{'text': s}] for s in updated_buttons],
+                    telegram.keyboard_rows(),
                 )
+                self.assertEqual(payload['reply_markup']['keyboard'][-1], [{'text': 'Nap'}])
 
     def test_start_and_help_attach_persistent_keyboard_and_record_state(self):
         msg_ts = ts('12', 0)
@@ -333,7 +334,7 @@ class TelegramControlsTests(unittest.TestCase):
         bot_single.drain([self._msg(2, '/start', msg_ts), self._msg(3, '/help', msg_ts)], msg_ts)
         self.assertEqual(len(self.transport.sent), 2)
         expected_markup = {
-            'keyboard': [[{'text': s}] for s in telegram.BUTTONS],
+            'keyboard': telegram.keyboard_rows(),
             'resize_keyboard': True,
             'is_persistent': True,
         }
