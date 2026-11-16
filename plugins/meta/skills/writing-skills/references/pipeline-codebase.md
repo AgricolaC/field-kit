@@ -14,8 +14,7 @@ Run [`meta:cannibalize`](../../cannibalize/SKILL.md) to isolate the repository i
 
 ## Scaffolding the skill
 
-- Place speculative or new skills in `plugins/shelf/skills/<slug>/` with `disable-model-invocation: true` and `agents/openai.yaml` setting `allow_implicit_invocation: false` until promoted.
-- Place an actively needed skill directly in its domain plugin (for example `craft/`, `web/`, or `science-data/`).
+- Place every harvested skill in `plugins/shelf/skills/<slug>/` with `disable-model-invocation: true` and `agents/openai.yaml` setting `allow_implicit_invocation: false`, and move it to its domain plugin only when the user promotes it.
 - If the harvested mechanism is a procedural CLI tool or converter, scaffold Topology A (`SKILL.md` at or under 80 lines with invocation flags and examples).
 - If the harvested mechanism involves domain trade-offs, scaffold Topology C (`SKILL.md` at or under 150 lines with `cheatsheet.md` and `references/`).
 - Keep the extracted code in `scripts/` and invoke it from `SKILL.md` in one command instead of repeating its logic in prose.
