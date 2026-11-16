@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fetch public benchmark data for the models field-kit delegates to.
+exec python3 "$(dirname "$0")/../plugins/core/scripts/lib/benchmarks.py" "$@"
