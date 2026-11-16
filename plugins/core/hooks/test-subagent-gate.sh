@@ -127,6 +127,27 @@ agy_pre "Antigravity approved add allowed" "$ADD" allow
 out=$(printf '%s' "$ADD" | "$GATE" 2>&1)
 [ "$(printf '%s' "$out" | jq -r '.decision // empty' 2>/dev/null)" = "allow" ] && ok || bad "Auto-detected Antigravity payload" "got: $out"
 
+# --- Antigravity invoke_subagent: a list of sub-agents, each with its own Model ---
+write_plan inv <<'EOF2'
+{"id": "inv", "roles": [
+  {"name": "ingest", "model": "flash", "write_scope": ["notes/"], "deliverable": "md files"},
+  {"name": "map", "model": "inherit", "write_scope": [], "deliverable": "source map"}]}
+EOF2
+INV_ONE='{"toolCall":{"name":"invoke_subagent","args":{"Subagents":[{"TypeName":"general","Role":"ingest","Prompt":"ingest [plan:inv/ingest]","Model":"flash"}]}}}'
+INV_TWO='{"toolCall":{"name":"invoke_subagent","args":{"Subagents":"[{\"Role\":\"ingest\",\"Prompt\":\"a [plan:inv/ingest]\",\"Model\":\"gemini-flash\"},{\"Role\":\"map\",\"Prompt\":\"b [plan:inv/map]\",\"Model\":\"inherit\"}]"}}}'
+agy_pre "invoke_subagent unapproved force-asks" "$INV_ONE" force_ask
+agy_pre "invoke_subagent wrong model force-asks" '{"toolCall":{"name":"invoke_subagent","args":{"Subagents":[{"Prompt":"[plan:inv/ingest]","Model":"pro"}]}}}' force_ask
+agy_pre "invoke_subagent one untagged entry force-asks" '{"toolCall":{"name":"invoke_subagent","args":{"Subagents":[{"Prompt":"[plan:inv/ingest]","Model":"flash"},{"Prompt":"no tag","Model":"flash"}]}}}' force_ask
+agy_pre "invoke_subagent empty list force-asks" '{"toolCall":{"name":"invoke_subagent","args":{"Subagents":[]}}}' force_ask
+agy_post "$INV_ONE" >/dev/null
+agy_pre "invoke_subagent approved allowed" "$INV_ONE" allow
+agy_pre "invoke_subagent two roles, encoded list, allowed" "$INV_TWO" allow
+agy_pre "invoke_subagent explicit inherit vs flash role force-asks" '{"toolCall":{"name":"invoke_subagent","args":{"Subagents":[{"Prompt":"[plan:inv/ingest]","Model":"inherit"}]}}}' force_ask
+agy_pre "define_subagent force-asks" '{"toolCall":{"name":"define_subagent","args":{"Name":"x"}}}' force_ask
+agy_pre "manage_subagents force-asks" '{"toolCall":{"name":"manage_subagents","args":{"Action":"kill"}}}' force_ask
+agy_pre "run_workflow force-asks" '{"toolCall":{"name":"run_workflow","args":{"Workflow":"x"}}}' force_ask
+grep -q 'run_workflow' "$(dirname "$GATE")/../../../harness/antigravity/hooks.json" && ok || bad "hooks.json matches run_workflow" "matcher misses it"
+
 echo ""
 echo "subagent-gate: passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ] || exit 1

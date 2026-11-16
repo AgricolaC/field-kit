@@ -38,6 +38,21 @@ class GlobalInstallTest(unittest.TestCase):
         self.assertTrue(self.plugin_dir.is_dir() and not self.plugin_dir.is_symlink())
         self.assertEqual(gi.check(self.root, self.home).problems, [])
 
+    def test_t3_antigravity_home_gets_its_own_plugin_links(self):
+        t3_home = self.home / ".t3" / "userdata" / "providers" / "antigravity" / "abc123"
+        (t3_home / "config").mkdir(parents=True)
+        t3_plugin = t3_home / "config" / "plugins" / "field-kit"
+        self.assertTrue(any(str(t3_plugin) in p for p in gi.check(self.root, self.home).problems))
+        self.assertEqual(gi.install(self.root, self.home).problems, [])
+        self.assertEqual(os.readlink(t3_plugin / "plugin.json"), str(self.root / "harness" / "antigravity" / "plugin.json"))
+        self.assertTrue((self.plugin_dir / "plugin.json").is_symlink())
+        self.assertEqual(gi.check(self.root, self.home).problems, [])
+
+    def test_t3_dir_without_config_is_not_an_antigravity_home(self):
+        (self.home / ".t3" / "userdata" / "providers" / "antigravity" / "junk").mkdir(parents=True)
+        gi.install(self.root, self.home)
+        self.assertEqual(gi.plugin_dirs(self.home), [self.plugin_dir])
+
     def test_install_is_idempotent(self):
         gi.install(self.root, self.home)
         again = gi.install(self.root, self.home)
