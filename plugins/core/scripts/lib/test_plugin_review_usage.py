@@ -1,0 +1,186 @@
+"""Tests for plugin_review usage layer: Claude Skill, Claude Read, and Antigravity transcripts."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+PLUGINS = Path(__file__).parents[3]
+sys.path.insert(0, str(PLUGINS / "meta" / "skills" / "plugin-review" / "scripts"))
+import plugin_review as pr  # noqa: E402
+
+
+def _claude_tool_use_line(name: str, tool_input: dict, ts: str = "2026-11-10T10:00:00Z") -> str:
+    return json.dumps({
+        "timestamp": ts,
+        "message": {
+            "content": [
+                {"type": "tool_use", "name": name, "input": tool_input},
+            ]
+        },
+    })
+
+
+def _ag_tool_calls_line(tool_calls: list, ts: str = "2026-11-10T11:00:00Z") -> str:
+    return json.dumps({
+        "created_at": ts,
+        "type": "PLANNER_RESPONSE",
+        "tool_calls": tool_calls,
+    })
+
+
+class PluginReviewUsageTest(unittest.TestCase):
+    def test_claude_skill_and_read_layouts_and_antigravity_doubly_encoded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            projects_dir = root / "claude_projects" / "proj-a"
+            projects_dir.mkdir(parents=True)
+
+            claude_session = projects_dir / "session-1.jsonl"
+            claude_session.write_text(
+                "\n".join([
+                    # 1. Claude Skill call
+                    _claude_tool_use_line("Skill", {"skill": "core:flow"}, "2026-11-10T10:00:00Z"),
+                    # 2. Claude Read of SKILL.md in repo / worktree path
+                    _claude_tool_use_line(
+                        "Read",
+                        {"file_path": "/Users/dev/field-kit/.worktrees/chore/x/plugins/core/skills/flow/SKILL.md"},
+                        "2026-11-10T10:01:00Z",
+                    ),
+                    # 3. Claude Read of SKILL.md in installed plugin cache path (must be research:paper-lookup, not 1.0.0:paper-lookup)
+                    _claude_tool_use_line(
+                        "Read",
+                        {"file_path": "/Users/dev/.claude/plugins/cache/field-kit/research/1.0.0/skills/paper-lookup/SKILL.md"},
+                        "2026-11-10T10:02:00Z",
+                    ),
+                    # 4. Non-skill Read (must not count)
+                    _claude_tool_use_line(
+                        "Read",
+                        {"file_path": "/Users/dev/field-kit/plugins/core/skills/flow/references/routing.md"},
+                        "2026-11-10T10:03:00Z",
+                    ),
+                    # 5. SKILL.md path fitting neither repo nor cache layout (must not count)
+                    _claude_tool_use_line(
+                        "Read",
+                        {"file_path": "/tmp/random/skills/unrelated/SKILL.md"},
+                        "2026-11-10T10:04:00Z",
+                    ),
+                ]) + "\n",
+                encoding="utf-8",
+            )
+
+            # Antigravity transcript with doubly JSON-encoded args
+            ag_log = root / "ag" / "brain" / "conv-1" / ".system_generated" / "logs" / "transcript.jsonl"
+            ag_log.parent.mkdir(parents=True)
+            ag_log.write_text(
+                "\n".join([
+                    _ag_tool_calls_line([
+                        {
+                            "name": "view_file",
+                            "args": {
+                                "AbsolutePath": json.dumps("/Users/dev/field-kit/plugins/core/skills/flow/SKILL.md"),
+                                "toolAction": json.dumps("Reading flow skill"),
+                            },
+                        },
+                        {
+                            "name": "run_command",
+                            "args": {
+                                "CommandLine": json.dumps("sed -n '1,20p' /Users/dev/field-kit/plugins/craft/skills/tdd/SKILL.md"),
+                            },
+                        },
+                        # Non-matching layout in Antigravity should not count
+                        {
+                            "name": "view_file",
+                            "args": {
+                                "AbsolutePath": json.dumps("/tmp/other/skills/nope/SKILL.md"),
+                            },
+                        },
+                    ], "2026-11-10T12:00:00Z"),
+                ]) + "\n",
+                encoding="utf-8",
+            )
+
+            usage = pr.collect_skill_usage(
+                root / "claude_projects",
+                window_days=None,
+                antigravity_transcripts=[ag_log],
+            )
+
+            self.assertIn("core:flow", usage)
+            self.assertEqual(usage["core:flow"]["skill_tool"], 1)
+            self.assertEqual(usage["core:flow"]["path_read"], 1)
+            self.assertEqual(usage["core:flow"]["antigravity"], 1)
+            self.assertEqual(usage["core:flow"]["sessions"], 2)
+            self.assertNotIn("count", usage["core:flow"])
+
+            self.assertIn("research:paper-lookup", usage)
+            self.assertNotIn("1.0.0:paper-lookup", usage)
+            self.assertEqual(usage["research:paper-lookup"]["skill_tool"], 0)
+            self.assertEqual(usage["research:paper-lookup"]["path_read"], 1)
+            self.assertEqual(usage["research:paper-lookup"]["antigravity"], 0)
+
+            self.assertIn("craft:tdd", usage)
+            self.assertEqual(usage["craft:tdd"]["antigravity"], 1)
+            self.assertEqual(usage["craft:tdd"]["skill_tool"], 0)
+            self.assertEqual(usage["craft:tdd"]["path_read"], 0)
+
+            self.assertNotIn("random:unrelated", usage)
+            self.assertNotIn("other:nope", usage)
+
+    def test_layer_usage_and_render_split_by_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo_root = root / "repo"
+            (repo_root / "plugins" / "core" / "skills" / "flow").mkdir(parents=True)
+            (repo_root / "plugins" / "core" / "skills" / "flow" / "SKILL.md").write_text("---\nname: flow\n---\n")
+
+            projects_dir = root / "claude_projects" / "p"
+            projects_dir.mkdir(parents=True)
+            (projects_dir / "s1.jsonl").write_text(
+                _claude_tool_use_line("Skill", {"skill": "core:flow"}) + "\n"
+                + _claude_tool_use_line("Read", {"file_path": str(repo_root / "plugins" / "core" / "skills" / "flow" / "SKILL.md")}) + "\n",
+                encoding="utf-8",
+            )
+
+            ag_log = root / "ag.jsonl"
+            ag_log.write_text(
+                _ag_tool_calls_line([
+                    {"name": "client_view_file", "args": {"absolute_path": json.dumps(str(repo_root / "plugins" / "core" / "skills" / "flow" / "SKILL.md"))}},
+                ]) + "\n",
+                encoding="utf-8",
+            )
+
+            report = pr.ReviewReport(target=str(repo_root))
+            pr.layer_usage(repo_root, report, projects_dir.parent, None, antigravity_transcripts=[ag_log])
+
+            by_skill = report.facts["usage"]["by_skill"]
+            self.assertEqual(by_skill["core:flow"]["skill_tool"], 1)
+            self.assertEqual(by_skill["core:flow"]["path_read"], 1)
+            self.assertEqual(by_skill["core:flow"]["antigravity"], 1)
+            self.assertNotIn("count", by_skill["core:flow"])
+
+            rendered = pr.render(report)
+            self.assertIn("skill_tool", rendered)
+            self.assertIn("path_read", rendered)
+            self.assertIn("antigravity", rendered)
+
+    def test_default_antigravity_transcript_discovery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            t3_log = (
+                home / ".t3" / "userdata" / "providers" / "antigravity" / "abc123"
+                / "antigravity-acp" / "brain" / "conv-1" / ".system_generated" / "logs" / "transcript.jsonl"
+            )
+            gem_log = (
+                home / ".gemini" / "antigravity-cli" / "brain" / "conv-2" / ".system_generated" / "logs" / "transcript.jsonl"
+            )
+            for p in (t3_log, gem_log):
+                p.parent.mkdir(parents=True)
+                p.write_text("", encoding="utf-8")
+
+            found = pr.default_antigravity_transcripts(home)
+            self.assertEqual(sorted(found), sorted([t3_log, gem_log]))
+
+
+if __name__ == "__main__":
+    unittest.main()

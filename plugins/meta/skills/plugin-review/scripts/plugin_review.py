@@ -44,7 +44,7 @@ import subprocess
 import sys
 import time
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 SCHEMA_VERSION = "1.0"
@@ -413,21 +413,182 @@ def layer_cost(plugin_name: str, report: ReviewReport, always_on_ceiling: int) -
 # --------------------------------------------------------------------------- #
 
 
-def collect_skill_usage(projects_dir: Path, window_days: Optional[int]) -> Dict[str, Dict[str, Any]]:
-    """Count Skill tool invocations across local session transcripts.
+_AG_PATH_KEYS = ("AbsolutePath", "absolute_path", "Path", "path", "file_path")
+_AG_CMD_KEYS = ("CommandLine", "command", "cmd")
+_SKILL_MD_CMD_RE = re.compile(
+    r'''"([^"\n]*?/skills/[^/\s"']+/SKILL\.md)"|'([^'\n]*?/skills/[^/\s"']+/SKILL\.md)'|([^\s"'`;|&()=]+/skills/[^/\s"']+/SKILL\.md)'''
+)
+
+
+def skill_from_path(raw_path: Optional[str]) -> Optional[str]:
+    """Map a SKILL.md path in a repo/worktree or installed plugin cache to `<plugin>:<name>`."""
+    if not raw_path or not isinstance(raw_path, str):
+        return None
+    parts = PurePosixPath(raw_path.strip().replace("\\", "/")).parts
+    if len(parts) < 5 or parts[-1] != "SKILL.md" or parts[-3] != "skills":
+        return None
+    name = parts[-2]
+    if not name or name in {".", ".."}:
+        return None
+    # Installed copy: ~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/skills/<name>/SKILL.md
+    if len(parts) >= 8 and parts[-8] == "plugins" and parts[-7] == "cache":
+        plugin = parts[-5]
+    # Repo or worktree path: .../plugins/<plugin>/skills/<name>/SKILL.md
+    elif parts[-5] == "plugins":
+        plugin = parts[-4]
+    else:
+        return None
+    if not plugin or plugin in {".", ".."}:
+        return None
+    return f"{plugin}:{name}"
+
+
+def _unwrap_json(value: Any, max_depth: int = 3) -> Any:
+    for _ in range(max_depth):
+        if not isinstance(value, str):
+            break
+        s = value.strip()
+        if not s.startswith(('"', "{", "[")):
+            break
+        try:
+            value = json.loads(s)
+        except (json.JSONDecodeError, ValueError):
+            break
+    return value
+
+
+def default_antigravity_transcripts(home: Optional[Path] = None) -> List[Path]:
+    root = home or Path.home()
+    found: List[Path] = []
+    t3_root = root / ".t3" / "userdata" / "providers" / "antigravity"
+    if t3_root.is_dir():
+        found.extend(t3_root.glob("*/antigravity-acp/brain/*/.system_generated/logs/transcript.jsonl"))
+    gemini_root = root / ".gemini"
+    if gemini_root.is_dir():
+        found.extend(gemini_root.glob("antigravity*/brain/*/.system_generated/logs/transcript.jsonl"))
+    return sorted(set(found))
+
+
+def _record_usage(
+    usage: Dict[str, Dict[str, Any]],
+    name: str,
+    source: str,
+    session_id: str,
+    ts: Optional[str],
+) -> None:
+    entry = usage.setdefault(
+        name,
+        {
+            "skill_tool": 0,
+            "path_read": 0,
+            "antigravity": 0,
+            "last_seen": None,
+            "sessions": set(),
+        },
+    )
+    entry[source] += 1
+    entry["sessions"].add(session_id)
+    if ts and (entry["last_seen"] is None or ts > entry["last_seen"]):
+        entry["last_seen"] = ts
+
+
+def _antigravity_skills_from_call(tool_call: Dict[str, Any]) -> List[str]:
+    skills: List[str] = []
+    args = _unwrap_json(tool_call.get("args"))
+    if not isinstance(args, dict):
+        return skills
+    for key in _AG_PATH_KEYS:
+        if key in args:
+            val = _unwrap_json(args[key])
+            if isinstance(val, str):
+                skill = skill_from_path(val)
+                if skill:
+                    skills.append(skill)
+                    break
+    if tool_call.get("name") == "run_command":
+        for key in _AG_CMD_KEYS:
+            cmd = _unwrap_json(args.get(key))
+            if isinstance(cmd, str) and "SKILL.md" in cmd:
+                for m in _SKILL_MD_CMD_RE.finditer(cmd):
+                    candidate = m.group(1) or m.group(2) or m.group(3)
+                    skill = skill_from_path(candidate)
+                    if skill:
+                        skills.append(skill)
+    return skills
+
+
+def collect_skill_usage(
+    projects_dir: Path,
+    window_days: Optional[int],
+    antigravity_dirs: Optional[Iterable[Path]] = None,
+    antigravity_transcripts: Optional[Iterable[Path]] = None,
+) -> Dict[str, Dict[str, Any]]:
+    """Count skill usage across Claude (Skill tool + Read) and Antigravity transcripts.
 
     `/skill-doctor` reports per-skill listing cost, 7-day tokens/uses, and
     never-invoked warnings. It is gated off in this build, but its underlying
     data is local transcripts -- so this reconstructs the usage half for free,
-    with no model calls.
+    with no model calls. Counts are kept split by source (`skill_tool`,
+    `path_read`, `antigravity`).
     """
     usage: Dict[str, Dict[str, Any]] = {}
-    if not projects_dir.is_dir():
-        return usage
-
     cutoff = time.time() - window_days * 86_400 if window_days else None
 
-    for transcript in projects_dir.rglob("*.jsonl"):
+    if projects_dir.is_dir():
+        for transcript in projects_dir.rglob("*.jsonl"):
+            try:
+                if cutoff is not None and transcript.stat().st_mtime < cutoff:
+                    continue
+            except OSError:
+                continue
+            try:
+                handle = transcript.open(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            session_id = str(transcript)
+            with handle:
+                for line in handle:
+                    if '"Skill"' not in line and '"Read"' not in line:
+                        continue
+                    try:
+                        record = json.loads(line)
+                    except (json.JSONDecodeError, ValueError):
+                        continue
+                    message = record.get("message") or {}
+                    content = message.get("content")
+                    if not isinstance(content, list):
+                        continue
+                    ts = record.get("timestamp")
+                    for block in content:
+                        if not isinstance(block, dict) or block.get("type") != "tool_use":
+                            continue
+                        bname = block.get("name")
+                        if bname == "Skill":
+                            name = (block.get("input") or {}).get("skill")
+                            if name:
+                                _record_usage(usage, name, "skill_tool", session_id, ts)
+                        elif bname == "Read":
+                            file_path = (block.get("input") or {}).get("file_path")
+                            name = skill_from_path(file_path)
+                            if name:
+                                _record_usage(usage, name, "path_read", session_id, ts)
+
+    if antigravity_transcripts is not None:
+        ag_files = [Path(t) for t in antigravity_transcripts]
+    elif antigravity_dirs is not None:
+        ag_files = []
+        for d in antigravity_dirs:
+            dp = Path(d)
+            if dp.is_file():
+                ag_files.append(dp)
+            elif dp.is_dir():
+                ag_files.extend(sorted(dp.rglob("*.jsonl")))
+    else:
+        ag_files = default_antigravity_transcripts()
+
+    for transcript in ag_files:
+        if not transcript.is_file():
+            continue
         try:
             if cutoff is not None and transcript.stat().st_mtime < cutoff:
                 continue
@@ -437,32 +598,24 @@ def collect_skill_usage(projects_dir: Path, window_days: Optional[int]) -> Dict[
             handle = transcript.open(encoding="utf-8", errors="ignore")
         except OSError:
             continue
+        session_id = str(transcript)
         with handle:
             for line in handle:
-                if '"Skill"' not in line:
+                if '"tool_calls"' not in line or "SKILL.md" not in line:
                     continue
                 try:
                     record = json.loads(line)
                 except (json.JSONDecodeError, ValueError):
                     continue
-                message = record.get("message") or {}
-                content = message.get("content")
-                if not isinstance(content, list):
+                tool_calls = record.get("tool_calls")
+                if not isinstance(tool_calls, list):
                     continue
-                for block in content:
-                    if not isinstance(block, dict):
+                ts = record.get("created_at") or record.get("timestamp")
+                for tc in tool_calls:
+                    if not isinstance(tc, dict):
                         continue
-                    if block.get("type") != "tool_use" or block.get("name") != "Skill":
-                        continue
-                    name = (block.get("input") or {}).get("skill")
-                    if not name:
-                        continue
-                    entry = usage.setdefault(name, {"count": 0, "last_seen": None, "sessions": set()})
-                    entry["count"] += 1
-                    entry["sessions"].add(transcript.stem)
-                    ts = record.get("timestamp")
-                    if ts and (entry["last_seen"] is None or ts > entry["last_seen"]):
-                        entry["last_seen"] = ts
+                    for name in _antigravity_skills_from_call(tc):
+                        _record_usage(usage, name, "antigravity", session_id, ts)
 
     for entry in usage.values():
         entry["sessions"] = len(entry["sessions"])
@@ -486,8 +639,15 @@ def layer_usage(
     report: ReviewReport,
     projects_dir: Path,
     window_days: Optional[int],
+    antigravity_dirs: Optional[Iterable[Path]] = None,
+    antigravity_transcripts: Optional[Iterable[Path]] = None,
 ) -> None:
-    usage = collect_skill_usage(projects_dir, window_days)
+    usage = collect_skill_usage(
+        projects_dir,
+        window_days,
+        antigravity_dirs=antigravity_dirs,
+        antigravity_transcripts=antigravity_transcripts,
+    )
     report.layers_run.append("usage")
 
     owned = repo_skill_names(repo_root)
@@ -495,15 +655,33 @@ def layer_usage(
     never = sorted(set(owned) - set(invoked))
     foreign = sorted(set(usage) - set(owned))
 
+    by_source = {
+        "skill_tool": sum(d["skill_tool"] for d in usage.values()),
+        "path_read": sum(d["path_read"] for d in usage.values()),
+        "antigravity": sum(d["antigravity"] for d in usage.values()),
+    }
+    sorted_usage = sorted(
+        usage.items(),
+        key=lambda kv: (-(kv[1]["skill_tool"] + kv[1]["path_read"] + kv[1]["antigravity"]), kv[0]),
+    )
+
     report.facts["usage"] = {
         "transcripts_dir": str(projects_dir),
         "window_days": window_days,
-        "total_invocations": sum(d["count"] for d in usage.values()),
+        "by_source": by_source,
         "owned_skills": len(owned),
         "owned_invoked": len(invoked),
         "owned_never_invoked": len(never),
-        "by_skill": {k: {"count": v["count"], "sessions": v["sessions"], "last_seen": v["last_seen"]}
-                     for k, v in sorted(usage.items(), key=lambda kv: -kv[1]["count"])},
+        "by_skill": {
+            k: {
+                "skill_tool": v["skill_tool"],
+                "path_read": v["path_read"],
+                "antigravity": v["antigravity"],
+                "sessions": v["sessions"],
+                "last_seen": v["last_seen"],
+            }
+            for k, v in sorted_usage
+        },
         "never_invoked": never,
         "foreign_or_unresolved": foreign,
     }
@@ -1196,13 +1374,21 @@ def render(report: ReviewReport) -> str:
 
     usage = report.facts.get("usage")
     if usage:
+        by_source = usage["by_source"]
         lines.append("Usage (local transcripts -- no model calls)")
         lines.append(
-            f"  {usage['total_invocations']} invocations; "
+            f"  skill_tool={by_source['skill_tool']}  "
+            f"path_read={by_source['path_read']}  "
+            f"antigravity={by_source['antigravity']}; "
             f"{usage['owned_invoked']}/{usage['owned_skills']} owned skills ever invoked"
         )
         for name, data in list(usage["by_skill"].items())[:10]:
-            lines.append(f"    {data['count']:4d}  {name}  ({data['sessions']} session(s))")
+            lines.append(
+                f"    skill_tool:{data['skill_tool']:3d}  "
+                f"path_read:{data['path_read']:3d}  "
+                f"antigravity:{data['antigravity']:3d}  "
+                f"{name}  ({data['sessions']} session(s))"
+            )
         lines.append("")
 
     cost = report.facts.get("cost")
