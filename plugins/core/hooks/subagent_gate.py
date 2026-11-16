@@ -401,7 +401,7 @@ def post(harness: str, raw: str) -> None:
         if is_spawn(harness, tool, args):
             # Every entry must match before anything is recorded.
             matched = [match(entry, tool) for entry in spawn_entries(tool, args)]
-            for _, digest, role in matched:
+            for idx, (plan, digest, role) in enumerate(matched):
                 path = approval(digest)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 if not approved(digest):
@@ -413,6 +413,34 @@ def post(harness: str, raw: str) -> None:
                     counts = spawn_counts(digest)
                     counts[role["name"]] = counts.get(role["name"], 0) + 1
                     counts_path(digest).write_text(json.dumps(counts))
+                try:
+                    hooks_dir = str(Path(__file__).resolve().parent)
+                    if hooks_dir not in sys.path:
+                        sys.path.insert(0, hooks_dir)
+                    import trace_store
+                except Exception as exc:
+                    try:
+                        state = state_dir()
+                        state.mkdir(parents=True, exist_ok=True)
+                        with (state / "trace-errors.log").open("a", encoding="utf-8") as fh:
+                            clean = " ".join(str(exc).splitlines()).strip()
+                            fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} trace_store import failed: {clean}\n")
+                    except Exception:
+                        pass
+                else:
+                    try:
+                        trace_store.record_spawn(
+                            state_dir(),
+                            plan_id=plan["id"],
+                            digest=digest,
+                            role=role,
+                            harness=harness,
+                            tool=tool,
+                            entry_index=idx,
+                            raw=raw,
+                        )
+                    except Exception as exc:
+                        trace_store.log_error(state_dir(), f"record_spawn failed: {exc}")
     except Exception:
         pass  # never record an approval from input we could not read
     if harness == "antigravity":
