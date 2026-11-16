@@ -13,17 +13,13 @@ Use when:
 
 ---
 
-## 2. The Iron Law of Editing
+## 2. Evidence before edits
 
-```
-NO SKILL EDIT WITHOUT A FAILING TEST FIRST
-```
+Every edit answers named evidence: a transcript turn, a diff, a repeated user correction, or a batch-review verdict ([`pipeline-evidence.md`](pipeline-evidence.md)). No evidence, no edit.
 
-If you edit a skill without a baseline test proving the existing version fails, revert the edit. Do not keep untested modifications.
-
-1. **Test Existing Behavior:** Run the target scenario with the current skill version. Document what fails or where ambiguity occurs.
-2. **Apply Minimal Delta:** Change only the instructions necessary to fix the documented failure.
-3. **Verify Zero Regression:** Re-run the baseline test and surrounding test battery to prove no unintended behavior shifts.
+1. **Name the failure** and where it was seen.
+2. **Apply the minimal change** that answers it.
+3. **Check for regressions** with the repo checks, and with a routing case in `evals/routing/` when the description changed. Do not run sub-agent A/B trials.
 
 ---
 

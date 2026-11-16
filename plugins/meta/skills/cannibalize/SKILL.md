@@ -44,18 +44,25 @@ Extract the core logic and adapt it to your codebase's architectural idioms and 
 
 ### Step 4: Inject Invariants & Safety Hardening
 Foreign code was written for someone else's failure modes. Inject your harness's invariants before trusting it:
-- **Numerical/Performance Invariants**: Convert dynamic allocations in hot loops to zero-allocation pre-allocated typed buffers (`Float64Array`).
+- **Destination Invariants**: Apply the performance and numeric rules of the destination codebase and language, not the source's (allocation in hot paths, numeric types, error conventions).
 - **Safety Invariants**: Enforce fail-closed defaults, timeout cascades, and input validation bounds.
 - **Contract Oracles**: Author unit test contracts asserting expected behavior against known fixtures before connecting callers.
 - **Completion Criterion**: Test battery passes 100% green against the newly grafted module.
 
 ### Step 5: Record Provenance & Purge Scaffold
 Maintain copyright hygiene and clean up temporary workspaces:
-- Add a provenance header at the top of the grafted file:
-  ```ts
-  // Derived from <repo_url> (commit <sha>)
-  // Original Author: <author> | License: <license>
-  // Adapted for <project> by <your_system>
+- Add a provenance header at the top of the grafted file. `meta:plugin-review` reads exactly this shape to check drift from upstream: a box ruled top and bottom with `#` or `//` comment lines (an `<!-- -->` block in Markdown), containing the word VENDORED and these fields:
+  ```text
+  # ---------------------------------------------------------------
+  # VENDORED: adapted from upstream; re-derive rather than patching blindly.
+  #   Source:    <repo_url>
+  #   Path:      <path/in/upstream/repo>
+  #   Commit:    <full sha>  (<date>)
+  #   Author:    <author>
+  #   License:   <license>
+  #   Adapted:   <destination>: <what changed>
+  #   Deviation: <N lines>: <why the graft differs from upstream>
+  # ---------------------------------------------------------------
   ```
 - Remove temporary checkouts: `rm -rf .scratch/vendor/<name>`.
 - **Completion Criterion**: Clean git working tree with passing tests, documented provenance, and zero orphaned vendor scratch files.

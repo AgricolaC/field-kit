@@ -73,16 +73,14 @@ A deep skill module combining concise entry instructions with multi-tiered on-de
 
 ---
 
-## 4. The 6 Universal Source Modalities
+## 4. Source types
 
-Every skill in field-kit is compiled from one of six source modalities via dedicated reference playbooks:
+Every skill in field-kit is compiled from one of four source types via dedicated reference playbooks:
 
-1. **Pure Intent (Void to Skill):** Synthesized from scratch to counter an observed agent failure mode or establish process discipline. See [`pipeline-intent.md`](pipeline-intent.md).
+1. **Evidence:** an observed failure, a repeated correction, a review verdict, or a spec. See [`pipeline-evidence.md`](pipeline-evidence.md).
 2. **Long-Form Literature (Book-to-Skill):** Zero-token media extraction ladder and REPL slicing for books and research papers. See [`pipeline-literature.md`](pipeline-literature.md).
 3. **External Codebases (Harvesting):** Sandboxed extraction of algorithmic kernels and scripts without dependency drag. See [`pipeline-codebase.md`](pipeline-codebase.md).
-4. **Technical Specs & RFCs:** Normative requirement extraction, tabular flag matrices, and positive schemas. See [`pipeline-specs.md`](pipeline-specs.md).
-5. **Session Traces & Incidents:** Post-mortem error analysis and transcript pruning from real agent sessions. See [`pipeline-trace.md`](pipeline-trace.md).
-6. **Multi-Skill Consolidation & Merge:** Semantic reconciliation and link-preserving consolidation of overlapping skills. See [`pipeline-merge.md`](pipeline-merge.md).
+4. **Multi-Skill Consolidation & Merge:** Semantic reconciliation and link-preserving consolidation of overlapping skills. See [`pipeline-merge.md`](pipeline-merge.md).
 
 ---
 

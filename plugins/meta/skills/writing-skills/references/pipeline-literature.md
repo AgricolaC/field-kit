@@ -1,4 +1,4 @@
-# Source Modality 2: Long-Form Literature (Book-to-Skill)
+# Long-Form Literature (Book-to-Skill)
 
 Operational protocol for transforming books, academic monographs, technical papers, and long-form publications into modular Topology C skills.
 
