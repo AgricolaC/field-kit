@@ -5,11 +5,7 @@ description: "When starting unshaped work, choosing or changing an approach, or 
 
 # flow
 
-In Codex's source-linked installation, `~/.codex/field-kit.json` records the
-absolute field-kit `root`. Resolve field-kit commands beginning with `plugins/`
-or `bin/` against that root, while keeping the current project's working
-directory. Resolve skill-local paths against the loaded `SKILL.md` folder,
-following its symlink. Source-linked skills do not set `CLAUDE_PLUGIN_ROOT`.
+In Codex (frozen), read [`references/codex-tools.md`](references/codex-tools.md) first.
 
 Flow chooses the next useful action and resources for the user's current task.
 It can use field-kit skills, host capabilities, both, or direct work. Read
@@ -26,16 +22,13 @@ usable. Refresh discovery when configuration changes, coverage appears
 incomplete, or a needed capability is missing. Reuse discovery already done in
 this session when it is still current.
 
-For Claude, run the plugin-relative commands below. In Codex source-linked
-sessions, resolve `scripts/inventory` relative to this `SKILL.md` and run its
-absolute path with the project as the working directory.
+Run the plugin-relative commands below.
 
 ```bash
 plugins/core/skills/flow/scripts/inventory                 # plugins, enabled state, skill names
 plugins/core/skills/flow/scripts/inventory --full          # every skill with its description
 plugins/core/skills/flow/scripts/inventory --plugin NAME   # one plugin in full
 plugins/core/skills/flow/scripts/inventory --cost          # source-text estimates
-plugins/core/skills/flow/scripts/inventory --harness codex # Codex's linked, enabled skills
 ```
 
 Read a full description when discovery metadata is truncated or ambiguous.
