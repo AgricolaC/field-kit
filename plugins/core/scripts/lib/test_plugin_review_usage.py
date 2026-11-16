@@ -273,6 +273,124 @@ class PluginReviewUsageTest(unittest.TestCase):
             self.assertNotIn("shared", by_skill)
             self.assertNotIn("no-such-skill", by_skill)
 
+    def test_run_command_counts_only_reading_commands_and_layer_usage_drops_non_repo_skills(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo_root = root / "repo"
+            for plugin, skill in [("core", "flow"), ("craft", "tdd")]:
+                d = repo_root / "plugins" / plugin / "skills" / skill
+                d.mkdir(parents=True)
+                (d / "SKILL.md").write_text(f"---\nname: {skill}\n---\n", encoding="utf-8")
+
+            projects_dir = root / "claude_projects" / "p"
+            projects_dir.mkdir(parents=True)
+            (projects_dir / "s1.jsonl").write_text(
+                "\n".join([
+                    # Foreign Claude Skill call (not in repo) -> dropped from usage counts
+                    _claude_tool_use_line("Skill", {"skill": "foreign:other"}),
+                    # Foreign/retired path Read (not in repo) -> dropped from usage counts
+                    _claude_tool_use_line(
+                        "Read",
+                        {"file_path": "/Users/dev/field-kit/plugins/missing/skills/ghost/SKILL.md"},
+                    ),
+                    # Owned repo skill -> kept
+                    _claude_tool_use_line("Skill", {"skill": "core:flow"}),
+                ]) + "\n",
+                encoding="utf-8",
+            )
+
+            flow_path = str(repo_root / "plugins" / "core" / "skills" / "flow" / "SKILL.md")
+            tdd_path = str(repo_root / "plugins" / "craft" / "skills" / "tdd" / "SKILL.md")
+            ghost_path = str(repo_root / "plugins" / "missing" / "skills" / "ghost" / "SKILL.md")
+
+            ag_log = root / "ag.jsonl"
+            ag_log.write_text(
+                _ag_tool_calls_line([
+                    # Non-reading python3 -c mentioning placeholder & real paths -> must NOT count
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": json.dumps(
+                                f"python3 -c \x27print(\"plugins/<plugin>/skills/<name>/SKILL.md\", \"{flow_path}\")\x27"
+                            ),
+                        },
+                    },
+                    # Heredoc cat writing text mentioning a real skill path -> must NOT count
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": json.dumps(
+                                f"cat <<\x27EOF\x27 >> /tmp/report.md\nRead {flow_path} and plugins/<plugin>/skills/<name>/SKILL.md\nEOF"
+                            ),
+                        },
+                    },
+                    # echo mentioning a real skill path -> must NOT count
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": json.dumps(f"echo {flow_path} > /tmp/out.txt"),
+                        },
+                    },
+                    # grep using a skill path as the search PATTERN, not file arg -> must NOT count
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": json.dumps(f"grep -n {flow_path} /tmp/report.md"),
+                        },
+                    },
+                    # sed in-place edit -> must NOT count
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": json.dumps(f"sed -i \x27\x27 \x27s/a/b/\x27 {flow_path}"),
+                        },
+                    },
+                    # Genuine reading commands: cat (multi-arg), head, sed, grep -> MUST count
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": json.dumps(f"cat {flow_path} {tdd_path}"),
+                        },
+                    },
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": json.dumps(f"head -n 20 {flow_path} && sed -n \x271,10p\x27 {tdd_path}"),
+                        },
+                    },
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": json.dumps(f"grep -n \x27name:\x27 {flow_path}"),
+                        },
+                    },
+                    # Reading command on a non-repo skill -> dropped in layer_usage
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": json.dumps(f"cat {ghost_path}"),
+                        },
+                    },
+                ]) + "\n",
+                encoding="utf-8",
+            )
+
+            report = pr.ReviewReport(target=str(repo_root))
+            pr.layer_usage(repo_root, report, root / "claude_projects", None, antigravity_transcripts=[ag_log])
+
+            usage = report.facts["usage"]
+            by_skill = usage["by_skill"]
+            self.assertEqual(set(by_skill.keys()), {"core:flow", "craft:tdd"})
+            self.assertEqual(by_skill["core:flow"]["skill_tool"], 1)
+            self.assertEqual(by_skill["core:flow"]["antigravity"], 3)
+            self.assertEqual(by_skill["craft:tdd"]["antigravity"], 2)
+            self.assertEqual(usage["by_source"], {"skill_tool": 1, "path_read": 0, "antigravity": 5})
+
+            rendered = pr.render(report)
+            self.assertNotIn("<plugin>:<name>", rendered)
+            self.assertNotIn("foreign:other", rendered)
+            self.assertNotIn("missing:ghost", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()
