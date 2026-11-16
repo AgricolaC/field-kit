@@ -1,12 +1,7 @@
 <!--
-VENDORED: adapted from upstream; re-derive rather than patching blindly.
-  Source:    https://github.com/DietrichGebert/ponytail
-  Path:      skills/ponytail-review/SKILL.md
-  Commit:    356918eba965ee1eac64bd3a7f0dd02108350de5  (2026-09-07)
-  Author:    Dietrich Gebert
-  License:   MIT
-  Adapted:   plugins/craft/skills/code-review/references/over-engineering.md: condensed as a code-review reference; added Reusable Heuristics from skills/ponytail/SKILL.md
-  Deviation: 55 lines: condensed examples and added Reusable Heuristics from skills/ponytail/SKILL.md
+Derived from https://github.com/DietrichGebert/ponytail (commit 356918eba965ee1eac64bd3a7f0dd02108350de5)
+Original Author: Dietrich Gebert | License: MIT
+Adapted for field-kit by Antigravity
 -->
 
 # Over-Engineering Review Pass
