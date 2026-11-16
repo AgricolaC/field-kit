@@ -364,6 +364,20 @@ class PluginReviewUsageTest(unittest.TestCase):
                             "CommandLine": json.dumps(f"grep -n \x27name:\x27 {flow_path}"),
                         },
                     },
+                    # rg, bat, less reading commands -> MUST count
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": json.dumps(f"rg -n \x27name:\x27 {flow_path} && bat -r 1:20 {tdd_path} && less {flow_path}"),
+                        },
+                    },
+                    # rg using a skill path as search PATTERN -> must NOT count
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": json.dumps(f"rg -n {flow_path} /tmp/report.md"),
+                        },
+                    },
                     # Reading command on a non-repo skill -> dropped in layer_usage
                     {
                         "name": "run_command",
@@ -382,9 +396,9 @@ class PluginReviewUsageTest(unittest.TestCase):
             by_skill = usage["by_skill"]
             self.assertEqual(set(by_skill.keys()), {"core:flow", "craft:tdd"})
             self.assertEqual(by_skill["core:flow"]["skill_tool"], 1)
-            self.assertEqual(by_skill["core:flow"]["antigravity"], 3)
-            self.assertEqual(by_skill["craft:tdd"]["antigravity"], 2)
-            self.assertEqual(usage["by_source"], {"skill_tool": 1, "path_read": 0, "antigravity": 5})
+            self.assertEqual(by_skill["core:flow"]["antigravity"], 5)
+            self.assertEqual(by_skill["craft:tdd"]["antigravity"], 3)
+            self.assertEqual(usage["by_source"], {"skill_tool": 1, "path_read": 0, "antigravity": 8})
 
             rendered = pr.render(report)
             self.assertNotIn("<plugin>:<name>", rendered)

@@ -416,12 +416,14 @@ def layer_cost(plugin_name: str, report: ReviewReport, always_on_ceiling: int) -
 
 _AG_PATH_KEYS = ("AbsolutePath", "absolute_path", "Path", "path", "file_path")
 _AG_CMD_KEYS = ("CommandLine", "command", "cmd")
-_READ_CMDS = {"cat", "sed", "head", "grep", "tail", "nl"}
+_READ_CMDS = {"cat", "sed", "head", "grep", "tail", "nl", "rg", "bat", "less"}
 _READ_CMD_VALUE_FLAGS = {
     "head": {"-n", "-c"},
     "tail": {"-n", "-c"},
     "sed": {"-e", "-f"},
     "grep": {"-e", "-f", "-m", "-A", "-B", "-C", "--include", "--exclude", "--exclude-dir"},
+    "rg": {"-e", "-f", "-m", "-A", "-B", "-C", "-g", "--glob", "-t", "--type", "-T", "--type-not", "--max-count", "--regexp", "--file"},
+    "bat": {"-r", "--line-range", "-l", "--language", "--style"},
     "nl": {"-b", "-d", "-f", "-h", "-i", "-l", "-n", "-p", "-s", "-v", "-w"},
 }
 _CMD_SEPS = {";", "&&", "||", "|", "&", "\n", "(", ")"}
@@ -595,13 +597,18 @@ def _reading_command_paths(cmd: str) -> List[str]:
             if cmd_name == "sed" and (tok.startswith("-i") or tok == "--in-place" or tok.startswith("--in-place=")):
                 sed_in_place = True
             if tok in _READ_CMD_VALUE_FLAGS.get(cmd_name, set()):
-                if tok in {"-e", "-f"}:
+                if tok in {"-e", "-f", "--regexp", "--file"}:
                     saw_explicit_script = True
                 skip_next_flag_val = True
-            elif cmd_name in {"sed", "grep"} and (tok.startswith("-e") or tok.startswith("-f")):
+            elif cmd_name in {"sed", "grep", "rg"} and (
+                tok.startswith("-e")
+                or tok.startswith("-f")
+                or tok.startswith("--regexp=")
+                or tok.startswith("--file=")
+            ):
                 saw_explicit_script = True
             continue
-        if cmd_name in {"sed", "grep"} and not saw_explicit_script and not saw_first_positional:
+        if cmd_name in {"sed", "grep", "rg"} and not saw_explicit_script and not saw_first_positional:
             saw_first_positional = True
             continue
         if "SKILL.md" in tok:
