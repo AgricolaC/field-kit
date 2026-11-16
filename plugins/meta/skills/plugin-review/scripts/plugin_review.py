@@ -508,6 +508,10 @@ def _strip_heredocs(cmd: str) -> str:
                 out.append(ch)
                 i += 1
                 continue
+            if cmd.startswith("<<<", i):
+                out.append("<<<")
+                i += 3
+                continue
             if ch == "<" and i + 1 < n and cmd[i + 1] == "<" and not (i + 2 < n and cmd[i + 2] == "<"):
                 m = _HEREDOC_START_RE.match(cmd[i:])
                 if m:
@@ -533,6 +537,31 @@ def _strip_heredocs(cmd: str) -> str:
             out.append(ch)
             i += 1
     return "".join(out)
+
+
+_OP_CHARS = set(";&|<>()\n")
+_SHELL_OPS = (
+    "<<<", "<<-", "&>>", "<<", ">>", "&&", "||", ">&", "<&", "&>", ">|", "<>",
+    ";", "&", "|", "<", ">", "(", ")", "\n",
+)
+
+
+def _split_operators(tokens: Iterable[str]) -> Iterable[str]:
+    for tok in tokens:
+        if len(tok) < 2 or not all(ch in _OP_CHARS for ch in tok):
+            yield tok
+            continue
+        i = 0
+        n = len(tok)
+        while i < n:
+            for op in _SHELL_OPS:
+                if tok.startswith(op, i):
+                    yield op
+                    i += len(op)
+                    break
+            else:
+                yield tok[i]
+                i += 1
 
 
 def _reading_command_paths(cmd: str) -> List[str]:
@@ -561,7 +590,7 @@ def _reading_command_paths(cmd: str) -> List[str]:
         if cmd_name in _READ_CMDS and not sed_in_place:
             results.extend(cmd_paths)
 
-    for tok in tokens:
+    for tok in _split_operators(tokens):
         if tok in _CMD_SEPS:
             _flush()
             at_cmd_start = True

@@ -420,6 +420,27 @@ class PluginReviewUsageTest(unittest.TestCase):
                 call = {"name": tool_name, "args": {key: json.dumps(p)}}
                 self.assertEqual(pr._antigravity_skills_from_call(call), expected)
 
+    def test_reading_command_paths_table(self) -> None:
+        p = "/r/plugins/core/skills/flow/SKILL.md"
+        t = "/r/plugins/craft/skills/tdd/SKILL.md"
+        cases = [
+            (f"cat notes.txt\n\necho {p}", []),
+            (f"cat notes.txt\n\nsed -i '' 's/a/b/' {p}", []),
+            (f"cd /r &&\ncat {p}", [p]),
+            (f"cd /r\n\ncat {p}", [p]),
+            (f"(cd /r);cat {p}", [p]),
+            (f'grep foo <<< "$x"\ncat {p}', [p]),
+            (f"cat <<'EOF' >> /tmp/r.md\nRead {p}\nEOF\ncat {t}", [t]),
+            (f"cat <<-EOF\n\t{p}\n\tEOF\nhead -5 {t}", [t]),
+            (f"cat {p} 2>&1 | head -5", [p]),
+            (f"cat {p} >> /tmp/o;\ncat {t}", [p, t]),
+            (f"cat > {p} <<'EOF'\nx\nEOF", []),
+            (f"grep -n {p} /tmp/report.md", []),
+        ]
+        for cmd, expected in cases:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(pr._reading_command_paths(cmd), expected)
+
 
 if __name__ == "__main__":
     unittest.main()
