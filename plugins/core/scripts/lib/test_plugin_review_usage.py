@@ -181,6 +181,98 @@ class PluginReviewUsageTest(unittest.TestCase):
             found = pr.default_antigravity_transcripts(home)
             self.assertEqual(sorted(found), sorted([t3_log, gem_log]))
 
+    def test_installed_gemini_and_agents_paths_resolve_unique_repo_skills(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo_root = root / "repo"
+            for plugin, skill in [
+                ("core", "flow"),
+                ("craft", "tdd"),
+                ("core", "shared"),
+                ("vault", "shared"),
+            ]:
+                d = repo_root / "plugins" / plugin / "skills" / skill
+                d.mkdir(parents=True)
+                (d / "SKILL.md").write_text(f"---\nname: {skill}\n---\n", encoding="utf-8")
+
+            projects_dir = root / "claude_projects" / "p"
+            projects_dir.mkdir(parents=True)
+            (projects_dir / "s1.jsonl").write_text(
+                "\n".join([
+                    # Unique bare name in .agents/skills -> counts under path_read as core:flow
+                    _claude_tool_use_line(
+                        "Read",
+                        {"file_path": "/Users/dev/vault/.agents/skills/flow/SKILL.md"},
+                    ),
+                    # Ambiguous bare name (core:shared and vault:shared) -> not counted
+                    _claude_tool_use_line(
+                        "Read",
+                        {"file_path": "/Users/dev/vault/.agents/skills/shared/SKILL.md"},
+                    ),
+                    # Builtin path matching unique repo skill -> not counted
+                    _claude_tool_use_line(
+                        "Read",
+                        {"file_path": "/Users/dev/.gemini/antigravity/builtin/skills/flow/SKILL.md"},
+                    ),
+                ]) + "\n",
+                encoding="utf-8",
+            )
+
+            ag_log = root / "ag.jsonl"
+            ag_log.write_text(
+                "\n".join([
+                    _ag_tool_calls_line([
+                        # Unique bare name in .gemini/skills -> counts under antigravity as core:flow
+                        {
+                            "name": "view_file",
+                            "args": {"AbsolutePath": json.dumps("/Users/dev/vault/.gemini/skills/flow/SKILL.md")},
+                        },
+                        # Unique bare name via run_command -> counts under antigravity as craft:tdd
+                        {
+                            "name": "run_command",
+                            "args": {"CommandLine": json.dumps('cat ".gemini/skills/tdd/SKILL.md"')},
+                        },
+                        # Ambiguous bare name -> not counted
+                        {
+                            "name": "view_file",
+                            "args": {"AbsolutePath": json.dumps("/Users/dev/vault/.gemini/skills/shared/SKILL.md")},
+                        },
+                        # Unknown bare name -> not counted
+                        {
+                            "name": "view_file",
+                            "args": {"AbsolutePath": json.dumps("/Users/dev/vault/.gemini/skills/no-such-skill/SKILL.md")},
+                        },
+                        # Builtin path matching unique repo skill -> not counted
+                        {
+                            "name": "view_file",
+                            "args": {"AbsolutePath": json.dumps("/Users/dev/.gemini/antigravity/builtin/skills/flow/SKILL.md")},
+                        },
+                    ]),
+                ]) + "\n",
+                encoding="utf-8",
+            )
+
+            # Without bare_skills mapping, installed .gemini/.agents layouts stay uncounted
+            plain_usage = pr.collect_skill_usage(
+                root / "claude_projects",
+                None,
+                antigravity_transcripts=[ag_log],
+            )
+            self.assertEqual(plain_usage, {})
+
+            report = pr.ReviewReport(target=str(repo_root))
+            pr.layer_usage(repo_root, report, root / "claude_projects", None, antigravity_transcripts=[ag_log])
+
+            by_skill = report.facts["usage"]["by_skill"]
+            self.assertEqual(by_skill["core:flow"]["path_read"], 1)
+            self.assertEqual(by_skill["core:flow"]["antigravity"], 1)
+            self.assertEqual(by_skill["core:flow"]["skill_tool"], 0)
+            self.assertEqual(by_skill["craft:tdd"]["antigravity"], 1)
+            self.assertNotIn("core:shared", by_skill)
+            self.assertNotIn("vault:shared", by_skill)
+            self.assertNotIn("shared", by_skill)
+            self.assertNotIn("no-such-skill", by_skill)
+
 
 if __name__ == "__main__":
     unittest.main()
