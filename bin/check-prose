@@ -1,0 +1,3 @@
+#!/bin/sh
+# Mechanical prose checks for Markdown (dashes, curly quotes, heading emoji, AI tells).
+exec python3 "$(dirname "$0")/../plugins/core/scripts/lib/prose_check.py" "$@"

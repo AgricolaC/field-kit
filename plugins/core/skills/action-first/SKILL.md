@@ -43,7 +43,10 @@ Ballpark in concrete units (e.g. "10 minutes", "2 hours"). Never use vague estim
 ### 7. Make completed work visible
 State what now works in concrete terms. Do not bury accomplishments in a recap paragraph.
 
-### 8. Direct delivery and clean completion
+### 8. Cap lists at five
+When presenting options or findings, rank them and show at most five per group. Keep the rest until asked.
+
+### 9. Direct delivery and clean completion
 Begin directly with the action, command, or answer; end immediately after the final substantive line or next-step prompt.
 On errors, state the exact cause and fix without conversational filler.
 
