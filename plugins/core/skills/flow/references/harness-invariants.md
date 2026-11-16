@@ -50,7 +50,7 @@ not require a process step for every request.
 
 ## Model choice
 
-- Use the model the user names for a role; otherwise inherit the current model.
+- Use the model the user names for a role; otherwise take the role's default from [model-tiers.md](model-tiers.md).
 - The host's live catalog is authoritative for availability.
 - If a requested model or provider is unavailable, rate-limited, or rejects an option, stop and ask; never silently switch providers or lower effort.
 - A reviewer is a different model from the author, with a fresh context. A different model family is a tiebreaker, not a requirement.
