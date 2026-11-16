@@ -420,12 +420,26 @@ _SKILL_MD_CMD_RE = re.compile(
 )
 
 
-def skill_from_path(raw_path: Optional[str]) -> Optional[str]:
-    """Map a SKILL.md path in a repo/worktree or installed plugin cache to `<plugin>:<name>`."""
+def unique_bare_skill_map(owned: Iterable[str]) -> Dict[str, str]:
+    """Map bare skill name -> `plugin:skill` only when the bare name is unique."""
+    by_bare: Dict[str, List[str]] = {}
+    for full in owned:
+        if ":" not in full:
+            continue
+        _, bare = full.split(":", 1)
+        by_bare.setdefault(bare, []).append(full)
+    return {bare: matches[0] for bare, matches in by_bare.items() if len(matches) == 1}
+
+
+def skill_from_path(
+    raw_path: Optional[str],
+    bare_skills: Optional[Dict[str, str]] = None,
+) -> Optional[str]:
+    """Map a SKILL.md path to `<plugin>:<name>` across repo, cache, and installed copies."""
     if not raw_path or not isinstance(raw_path, str):
         return None
     parts = PurePosixPath(raw_path.strip().replace("\\", "/")).parts
-    if len(parts) < 5 or parts[-1] != "SKILL.md" or parts[-3] != "skills":
+    if len(parts) < 4 or parts[-1] != "SKILL.md" or parts[-3] != "skills":
         return None
     name = parts[-2]
     if not name or name in {".", ".."}:
@@ -434,8 +448,11 @@ def skill_from_path(raw_path: Optional[str]) -> Optional[str]:
     if len(parts) >= 8 and parts[-8] == "plugins" and parts[-7] == "cache":
         plugin = parts[-5]
     # Repo or worktree path: .../plugins/<plugin>/skills/<name>/SKILL.md
-    elif parts[-5] == "plugins":
+    elif len(parts) >= 5 and parts[-5] == "plugins":
         plugin = parts[-4]
+    # Installed Antigravity/Agents copy: .../.gemini/skills/<name>/SKILL.md or .../.agents/skills/<name>/SKILL.md
+    elif parts[-4] in {".gemini", ".agents"}:
+        return bare_skills.get(name) if bare_skills else None
     else:
         return None
     if not plugin or plugin in {".", ".."}:
@@ -492,7 +509,10 @@ def _record_usage(
         entry["last_seen"] = ts
 
 
-def _antigravity_skills_from_call(tool_call: Dict[str, Any]) -> List[str]:
+def _antigravity_skills_from_call(
+    tool_call: Dict[str, Any],
+    bare_skills: Optional[Dict[str, str]] = None,
+) -> List[str]:
     skills: List[str] = []
     args = _unwrap_json(tool_call.get("args"))
     if not isinstance(args, dict):
@@ -501,7 +521,7 @@ def _antigravity_skills_from_call(tool_call: Dict[str, Any]) -> List[str]:
         if key in args:
             val = _unwrap_json(args[key])
             if isinstance(val, str):
-                skill = skill_from_path(val)
+                skill = skill_from_path(val, bare_skills)
                 if skill:
                     skills.append(skill)
                     break
@@ -511,7 +531,7 @@ def _antigravity_skills_from_call(tool_call: Dict[str, Any]) -> List[str]:
             if isinstance(cmd, str) and "SKILL.md" in cmd:
                 for m in _SKILL_MD_CMD_RE.finditer(cmd):
                     candidate = m.group(1) or m.group(2) or m.group(3)
-                    skill = skill_from_path(candidate)
+                    skill = skill_from_path(candidate, bare_skills)
                     if skill:
                         skills.append(skill)
     return skills
@@ -520,8 +540,8 @@ def _antigravity_skills_from_call(tool_call: Dict[str, Any]) -> List[str]:
 def collect_skill_usage(
     projects_dir: Path,
     window_days: Optional[int],
-    antigravity_dirs: Optional[Iterable[Path]] = None,
     antigravity_transcripts: Optional[Iterable[Path]] = None,
+    bare_skills: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Dict[str, Any]]:
     """Count skill usage across Claude (Skill tool + Read) and Antigravity transcripts.
 
@@ -569,20 +589,12 @@ def collect_skill_usage(
                                 _record_usage(usage, name, "skill_tool", session_id, ts)
                         elif bname == "Read":
                             file_path = (block.get("input") or {}).get("file_path")
-                            name = skill_from_path(file_path)
+                            name = skill_from_path(file_path, bare_skills)
                             if name:
                                 _record_usage(usage, name, "path_read", session_id, ts)
 
     if antigravity_transcripts is not None:
         ag_files = [Path(t) for t in antigravity_transcripts]
-    elif antigravity_dirs is not None:
-        ag_files = []
-        for d in antigravity_dirs:
-            dp = Path(d)
-            if dp.is_file():
-                ag_files.append(dp)
-            elif dp.is_dir():
-                ag_files.extend(sorted(dp.rglob("*.jsonl")))
     else:
         ag_files = default_antigravity_transcripts()
 
@@ -614,7 +626,7 @@ def collect_skill_usage(
                 for tc in tool_calls:
                     if not isinstance(tc, dict):
                         continue
-                    for name in _antigravity_skills_from_call(tc):
+                    for name in _antigravity_skills_from_call(tc, bare_skills):
                         _record_usage(usage, name, "antigravity", session_id, ts)
 
     for entry in usage.values():
@@ -639,18 +651,16 @@ def layer_usage(
     report: ReviewReport,
     projects_dir: Path,
     window_days: Optional[int],
-    antigravity_dirs: Optional[Iterable[Path]] = None,
     antigravity_transcripts: Optional[Iterable[Path]] = None,
 ) -> None:
+    owned = repo_skill_names(repo_root)
     usage = collect_skill_usage(
         projects_dir,
         window_days,
-        antigravity_dirs=antigravity_dirs,
         antigravity_transcripts=antigravity_transcripts,
+        bare_skills=unique_bare_skill_map(owned),
     )
     report.layers_run.append("usage")
-
-    owned = repo_skill_names(repo_root)
     invoked = {name: data for name, data in usage.items() if name in owned}
     never = sorted(set(owned) - set(invoked))
     foreign = sorted(set(usage) - set(owned))
