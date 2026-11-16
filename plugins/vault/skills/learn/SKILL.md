@@ -53,6 +53,9 @@ When two rows fit, follow the operator’s requested activity and demonstrated p
 4. **Writes go through the engine or through diffs.** Review state only via `study_cli.py`. Concept notes, pursuit files, and interest hubs change only as markdown diffs the operator approves.
 5. **Match checks to the claim.** Independent explanation, application to a changed problem, and delayed retention measure different outcomes. Use no-hint checks for independent competence and exam conditions for exam readiness; one immediate answer does not establish durable mastery. Schedule through the engine when applicable, without universal intervals or fabricated cutoffs.
 6. **Keep study and administration distinguishable.** Structure alone is preparation. Explanation can support learning; answered questions and written notes are useful evidence, not compulsory exit rituals for every short interaction.
+7. **Name the model, and test it once.** At the start, read your playbook's row in [model-tiers.md](../../../core/skills/flow/references/model-tiers.md#learning-tasks). If the session's model or effort differs from the row, say so in one line and continue; never switch on your own. If you cannot see your effort level, ask once, or use `unknown`.
+   - If the row names a canary task, run `scripts/model_trial next --task TASK --model MODEL --effort EFFORT` once, after the operator's own work is done. Answer the item it prints, then record the answer with the command it shows. Never open the trial store's `keys.json` or `build_items.py`.
+   - When a checker model or the operator finds an error in your output, record it: `scripts/model_trial note --task PLAYBOOK --model MODEL --effort EFFORT --outcome checker-caught|operator-caught`.
 
 ## 4. Evidence
 

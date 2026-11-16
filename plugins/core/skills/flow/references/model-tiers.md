@@ -17,6 +17,34 @@ Benchmarks measure single tasks. The user's experience with long sessions counts
 | Scribe | Haiku high or xhigh | | Low slop, cheap; quotes the user's words. |
 | Fact-checking a claim against its source | Argon or Hydrogen | | Lowest hallucination rates (Argon about 92 non-hallucination). |
 
+## Learning tasks
+
+Defaults for work done in the vault, keyed by `vault:learn` playbook. A session cannot change its own model, so the Primary column is what to pick when the session starts. The Checker column is a second model from another family, run as a delegated task on the finished output.
+
+Every row was a guess on 2026-11-16, when two reviewers rejected an earlier version of this table. A row becomes tested when `evals/model-trials/trial report` shows at least 10 planted trials for its canary task on that model and effort. See [the harness README](../../../../../evals/model-trials/README.md).
+
+| Task | Stays with the user | Primary | Checker | Canary task | Evidence |
+|---|---|---|---|---|---|
+| `session`: card review with a literal answer | Recall | Haiku high | None; the card holds the answer | | Guess |
+| `session`, `grill`, `exam-campaign`: grading a derivation or an exam answer | The attempt | Opus medium or high, the same for drills and exams | Hydrogen high regrades a sample of "correct" verdicts | `grading` | Guess |
+| `tutor`: a new topic | Writing the concept note | Fable low or medium, or Opus high; one model for the whole session | Argon or Hydrogen checks the note against the source | `misconception` | Guess |
+| `formulate`, `harvest`: concept notes and cards | Writing or approving every note and card | Opus or Fable medium, reviewing the draft | Argon or Hydrogen checks the draft against the source | `source-check` | Guess |
+| `decompose`, `onboard`: slides and past exams into items | Approving the items | Hydrogen high; Haiku high where a script checks the output | Sampled locators | `source-check` | Transfer from the Ingester row |
+| `gre`, `language` | The attempt | Opus medium | None named; the learner cannot catch a grammar error, so sample against a reference | | Guess |
+| `visual` | The idea | The Implementer, code row | Rendering the output | | Transfer |
+| Research handed to the `research` plugin | The question and the conclusion | The two Researcher rows | Argon or Hydrogen on each cited claim | | Transfer |
+| Reasoning over checked evidence, checking a proof | The proof | Fable low, medium or high, starting at medium | A second read by Opus | `grading` | Guess |
+| `vault:life-interview` | The scores and the record | Opus medium | None | | Guess |
+| Journaling, capture, metadata | The content | Haiku high | A script or the diff | | Transfer from the Scribe row |
+
+Rules for these rows:
+
+- **Effort is unsettled for knowledge work.** Anthropic's cost guide reports that `medium` matched `high` on research and knowledge tasks; its Fable 5.2 migration notes report that the step from `medium` to `high` raised most knowledge-work scores. Start at `medium` and let the trials decide.
+- **Do not rely on feeling stuck.** A learner does not notice a hypothesis the tutor dropped. The check on the finished note is what catches it.
+- **Switch models between sessions, not inside one.** A switch mid-conversation loses the cache and the earlier reasoning.
+- **A proof that still fails at `high` goes to Fable `max`,** within the once-a-quarter limit below. `xhigh` is measured on coding and agentic work only.
+- **Gemini 3.8 Flash has no evidence** in any source read here. It has no row.
+
 ## Use rarely or not at all
 
 - **Fable max**: once a quarter, for a problem nothing else solves.

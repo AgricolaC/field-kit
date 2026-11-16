@@ -1,0 +1,3 @@
+#!/bin/sh
+# Run the model-trials harness from the learn skill. See evals/model-trials/README.md.
+exec python3 "$(dirname "$0")/../../../../../evals/model-trials/trial" "$@"

@@ -21,6 +21,8 @@ Before Turn 1, silently:
 3. Read the compiler's limitations, Rationalization Ledger matches and unresolved Question Bank facts (`understory_cli.py debrief memory --json`). Empty capture is not proof of no work.
 4. Run `understory_cli.py debrief prefill --date YYYY-MM-DD --json` and `study_cli.py actuals --date YYYY-MM-DD --json`. For the specific active note under discussion, apply deterministic values with `debrief prefill-write`. Scaffold absent notes explicitly; never overwrite an existing daily record or rewrite frozen history.
 
+If the session's model or effort differs from the `vault:life-interview` row in [model-tiers.md](../../../core/skills/flow/references/model-tiers.md#learning-tasks), say so in one line at the end of Turn 1; never switch on your own.
+
 Compiler output stays bounded; inspect cited local records for detail. Fetch T3 threads only on demand; read any thread you cite. Never infer a thread's work from its title.
 
 ## Turn 1: Contradiction-first opening
