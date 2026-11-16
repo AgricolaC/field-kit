@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
-# Derived from https://github.com/BarryThrill/design-measure (commit 58a6a5f4414c944ad971b22a934ea88b9b206580)
-# Original Author: Barry Aljawari <barry.aljawari@gmail.com> | License: MIT
-# Adapted for field-kit by Antigravity
-#
+# ---------------------------------------------------------------
+# VENDORED: adapted from upstream; re-derive rather than patching blindly.
+#   Source:    https://github.com/BarryThrill/design-measure
+#   Path:      scripts/selftest.sh
+#   Commit:    58a6a5f4414c944ad971b22a934ea88b9b206580  (2026-09-05)
+#   Author:    Barry Aljawari <barry.aljawari@gmail.com>
+#   License:   MIT
+#   Adapted:   plugins/design/skills/design/scripts/selftest.sh: macOS gtimeout/Chrome fallbacks, local node_modules check, and optional measure-composition skip
+#   Deviation: 56 lines: macOS timeout/Chrome fallbacks, local node_modules check, and optional measure-composition skip
+# ---------------------------------------------------------------
 # selftest.sh -- run every design script for real and report which ones work.
 #
 # WHY THIS EXISTS

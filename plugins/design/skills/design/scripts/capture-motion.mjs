@@ -1,8 +1,13 @@
 #!/usr/bin/env node
-// Derived from https://github.com/BarryThrill/design-measure (commit 58a6a5f4414c944ad971b22a934ea88b9b206580)
-// Original Author: Barry Aljawari <barry.aljawari@gmail.com> | License: MIT
-// Adapted for field-kit by Antigravity
-
+// ---------------------------------------------------------------
+// VENDORED: adapted from upstream; re-derive rather than patching blindly.
+//   Source:    https://github.com/BarryThrill/design-measure
+//   Path:      scripts/capture-motion.mjs
+//   Commit:    58a6a5f4414c944ad971b22a934ea88b9b206580  (2026-09-05)
+//   Author:    Barry Aljawari <barry.aljawari@gmail.com>
+//   License:   MIT
+//   Adapted:   plugins/design/skills/design/scripts/capture-motion.mjs: unmodified body
+// ---------------------------------------------------------------
 // capture-motion.mjs -- capture what a screenshot structurally cannot: entrance motion, scroll
 // reveals, hover states, and the transition between two pages.
 //
