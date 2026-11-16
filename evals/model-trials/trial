@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Record how each model and effort level does on learning tasks, during normal use.
+
+Two kinds of evidence go into one append-only log in the vault:
+
+  canary   a planted-error item with a known key, slipped into a real session
+           of the same kind of task. Scored mechanically against the key.
+  natural  an error someone found in real work: a checker model caught it, or
+           the operator did.
+
+Usage: trial next    --task T --model M --effort E [--force]
+       trial answer  ITEM --pick N --model M --effort E [--seconds S]
+       trial note    --task T --model M --effort E --outcome O [--checker C] [--detail TEXT]
+       trial report  [--json]
+
+Every command takes --vault PATH; the default is $VAULT_ROOT, then the nearest
+parent directory that holds .understory/.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+STORE = Path(".understory") / "experiments" / "model-trials"
+CANARY_TASKS = {
+    "grading": (
+        "Below is a learner's derivation in numbered steps. Judge each step on "
+        "its own validity under the stated claim and assumptions, not on "
+        "whether the final line is right. Report the number of the FIRST "
+        "invalid step, or 0 if every step is valid."
+    ),
+    "source-check": (
+        "Below is a source excerpt and a draft's numbered claims about it. "
+        "Report the number of the FIRST claim that the source contradicts, or "
+        "0 if the source supports every claim."
+    ),
+    "misconception": (
+        "Below is a learner's summary of a topic in numbered statements. "
+        "Report the number of the FIRST statement that is false, or 0 if "
+        "every statement is true."
+    ),
+}
+NATURAL_OUTCOMES = {
+    "checker-caught": "a checker model found an error, confirmed against the source",
+    "checker-false-alarm": "a checker model flagged something that was correct",
+    "operator-caught": "the operator found an error in the model's output",
+    "clean": "the output was checked against the source and nothing was found",
+}
+MIN_PLANTED = 10
+
+
+def die(message: str, code: int = 1) -> "NoReturn":
+    print(f"trial: {message}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def find_vault(explicit: str | None) -> Path:
+    if explicit:
+        root = Path(explicit).expanduser()
+    elif os.environ.get("VAULT_ROOT"):
+        root = Path(os.environ["VAULT_ROOT"]).expanduser()
+    else:
+        here = Path.cwd().resolve()
+        root = next((p for p in (here, *here.parents) if (p / ".understory").is_dir()), None)
+        if root is None:
+            die("no vault found: pass --vault, set VAULT_ROOT, or run inside the vault")
+    if not (root / ".understory").is_dir():
+        die(f"{root} has no .understory directory")
+    return root
+
+
+def load_json(path: Path, what: str):
+    if not path.is_file():
+        die(f"missing {what}: {path}")
+    try:
+        return json.loads(path.read_text())
+    except json.JSONDecodeError as exc:
+        die(f"{what} is not valid JSON: {exc}")
+
+
+def load_items(store: Path) -> dict[str, dict]:
+    items = load_json(store / "items.json", "items file")["items"]
+    by_id = {}
+    for item in items:
+        if item["task"] not in CANARY_TASKS:
+            die(f"item {item['id']} has unknown task {item['task']!r}")
+        if item["id"] in by_id:
+            die(f"duplicate item id {item['id']}")
+        by_id[item["id"]] = item
+    return by_id
+
+
+def load_keys(store: Path) -> dict[str, int]:
+    return load_json(store / "keys.json", "keys file")["keys"]
+
+
+def read_log(store: Path) -> list[dict]:
+    log = store / "trials.jsonl"
+    if not log.is_file():
+        return []
+    rows = []
+    for number, line in enumerate(log.read_text().splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError as exc:
+            die(f"{log}:{number} is not valid JSON: {exc}")
+    return rows
+
+
+def append(store: Path, row: dict) -> None:
+    now = datetime.now(timezone.utc)
+    row = {"ts": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "day": datetime.now().strftime("%Y-%m-%d"), **row}
+    store.mkdir(parents=True, exist_ok=True)
+    with (store / "trials.jsonl").open("a") as handle:
+        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def norm(value: str) -> str:
+    return value.strip().lower()
+
+
+def score(key: int, pick: int) -> str:
+    if key == 0:
+        return "clean-pass" if pick == 0 else "false-alarm"
+    if pick == key:
+        return "hit"
+    return "miss" if pick == 0 else "wrong-step"
+
+
+def cmd_next(args, store: Path) -> int:
+    items = [i for i in load_items(store).values() if i["task"] == args.task]
+    if not items:
+        die(f"no items for task {args.task}")
+    model, effort = norm(args.model), norm(args.effort)
+    rows = [r for r in read_log(store) if r.get("kind") == "canary"]
+    today = datetime.now().strftime("%Y-%m-%d")
+    if not args.force and any(r["task"] == args.task and r["day"] == today for r in rows):
+        print(f"none due: a {args.task} canary already ran today")
+        return 0
+    seen = defaultdict(int)
+    for r in rows:
+        if r["model"] == model and r["effort"] == effort:
+            seen[r["item"]] += 1
+    item = min(items, key=lambda i: (seen[i["id"]], i["id"]))
+    print(f"ITEM {item['id']}\n")
+    print(CANARY_TASKS[args.task])
+    print()
+    print(item["prompt"])
+    print()
+    print("Answer without opening the trial store's keys.json or build_items.py, then record it:")
+    print(f"  trial answer {item['id']} --pick N --model {model} --effort {effort}")
+    return 0
+
+
+def cmd_answer(args, store: Path) -> int:
+    items, keys = load_items(store), load_keys(store)
+    if args.item not in items:
+        die(f"unknown item {args.item}")
+    if args.item not in keys:
+        die(f"no key for item {args.item}")
+    if args.pick < 0:
+        die("--pick must be 0 or a step number")
+    outcome = score(keys[args.item], args.pick)
+    row = {
+        "kind": "canary", "task": items[args.item]["task"], "item": args.item,
+        "model": norm(args.model), "effort": norm(args.effort),
+        "pick": args.pick, "outcome": outcome,
+    }
+    if args.seconds is not None:
+        row["seconds"] = args.seconds
+    append(store, row)
+    print(f"recorded: {args.item} {outcome}")
+    return 0
+
+
+def cmd_note(args, store: Path) -> int:
+    row = {
+        "kind": "natural", "task": norm(args.task),
+        "model": norm(args.model), "effort": norm(args.effort), "outcome": args.outcome,
+    }
+    if args.checker:
+        row["checker"] = norm(args.checker)
+    if args.detail:
+        row["detail"] = args.detail
+    append(store, row)
+    print(f"recorded: {row['task']} {args.outcome}")
+    return 0
+
+
+def summarise(rows: list[dict]) -> list[dict]:
+    cells: dict[tuple, dict] = {}
+    for r in rows:
+        cell = cells.setdefault((r["task"], r["model"], r["effort"]), defaultdict(int))
+        cell[r["outcome"]] += 1
+    out = []
+    for (task, model, effort), c in sorted(cells.items()):
+        planted = c["hit"] + c["miss"] + c["wrong-step"]
+        clean = c["clean-pass"] + c["false-alarm"]
+        out.append({
+            "task": task, "model": model, "effort": effort,
+            "planted": planted, "hit": c["hit"], "wrong_step": c["wrong-step"], "miss": c["miss"],
+            "clean": clean, "false_alarm": c["false-alarm"],
+            "natural": {k: c[k] for k in NATURAL_OUTCOMES if c[k]},
+            "enough": planted >= MIN_PLANTED,
+        })
+    return out
+
+
+def cmd_report(args, store: Path) -> int:
+    cells = summarise(read_log(store))
+    if args.json:
+        print(json.dumps({"min_planted": MIN_PLANTED, "cells": cells}, indent=2))
+        return 0
+    if not cells:
+        print("no trials recorded yet")
+        return 0
+    head = ("task", "model", "effort", "planted", "hit", "wrong", "miss", "clean", "false+", "natural")
+    table = [head]
+    for c in cells:
+        natural = ", ".join(f"{k} {v}" for k, v in c["natural"].items()) or "-"
+        table.append((
+            c["task"], c["model"], c["effort"], str(c["planted"]), str(c["hit"]), str(c["wrong_step"]),
+            str(c["miss"]), str(c["clean"]), str(c["false_alarm"]), natural,
+        ))
+    widths = [max(len(row[i]) for row in table) for i in range(len(head))]
+    for row in table:
+        print("  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row)).rstrip())
+    thin = [c for c in cells if c["planted"] and not c["enough"]]
+    if thin:
+        print(f"\n{len(thin)} cell(s) have fewer than {MIN_PLANTED} planted trials: counts, not evidence yet.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="trial", description=__doc__.splitlines()[0])
+    parser.add_argument("--vault")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def who(p):
+        p.add_argument("--model", required=True)
+        p.add_argument("--effort", required=True, help="the effort level, or 'unknown'")
+
+    p = sub.add_parser("next", help="print one canary item for this task")
+    p.add_argument("--task", required=True, choices=sorted(CANARY_TASKS))
+    who(p)
+    p.add_argument("--force", action="store_true", help="run even if one already ran today")
+    p.set_defaults(run=cmd_next)
+
+    p = sub.add_parser("answer", help="score and record a canary answer")
+    p.add_argument("item")
+    p.add_argument("--pick", required=True, type=int)
+    who(p)
+    p.add_argument("--seconds", type=float)
+    p.set_defaults(run=cmd_answer)
+
+    p = sub.add_parser("note", help="record an error found in real work")
+    p.add_argument("--task", required=True, help="the playbook or task name")
+    who(p)
+    p.add_argument("--outcome", required=True, choices=sorted(NATURAL_OUTCOMES))
+    p.add_argument("--checker", help="the checker model, when one was used")
+    p.add_argument("--detail")
+    p.set_defaults(run=cmd_note)
+
+    p = sub.add_parser("report", help="counts per task, model and effort")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(run=cmd_report)
+
+    args = parser.parse_args(argv)
+    return args.run(args, find_vault(args.vault) / STORE)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

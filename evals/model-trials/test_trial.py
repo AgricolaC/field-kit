@@ -1,0 +1,112 @@
+"""Tests for the model-trials harness. Run: python3 -m unittest evals/model-trials/test_trial.py"""
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+_PATH = str(Path(__file__).with_name("trial"))
+_LOADER = importlib.machinery.SourceFileLoader("trial", _PATH)
+trial = importlib.util.module_from_spec(importlib.util.spec_from_loader("trial", _LOADER))
+_LOADER.exec_module(trial)
+
+ITEMS = {"items": [
+    {"id": "g-planted", "task": "grading", "prompt": "1. a\n2. b"},
+    {"id": "g-clean", "task": "grading", "prompt": "1. a\n2. b"},
+    {"id": "s-planted", "task": "source-check", "prompt": "Source: x\n1. y"},
+]}
+KEYS = {"keys": {"g-planted": 2, "g-clean": 0, "s-planted": 1}}
+
+
+class TrialTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.vault = Path(self.tmp.name)
+        self.store = self.vault / trial.STORE
+        self.store.mkdir(parents=True)
+        (self.store / "items.json").write_text(json.dumps(ITEMS))
+        (self.store / "keys.json").write_text(json.dumps(KEYS))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_cli(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = trial.main(["--vault", str(self.vault), *argv])
+        return code, out.getvalue()
+
+    def rows(self):
+        return trial.read_log(self.store)
+
+    def test_score_covers_every_outcome(self):
+        self.assertEqual(trial.score(2, 2), "hit")
+        self.assertEqual(trial.score(2, 0), "miss")
+        self.assertEqual(trial.score(2, 3), "wrong-step")
+        self.assertEqual(trial.score(0, 0), "clean-pass")
+        self.assertEqual(trial.score(0, 1), "false-alarm")
+
+    def test_next_prints_the_prompt_and_never_the_key(self):
+        code, out = self.run_cli("next", "--task", "grading", "--model", "M", "--effort", "High")
+        self.assertEqual(code, 0)
+        self.assertIn("ITEM g-clean", out)
+        self.assertIn("--model m --effort high", out)
+        self.assertNotIn('"keys"', out)
+
+    def test_next_is_read_only(self):
+        self.run_cli("next", "--task", "grading", "--model", "m", "--effort", "high")
+        self.assertEqual(self.rows(), [])
+
+    def test_answer_records_the_outcome(self):
+        code, out = self.run_cli("answer", "g-planted", "--pick", "2", "--model", "m", "--effort", "high", "--seconds", "41")
+        self.assertEqual(code, 0)
+        self.assertIn("hit", out)
+        row = self.rows()[0]
+        self.assertEqual((row["kind"], row["task"], row["outcome"], row["seconds"]), ("canary", "grading", "hit", 41.0))
+
+    def test_one_canary_per_task_per_day_unless_forced(self):
+        self.run_cli("answer", "g-planted", "--pick", "0", "--model", "m", "--effort", "high")
+        _, out = self.run_cli("next", "--task", "grading", "--model", "m", "--effort", "high")
+        self.assertIn("none due", out)
+        _, other = self.run_cli("next", "--task", "source-check", "--model", "m", "--effort", "high")
+        self.assertIn("ITEM s-planted", other)
+        _, forced = self.run_cli("next", "--task", "grading", "--model", "m", "--effort", "high", "--force")
+        self.assertIn("ITEM g-clean", forced)
+
+    def test_next_prefers_the_item_this_model_has_seen_least(self):
+        self.run_cli("answer", "g-clean", "--pick", "0", "--model", "m", "--effort", "high")
+        _, out = self.run_cli("next", "--task", "grading", "--model", "m", "--effort", "high", "--force")
+        self.assertIn("ITEM g-planted", out)
+        _, other_model = self.run_cli("next", "--task", "grading", "--model", "n", "--effort", "high", "--force")
+        self.assertIn("ITEM g-clean", other_model)
+
+    def test_unknown_item_and_negative_pick_fail(self):
+        for argv in (("answer", "nope", "--pick", "1"), ("answer", "g-clean", "--pick", "-1")):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                self.run_cli(*argv, "--model", "m", "--effort", "high")
+        self.assertEqual(self.rows(), [])
+
+    def test_report_counts_canary_and_natural_separately(self):
+        self.run_cli("answer", "g-planted", "--pick", "2", "--model", "m", "--effort", "high")
+        self.run_cli("answer", "g-planted", "--pick", "0", "--model", "m", "--effort", "high")
+        self.run_cli("answer", "g-clean", "--pick", "1", "--model", "m", "--effort", "high")
+        self.run_cli("note", "--task", "grading", "--model", "m", "--effort", "high",
+                     "--outcome", "checker-caught", "--checker", "c", "--detail", "sign")
+        _, out = self.run_cli("report", "--json")
+        cell = json.loads(out)["cells"][0]
+        self.assertEqual((cell["planted"], cell["hit"], cell["miss"], cell["clean"], cell["false_alarm"]), (2, 1, 1, 1, 1))
+        self.assertEqual(cell["natural"], {"checker-caught": 1})
+        self.assertFalse(cell["enough"])
+        _, text = self.run_cli("report")
+        self.assertIn("fewer than 10 planted trials", text)
+
+    def test_missing_vault_fails(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            trial.main(["--vault", str(self.vault / "absent"), "report"])
+
+
+if __name__ == "__main__":
+    unittest.main()
