@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Append one line to a plan's board: the shared, append-only log where the
+# coordinator and workers post findings, questions and handoffs. The board
+# lives in the plan's .sdd workspace, inside the working tree, so sandboxed
+# workers can write it and git never sees it.
+#
+# Usage: board PLAN.md ROLE MESSAGE...   append "- <UTC time> [ROLE] MESSAGE"
+#        board PLAN.md                    print the board's path
+set -euo pipefail
+
+[ $# -ge 1 ] || { echo "usage: board PLAN.md [ROLE MESSAGE...]" >&2; exit 2; }
+dir=$("$(cd "$(dirname "$0")" && pwd)/sdd-workspace" "$1")
+file="$dir/board.md"
+
+if [ $# -eq 1 ]; then
+  printf '%s\n' "$file"
+  exit 0
+fi
+[ $# -ge 3 ] || { echo "usage: board PLAN.md ROLE MESSAGE..." >&2; exit 2; }
+role=$2
+shift 2
+printf -- '- %s [%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$role" "$*" >> "$file"
+printf '%s\n' "$file"

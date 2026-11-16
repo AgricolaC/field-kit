@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Write the sub-agent gate's plan file from a plan document.
+
+The plan document (docs/plans/<slug>.md) holds one fenced block opened with
+```json plan. This script validates that block with the gate's own rules and
+writes it to $STATE/plans/<slug>.json, so the document stays the single
+source and the gate reads exactly what the user approved.
+
+Usage: plan-file PLAN.md            validate and write; print the spawn tags
+       plan-file PLAN.md --close    mark the plan done; its approval stops covering spawns
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "hooks"))
+import subagent_gate as gate  # noqa: E402
+
+OPEN = re.compile(r"^```json\s+plan\s*$")
+
+
+def extract(text: str):
+    lines, block, inside = text.splitlines(), [], False
+    for line in lines:
+        if not inside and OPEN.match(line.strip()):
+            inside = True
+            continue
+        if inside and line.strip().startswith("```"):
+            return "\n".join(block)
+        if inside:
+            block.append(line)
+    return None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("plan", type=Path)
+    parser.add_argument("--close", action="store_true")
+    args = parser.parse_args()
+
+    slug = args.plan.name.removesuffix(".md")
+    block = extract(args.plan.read_text())
+    if block is None:
+        print(f"plan-file: {args.plan} has no ```json plan block", file=sys.stderr)
+        return 1
+    try:
+        plan = json.loads(block)
+    except json.JSONDecodeError as exc:
+        print(f"plan-file: the json plan block is not valid JSON: {exc}", file=sys.stderr)
+        return 1
+    if not isinstance(plan, dict):
+        print("plan-file: the json plan block must be an object", file=sys.stderr)
+        return 1
+    plan.setdefault("id", slug)
+    if args.close:
+        plan["status"] = "done"
+
+    problems = gate.validate_plan(plan, slug)
+    if problems:
+        for problem in problems:
+            print(f"plan-file: {problem}", file=sys.stderr)
+        return 1
+
+    out = gate.state_dir() / "plans" / f"{slug}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(plan, indent=2) + "\n")
+    if args.close:
+        print(f"plan-file: closed {out}")
+        return 0
+    print(f"plan-file: wrote {out}")
+    for role in plan["roles"]:
+        print(f"  [plan:{slug}/{role['name']}]  {role.get('agent', 'general')} on {role['model']}"
+              f"{'/' + role['effort'] if role.get('effort') else ''}, max {role.get('max', 1)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

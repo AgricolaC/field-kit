@@ -34,7 +34,7 @@ Before dispatching reviewers, state the **Intent Specification** explicitly: one
 
 **Human Approval Gate**: If dispatching an isolated reviewer subagent, present a **Reviewer Sub-Agent Plan** (specifying: target commit range, reviewer prompt template, model) to the user for explicit approval. Subagents must never be spawned without prior confirmation. If the user rejects subagent dispatch, conduct the two-axis review directly within the main agent session.
 
-When invoked via `core:swarm-orchestrator`, `scripts/review-package` handles commit pinning and diff packaging automatically: skip to Phase 2 once the orchestrator's plan has user approval.
+When invoked via `core:delegate`, its `scripts/review-package` handles commit pinning and diff packaging automatically: skip to Phase 2 once the plan has user approval.
 
 When invoked directly, load [`references/dispatch-manual.md`](references/dispatch-manual.md) for commit range pinning, diff file construction, and context isolation. Then, upon user approval, dispatch the reviewer using the template at [code-reviewer.md](code-reviewer.md).
 

@@ -118,6 +118,62 @@ def spawn_entries(tool: str, args) -> list:
     return entries
 
 
+AGENT_TYPES = {"implementer", "reviewer", "researcher", "ingester", "scribe"}
+
+
+def _scopes_overlap(a: str, b: str) -> bool:
+    pa, pb = Path(a.strip("/")).parts, Path(b.strip("/")).parts
+    n = min(len(pa), len(pb))
+    return pa[:n] == pb[:n]
+
+
+def validate_plan(plan, plan_id: str) -> list[str]:
+    """Every problem with a plan, in words a coordinator can act on."""
+    problems = []
+    if not isinstance(plan, dict):
+        return ["the plan is not a JSON object"]
+    if plan.get("id") != plan_id:
+        problems.append(f'"id" must be "{plan_id}"')
+    roles = plan.get("roles")
+    if not isinstance(roles, list) or not roles:
+        return problems + ['"roles" must be a non-empty list']
+    budget = plan.get("budget", {})
+    if not isinstance(budget, dict) or not isinstance(budget.get("spawns", 1), int) or budget.get("spawns", 1) < 1:
+        problems.append('"budget" must look like {"spawns": <positive int>}')
+    if plan.get("status", "active") not in ("active", "done"):
+        problems.append('"status" must be "active" or "done"')
+    names = set()
+    for i, role in enumerate(roles):
+        if not isinstance(role, dict):
+            problems.append(f"role {i} is not an object")
+            continue
+        for key in ("name", "model", "deliverable"):
+            if not isinstance(role.get(key), str) or not role[key].strip():
+                problems.append(f'role {i} needs a non-empty "{key}"')
+        if role.get("name") in names:
+            problems.append(f"role name '{role.get('name')}' appears twice")
+        names.add(role.get("name"))
+        scope = role.get("write_scope")
+        if not isinstance(scope, list) or not all(isinstance(s, str) for s in scope):
+            problems.append(f'role {i} needs "write_scope" as a list of paths ([] for read-only)')
+        if "agent" in role and role["agent"] not in AGENT_TYPES:
+            problems.append(f'role {i} "agent" must be one of {sorted(AGENT_TYPES)}')
+        if "effort" in role and (not isinstance(role["effort"], str) or not role["effort"].strip()):
+            problems.append(f'role {i} "effort" must be a non-empty string')
+        if "max" in role and (not isinstance(role["max"], int) or role["max"] < 1):
+            problems.append(f'role {i} "max" must be a positive integer')
+        if "skills" in role and (not isinstance(role["skills"], list) or not all(isinstance(k, str) for k in role["skills"])):
+            problems.append(f'role {i} "skills" must be a list of skill names')
+    scoped = [r for r in roles if isinstance(r, dict) and isinstance(r.get("write_scope"), list)]
+    for i, a in enumerate(scoped):
+        for b in scoped[i + 1:]:
+            clash = [(x, y) for x in a["write_scope"] for y in b["write_scope"] if _scopes_overlap(x, y)]
+            if clash:
+                problems.append(f"roles '{a.get('name')}' and '{b.get('name')}' both write {clash[0][0]}; "
+                                "give each role its own paths, or make it one role with a higher max")
+    return problems
+
+
 def load_plan(plan_id: str):
     path = state_dir() / "plans" / f"{plan_id}.json"
     try:
@@ -128,23 +184,7 @@ def load_plan(plan_id: str):
         plan = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise Ask(f"Plan {path} is not valid JSON: {exc}.")
-    problems = []
-    if not isinstance(plan, dict) or plan.get("id") != plan_id:
-        problems.append(f'"id" must be "{plan_id}"')
-    roles = plan.get("roles") if isinstance(plan, dict) else None
-    if not isinstance(roles, list) or not roles:
-        problems.append('"roles" must be a non-empty list')
-        roles = []
-    for i, role in enumerate(roles):
-        if not isinstance(role, dict):
-            problems.append(f"role {i} is not an object")
-            continue
-        for key in ("name", "model", "deliverable"):
-            if not isinstance(role.get(key), str) or not role[key].strip():
-                problems.append(f'role {i} needs a non-empty "{key}"')
-        scope = role.get("write_scope")
-        if not isinstance(scope, list) or not all(isinstance(s, str) for s in scope):
-            problems.append(f'role {i} needs "write_scope" as a list of paths ([] for read-only)')
+    problems = validate_plan(plan, plan_id)
     if problems:
         raise Ask(f"Plan {path} is incomplete: {'; '.join(problems)}.")
     return plan, hashlib.sha256(raw).hexdigest()
@@ -157,23 +197,59 @@ def models_match(wanted: str, got: str) -> bool:
     return bool(g) and (w in g or g in w)
 
 
+def requested_effort(args) -> str:
+    """The effort a spawn asks for: Claude's effort, T3's target.options, or
+    Antigravity's thinking level. Empty when the spawn names none."""
+    if not isinstance(args, dict):
+        return ""
+    effort = _get(args, "effort") or _get(args, "reasoning_effort") or _get(args, "thinking_level")
+    target = _get(args, "target")
+    if not effort and isinstance(target, dict):
+        options = _get(target, "options")
+        if isinstance(options, dict):
+            effort = _get(options, "effort") or _get(options, "thinking_level")
+        elif isinstance(options, list):
+            effort = next((o.get("value") for o in options if isinstance(o, dict)
+                           and str(o.get("id", "")).lower() in ("effort", "thinking_level")), None)
+    return str(effort or "").strip().lower()
+
+
+def role_max(role) -> int:
+    return role.get("max", 1)
+
+
 def summary(plan, digest: str) -> str:
-    roles = "; ".join(
-        f"{r['name']} on {r['model']} writing {', '.join(r['write_scope']) or 'nothing'}: {r['deliverable']}"
-        for r in plan["roles"]
-    )
-    return f"Approving this spawn approves plan '{plan['id']}' ({digest[:12]}) for 24 hours. Roles: {roles}."
+    def describe(r):
+        bits = [f"{r['name']}"]
+        if r.get("agent"):
+            bits.append(f"({r['agent']})")
+        bits.append(f"on {r['model']}" + (f"/{r['effort']}" if r.get("effort") else ""))
+        bits.append(f"x{role_max(r)}")
+        bits.append(f"writing {', '.join(r['write_scope']) or 'nothing'}")
+        if r.get("skills"):
+            bits.append(f"loading {', '.join(r['skills'])}")
+        return " ".join(bits) + f": {r['deliverable']}"
+    budget = plan.get("budget", {}).get("spawns")
+    limit = f" Budget: {budget} spawns." if budget else ""
+    return (f"Approving this spawn approves plan '{plan['id']}' ({digest[:12]}) for 24 hours.{limit} "
+            f"Roles: {'; '.join(describe(r) for r in plan['roles'])}.")
 
 
 def how_to() -> str:
     return (
         f"({PLAN_RULE}.) To delegate, write {state_dir()}/plans/<id>.json as "
-        '{"id": "<id>", "goal": "...", "roles": [{"name": "...", "model": "haiku|sonnet|...|inherit", '
-        '"write_scope": ["path", ...], "deliverable": "..."}]} and put [plan:<id>/<role>] in each spawn\'s input.'
+        '{"id": "<id>", "goal": "...", "budget": {"spawns": N}, "roles": [{"name": "...", '
+        '"agent": "implementer|reviewer|researcher|ingester|scribe", "model": "...|inherit", "effort": "...", '
+        '"max": 1, "write_scope": ["path", ...], "skills": [...], "deliverable": "..."}]} '
+        "(core:delegate's scripts/plan-file writes it from a plan document) "
+        "and put [plan:<id>/<role>] in each spawn's input."
     )
 
 
-def match(args):
+CLAUDE_TYPED_SPAWNS = {"agent", "task"}
+
+
+def match(args, tool: str = ""):
     """Return (plan, digest, role) for a tagged spawn that fits its plan."""
     tags = {m.groups() for s in strings(args) for m in TAG.finditer(s)}
     if not tags:
@@ -182,6 +258,9 @@ def match(args):
         raise Ask(f"This spawn names more than one plan role: {sorted(tags)}. Name exactly one.")
     plan_id, role_name = tags.pop()
     plan, digest = load_plan(plan_id)
+    if plan.get("status") == "done":
+        raise Ask(f"Plan '{plan_id}' is marked done, so its approval no longer covers spawns. "
+                  "Reopen it or write a new plan.")
     role = next((r for r in plan["roles"] if r["name"] == role_name), None)
     if role is None:
         raise Ask(f"Plan '{plan_id}' has no role '{role_name}'. " + summary(plan, digest))
@@ -192,7 +271,45 @@ def match(args):
             f"Role '{role_name}' is planned on {role['model']}, but this spawn asks for {shown}. "
             + summary(plan, digest)
         )
+    wanted_effort = str(role.get("effort", "")).strip().lower()
+    got_effort = requested_effort(args)
+    if wanted_effort and wanted_effort != "inherit" and got_effort != wanted_effort:
+        shown = got_effort or "no effort (inherits the coordinator's)"
+        raise Ask(f"Role '{role_name}' is planned at effort {wanted_effort}, but this spawn asks for {shown}. "
+                  + summary(plan, digest))
+    if role.get("agent") and tool.lower() in CLAUDE_TYPED_SPAWNS:
+        kind = str(_get(args, "subagent_type") or "") if isinstance(args, dict) else ""
+        if kind != role["agent"] and not kind.endswith(":" + role["agent"]):
+            raise Ask(f"Role '{role_name}' is planned as agent '{role['agent']}', but this spawn uses "
+                      f"'{kind or 'general-purpose'}'. " + summary(plan, digest))
     return plan, digest, role
+
+
+def counts_path(digest: str) -> Path:
+    return state_dir() / "counts" / f"{digest}.json"
+
+
+def spawn_counts(digest: str) -> dict:
+    try:
+        data = json.loads(counts_path(digest).read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def over_budget(plan, digest: str, wanted: dict) -> str:
+    """Why `wanted` (role name -> new spawns) would exceed the plan, or ''."""
+    counts = spawn_counts(digest)
+    for role in plan["roles"]:
+        extra = wanted.get(role["name"], 0)
+        used = counts.get(role["name"], 0)
+        if extra and used + extra > role_max(role):
+            return f"Role '{role['name']}' has used {used} of its {role_max(role)} spawn(s) in plan '{plan['id']}'."
+    budget = plan.get("budget", {}).get("spawns")
+    total = sum(counts.values())
+    if budget and total + sum(wanted.values()) > budget:
+        return f"Plan '{plan['id']}' has used {total} of its {budget}-spawn budget."
+    return ""
 
 
 def approval(digest: str) -> Path:
@@ -254,15 +371,21 @@ def pre(harness: str, raw: str) -> None:
             return
         if kind is None:
             raise Ask(f"Tool '{tool}' changes delegated work outside a plan spawn, so it needs the user.")
-        pending = {}
+        plans, wanted = {}, {}
         for entry in spawn_entries(tool, args):
-            plan, digest, _ = match(entry)
-            if not approved(digest):
-                pending[digest] = plan
-        if not pending:
-            emit_pre(harness, "allow" if harness == "antigravity" else "defer")
-            return
-        raise Ask(f"Tool '{tool}' starts delegated work. " + " ".join(summary(p, d) for d, p in pending.items()))
+            plan, digest, role = match(entry, tool)
+            plans[digest] = plan
+            wanted.setdefault(digest, {}).setdefault(role["name"], 0)
+            wanted[digest][role["name"]] += 1
+        pending = {d: p for d, p in plans.items() if not approved(d)}
+        if pending:
+            raise Ask(f"Tool '{tool}' starts delegated work. " + " ".join(summary(p, d) for d, p in pending.items()))
+        for digest, plan in plans.items():
+            reason = over_budget(plan, digest, wanted[digest])
+            if reason:
+                raise Ask(reason + " Approve this spawn as an exception, or raise the plan's limits. "
+                          + summary(plan, digest))
+        emit_pre(harness, "allow" if harness == "antigravity" else "defer")
     except Ask as exc:
         emit_pre(harness, ask, str(exc))
     except Exception as exc:  # fail closed on anything unexpected
@@ -274,12 +397,16 @@ def post(harness: str, raw: str) -> None:
         tool, args = parse(raw)
         if is_spawn(harness, tool, args):
             # Every entry must match before anything is recorded.
-            digests = {match(entry)[1] for entry in spawn_entries(tool, args)}
-            for digest in digests:
+            matched = [match(entry, tool) for entry in spawn_entries(tool, args)]
+            for _, digest, role in matched:
                 path = approval(digest)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 if not approved(digest):
                     path.write_text(f"approved {time.strftime('%Y-%m-%dT%H:%M:%S%z')}\n")
+                counts = spawn_counts(digest)
+                counts[role["name"]] = counts.get(role["name"], 0) + 1
+                counts_path(digest).parent.mkdir(parents=True, exist_ok=True)
+                counts_path(digest).write_text(json.dumps(counts))
     except Exception:
         pass  # never record an approval from input we could not read
     if harness == "antigravity":

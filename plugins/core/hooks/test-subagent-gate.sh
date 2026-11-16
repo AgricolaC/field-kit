@@ -67,8 +67,8 @@ claude_pre "Tag for a missing plan" '{"tool_name":"Agent","tool_input":{"descrip
 # --- a plan: first spawn asks with the plan, approval is recorded after it runs ---
 write_plan feat <<'EOF'
 {"id": "feat", "goal": "parser rewrite", "roles": [
-  {"name": "impl", "model": "haiku", "write_scope": ["src/parser.py"], "deliverable": "diff and test output"},
-  {"name": "scout", "model": "inherit", "write_scope": [], "deliverable": "file map"}]}
+  {"name": "impl", "model": "haiku", "max": 5, "write_scope": ["src/parser.py"], "deliverable": "diff and test output"},
+  {"name": "scout", "model": "inherit", "max": 3, "write_scope": [], "deliverable": "file map"}]}
 EOF
 IMPL='{"tool_name":"Agent","tool_input":{"description":"parser [plan:feat/impl]","prompt":"go","model":"haiku"}}'
 SCOUT='{"tool_name":"Agent","tool_input":{"description":"map [plan:feat/scout]","prompt":"look"}}'
@@ -86,7 +86,7 @@ claude_pre "Model alias matches full id" '{"tool_name":"Agent","tool_input":{"de
 # --- an edited plan is a new plan ---
 write_plan feat <<'EOF'
 {"id": "feat", "goal": "parser rewrite", "roles": [
-  {"name": "impl", "model": "haiku", "write_scope": ["src/"], "deliverable": "diff and test output"}]}
+  {"name": "impl", "model": "haiku", "max": 5, "write_scope": ["src/"], "deliverable": "diff and test output"}]}
 EOF
 claude_pre "Edited plan asks again" "$IMPL" ask "Approving this spawn"
 
@@ -111,7 +111,7 @@ after=$(ls "$FIELD_KIT_STATE/approvals" | wc -l)
 
 # --- Antigravity: swarm add follows the plan; harmless actions pass; others ask ---
 write_plan agy <<'EOF'
-{"id": "agy", "roles": [{"name": "parser", "model": "inherit", "write_scope": ["src/parser.rs"], "deliverable": "diff"}]}
+{"id": "agy", "roles": [{"name": "parser", "model": "inherit", "max": 4, "write_scope": ["src/parser.rs"], "deliverable": "diff"}]}
 EOF
 ADD='{"toolCall":{"name":"swarm","args":{"action":"\"add\"","name":"\"parser\"","brief":"\"own src/parser.rs [plan:agy/parser]\""}},"conversationId":"c1"}'
 agy_pre "Antigravity unapproved add force-asks" "$ADD" force_ask
@@ -130,8 +130,8 @@ out=$(printf '%s' "$ADD" | "$GATE" 2>&1)
 # --- Antigravity invoke_subagent: a list of sub-agents, each with its own Model ---
 write_plan inv <<'EOF2'
 {"id": "inv", "roles": [
-  {"name": "ingest", "model": "flash", "write_scope": ["notes/"], "deliverable": "md files"},
-  {"name": "map", "model": "inherit", "write_scope": [], "deliverable": "source map"}]}
+  {"name": "ingest", "model": "flash", "max": 6, "write_scope": ["notes/"], "deliverable": "md files"},
+  {"name": "map", "model": "inherit", "max": 2, "write_scope": [], "deliverable": "source map"}]}
 EOF2
 INV_ONE='{"toolCall":{"name":"invoke_subagent","args":{"Subagents":[{"TypeName":"general","Role":"ingest","Prompt":"ingest [plan:inv/ingest]","Model":"flash"}]}}}'
 INV_TWO='{"toolCall":{"name":"invoke_subagent","args":{"Subagents":"[{\"Role\":\"ingest\",\"Prompt\":\"a [plan:inv/ingest]\",\"Model\":\"gemini-flash\"},{\"Role\":\"map\",\"Prompt\":\"b [plan:inv/map]\",\"Model\":\"inherit\"}]"}}}'
@@ -147,6 +147,45 @@ agy_pre "define_subagent force-asks" '{"toolCall":{"name":"define_subagent","arg
 agy_pre "manage_subagents force-asks" '{"toolCall":{"name":"manage_subagents","args":{"Action":"kill"}}}' force_ask
 agy_pre "run_workflow force-asks" '{"toolCall":{"name":"run_workflow","args":{"Workflow":"x"}}}' force_ask
 grep -q 'run_workflow' "$(dirname "$GATE")/../../../harness/antigravity/hooks.json" && ok || bad "hooks.json matches run_workflow" "matcher misses it"
+
+# --- budgets: max per role, a plan-wide spawn budget, closed plans ---
+write_plan cap <<'EOF2'
+{"id": "cap", "budget": {"spawns": 3}, "roles": [
+  {"name": "impl", "agent": "implementer", "model": "haiku", "effort": "high", "max": 2, "write_scope": ["src/a/"], "deliverable": "diff"},
+  {"name": "rev", "agent": "reviewer", "model": "opus", "max": 2, "write_scope": [], "deliverable": "findings"}]}
+EOF2
+CAP_IMPL='{"tool_name":"Agent","tool_input":{"description":"[plan:cap/impl]","subagent_type":"core:implementer","model":"haiku","effort":"high"}}'
+CAP_REV='{"tool_name":"Agent","tool_input":{"description":"[plan:cap/rev]","subagent_type":"reviewer","model":"opus"}}'
+claude_pre "Summary shows agent, effort, max and budget" "$CAP_IMPL" ask "impl (implementer) on haiku/high x2"
+claude_pre "Wrong agent type asks" '{"tool_name":"Agent","tool_input":{"description":"[plan:cap/impl]","subagent_type":"general-purpose","model":"haiku","effort":"high"}}' ask "planned as agent 'implementer'"
+claude_pre "Missing agent type asks" '{"tool_name":"Agent","tool_input":{"description":"[plan:cap/impl]","model":"haiku","effort":"high"}}' ask "general-purpose"
+claude_pre "Wrong effort asks" '{"tool_name":"Agent","tool_input":{"description":"[plan:cap/impl]","subagent_type":"core:implementer","model":"haiku","effort":"low"}}' ask "planned at effort high"
+claude_pre "Missing effort asks" '{"tool_name":"Agent","tool_input":{"description":"[plan:cap/impl]","subagent_type":"core:implementer","model":"haiku"}}' ask "no effort"
+claude_post "$CAP_IMPL"
+claude_pre "Second impl within max defers" "$CAP_IMPL" defer
+claude_post "$CAP_IMPL"
+claude_pre "Third impl over max asks" "$CAP_IMPL" ask "used 2 of its 2"
+claude_pre "Reviewer within role max defers" "$CAP_REV" defer
+claude_post "$CAP_REV"
+claude_pre "Plan budget exhausted asks" "$CAP_REV" ask "used 3 of its 3-spawn budget"
+claude_pre "T3 effort in target.options is read" '{"tool_name":"mcp__t3-code__delegate_task","tool_input":{"task":"[plan:cap/impl]","target":{"model":"haiku","options":[{"id":"effort","value":"low"}]}}}' ask "asks for low"
+
+write_plan overlap <<'EOF2'
+{"id": "overlap", "roles": [
+  {"name": "a", "model": "haiku", "write_scope": ["src/"], "deliverable": "x"},
+  {"name": "b", "model": "haiku", "write_scope": ["src/parser.py"], "deliverable": "y"}]}
+EOF2
+claude_pre "Overlapping write scopes ask" '{"tool_name":"Agent","tool_input":{"description":"[plan:overlap/a]","model":"haiku"}}' ask "both write src/"
+
+write_plan closed <<'EOF2'
+{"id": "closed", "status": "done", "roles": [{"name": "a", "model": "haiku", "write_scope": [], "deliverable": "x"}]}
+EOF2
+claude_pre "Closed plan asks" '{"tool_name":"Agent","tool_input":{"description":"[plan:closed/a]","model":"haiku"}}' ask "marked done"
+
+write_plan badagent <<'EOF2'
+{"id": "badagent", "roles": [{"name": "a", "agent": "wizard", "model": "haiku", "write_scope": [], "deliverable": "x"}]}
+EOF2
+claude_pre "Unknown agent type in plan asks" '{"tool_name":"Agent","tool_input":{"description":"[plan:badagent/a]","model":"haiku"}}' ask "must be one of"
 
 echo ""
 echo "subagent-gate: passed: $pass, failed: $fail"

@@ -13,7 +13,7 @@ Source: `~/dev/field-kit/rules/global.md`. Edit it there; every harness reads it
 
 - Workers return evidence; the coordinator concludes. Research and ingestion workers return extracted passages with source and locator, or mechanical conversions. Synthesis happens in the coordinator.
 - A brief names the goal, the exact write scope, the files to read first, and the command whose exit code proves the task is done. The worker pastes that command's output.
-- Reviewers read files before the chat. An adversarial reviewer first reviews ADRs, specs, diffs and its own review log, and writes its objections. Only then does it read the coordination chat to find drift from stated intent. Prefer a reviewer from a different model family than the author.
+- Reviewers read files before the chat. An adversarial reviewer first reviews ADRs, specs, diffs and its own review log, and writes its objections. Only then does it read the coordination chat to find drift from stated intent. The reviewer is a different model from the author, with a fresh context.
 
 ## Evidence
 

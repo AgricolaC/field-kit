@@ -47,7 +47,7 @@ Entry points per domain (registries, dockets, preprint servers, archives) are in
 
 ## 3. Search until saturation
 
-**Decompose, then fan out (with human approval).** When investigating multiple load-bearing claims, formulate a **Sub-Agent Research Plan** (one subagent per load-bearing claim, subjects disjoint, each returning evidence rather than prose: quote, locator, version, date; mechanics live in `core:swarm-orchestrator`). Present the plan to the human operator for explicit approval before dispatching. If unapproved, or for narrow single claims, conduct research directly and sequentially within the main agent session without fan-out.
+**Decompose, then fan out (with human approval).** When investigating multiple load-bearing claims, formulate a **Sub-Agent Research Plan** (one subagent per load-bearing claim, subjects disjoint, each returning evidence rather than prose: quote, locator, version, date; mechanics live in `core:delegate`, with `researcher` workers). Its first spawn puts the plan to the user for approval. If unapproved, or for narrow single claims, conduct research directly and sequentially within the main agent session without fan-out.
 
 **Search in the source's own vocabulary.** Harvest the term of art from Tier 3, then drop Tier 3. Chase citations in both directions: what the source cites, and what has cited it since: that is where the correction, the retraction, and the newer edition live.
 

@@ -33,7 +33,7 @@ Gemini CLI dispatches subagents through the `invoke_agent` tool, which takes `ag
 
 **Approval Gate**: Never invoke subagents (`invoke_agent` or `@generalist`) without prior explicit human approval. Present a structured Sub-Agent Usage Plan (roles, scopes, models, deliverables) to the user first. If rejected, proceed sequentially within the primary session.
 
-Skills dispatch with `Subagent (general-purpose):` and either reference a prompt-template file (e.g., `core:swarm-orchestrator`'s `./implementer-prompt.md`) or supply an inline prompt. On Gemini CLI:
+Skills dispatch with `Subagent (general-purpose):` and either point the worker at an agent definition (e.g., `plugins/core/agents/implementer.md`, as `core:delegate`'s brief template does) or supply an inline prompt. On Gemini CLI:
 
 
 | Skill dispatch form | Gemini CLI equivalent |

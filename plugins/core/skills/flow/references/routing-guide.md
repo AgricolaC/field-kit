@@ -150,7 +150,7 @@ Use an enabled method when its stated contribution fits the task.
   scans DOM semantics, keyboard navigation, and contrast ratios.
 - For a portable summary across harnesses or directories, follow
   [Portable handoff contents](../phase-boundaries.md#portable-handoff-contents).
-- For a bounded task that benefits from independent execution, [`core:swarm-orchestrator`](../../swarm-orchestrator/SKILL.md)
+- For a bounded task that benefits from independent execution, [`core:delegate`](../../delegate/SKILL.md)
   helps coordinate workers and integrate their results.
 - For managing references and bibliographic records, [`research:citation-management`](../../../../research/skills/citation-management/SKILL.md)
   contributes source curation and citation hygiene.
