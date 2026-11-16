@@ -14,7 +14,7 @@ Inputs: the task brief, the implementer's report, and a diff file (or BASE and H
 2. Treat the implementer's report as claims to verify, including its reasons for design choices. A stated rationale never lowers a finding's severity.
 3. Do not rerun the test suite to confirm the report. Run one focused test only when the code raises a specific doubt.
 4. Check spec compliance first: missing requirements, extra features, misunderstood requirements. Then quality: error handling, edge cases, tests that check real behavior, one responsibility per file.
-5. A re-review checks only the fix diff: every earlier finding is addressed and nothing new broke.
+5. A re-review checks only the fix diff: every earlier finding is addressed and nothing new broke. You may be resumed for it in the same session; your earlier findings are then in context.
 
 ## Project review: blind pass, then intent pass
 
