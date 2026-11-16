@@ -842,10 +842,15 @@ def layer_usage(
     antigravity_transcripts: Optional[Iterable[Path]] = None,
 ) -> None:
     owned = repo_skill_names(repo_root)
+    ag_files = (
+        [Path(t) for t in antigravity_transcripts]
+        if antigravity_transcripts is not None
+        else default_antigravity_transcripts()
+    )
     usage = collect_skill_usage(
         projects_dir,
         window_days,
-        antigravity_transcripts=antigravity_transcripts,
+        antigravity_transcripts=ag_files,
         bare_skills=unique_bare_skill_map(owned),
     )
     report.layers_run.append("usage")
@@ -865,6 +870,7 @@ def layer_usage(
 
     report.facts["usage"] = {
         "transcripts_dir": str(projects_dir),
+        "antigravity_transcripts": len(ag_files),
         "window_days": window_days,
         "by_source": by_source,
         "owned_skills": len(owned),
@@ -891,7 +897,8 @@ def layer_usage(
                 title="No owned skill has ever been invoked in local transcripts",
                 detail=(
                     f"{len(owned)} skills are defined here and none appear in "
-                    f"{projects_dir}. Either the window is too narrow or these skills "
+                    f"{projects_dir} or {len(ag_files)} Antigravity transcript(s). "
+                    "Either the window is too narrow or these skills "
                     "are not reachable from real sessions."
                 ),
                 location=str(repo_root / "plugins"),
@@ -1624,6 +1631,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="session transcript directory for the usage layer")
     parser.add_argument("--usage-window", type=int, default=None, metavar="DAYS",
                         help="only count transcripts modified within DAYS (default: all time)")
+    parser.add_argument("--no-antigravity", action="store_true",
+                        help="skip Antigravity transcripts under ~/.t3 and ~/.gemini in the usage layer")
     parser.add_argument("--marketplaces-registry",
                         default=str(DEFAULT_MARKETPLACES_REGISTRY),
                         help="harness marketplace registry used to locate installed "
@@ -1673,7 +1682,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             report.layers_skipped["cost"] = "no plugin name (pass --plugin-name)"
 
     if "usage" in requested:
-        layer_usage(repo_root, report, Path(args.projects_dir).expanduser(), args.usage_window)
+        layer_usage(
+            repo_root,
+            report,
+            Path(args.projects_dir).expanduser(),
+            args.usage_window,
+            antigravity_transcripts=[] if args.no_antigravity else None,
+        )
 
     if "provenance" in requested:
         layer_provenance(target, report, repo_root,

@@ -441,6 +441,78 @@ class PluginReviewUsageTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(pr._reading_command_paths(cmd), expected)
 
+    def test_layer_usage_reports_antigravity_source_and_cli_can_skip_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo_root = root / "repo"
+            flow_path = repo_root / "plugins" / "core" / "skills" / "flow" / "SKILL.md"
+            flow_path.parent.mkdir(parents=True)
+            flow_path.write_text("---\nname: flow\ndescription: x\n---\n", encoding="utf-8")
+
+            projects_dir = root / "claude_projects"
+            session = projects_dir / "proj" / "sess.jsonl"
+            session.parent.mkdir(parents=True)
+            session.write_text(
+                json.dumps(
+                    {
+                        "timestamp": "2026-11-15T10:00:00Z",
+                        "message": {
+                            "content": [
+                                {"type": "tool_use", "name": "Skill", "input": {"skill": "core:flow"}}
+                            ]
+                        },
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            ag_log = root / "ag" / "transcript.jsonl"
+            ag_log.parent.mkdir(parents=True)
+            ag_log.write_text(
+                json.dumps(
+                    {
+                        "created_at": "2026-11-15T11:00:00Z",
+                        "tool_calls": [
+                            {"name": "view_file", "args": {"AbsolutePath": json.dumps(str(flow_path))}}
+                        ],
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            report0 = pr.ReviewReport(target=str(repo_root))
+            pr.layer_usage(repo_root, report0, projects_dir, None, antigravity_transcripts=[])
+            self.assertEqual(report0.facts["usage"]["antigravity_transcripts"], 0)
+            self.assertEqual(report0.facts["usage"]["by_source"]["antigravity"], 0)
+
+            report1 = pr.ReviewReport(target=str(repo_root))
+            pr.layer_usage(repo_root, report1, projects_dir, None, antigravity_transcripts=[ag_log])
+            self.assertEqual(report1.facts["usage"]["antigravity_transcripts"], 1)
+            self.assertEqual(report1.facts["usage"]["by_source"]["antigravity"], 1)
+
+            out_json = root / "report.json"
+            rc = pr.main(
+                [
+                    str(repo_root),
+                    "--layers",
+                    "usage",
+                    "--repo-root",
+                    str(repo_root),
+                    "--projects-dir",
+                    str(projects_dir),
+                    "--no-antigravity",
+                    "--json",
+                    str(out_json),
+                ]
+            )
+            self.assertEqual(rc, 0)
+            payload = json.loads(out_json.read_text(encoding="utf-8"))
+            self.assertEqual(payload["facts"]["usage"]["antigravity_transcripts"], 0)
+            self.assertEqual(payload["facts"]["usage"]["by_source"]["antigravity"], 0)
+            self.assertEqual(payload["facts"]["usage"]["by_source"]["skill_tool"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
