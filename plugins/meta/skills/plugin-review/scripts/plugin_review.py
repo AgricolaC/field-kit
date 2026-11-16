@@ -39,15 +39,16 @@ import difflib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import time
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "2.0"
 
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
 EFFORTS = ("S", "M", "L")
@@ -413,21 +414,461 @@ def layer_cost(plugin_name: str, report: ReviewReport, always_on_ceiling: int) -
 # --------------------------------------------------------------------------- #
 
 
-def collect_skill_usage(projects_dir: Path, window_days: Optional[int]) -> Dict[str, Dict[str, Any]]:
-    """Count Skill tool invocations across local session transcripts.
+_AG_READ_TOOLS = {"view_file", "client_view_file", "read_file"}
+_AG_PATH_KEYS = ("AbsolutePath", "absolute_path", "Path", "path", "file_path", "target_file")
+_AG_CMD_KEYS = ("CommandLine", "command", "cmd")
+_READ_CMDS = {"cat", "sed", "head", "grep", "tail", "nl", "rg", "bat", "less"}
+_READ_CMD_VALUE_FLAGS = {
+    "head": {"-n", "-c"},
+    "tail": {"-n", "-c"},
+    "sed": {"-e", "-f"},
+    "grep": {"-e", "-f", "-m", "-A", "-B", "-C", "--include", "--exclude", "--exclude-dir"},
+    "rg": {"-e", "-f", "-m", "-A", "-B", "-C", "-g", "--glob", "-t", "--type", "-T", "--type-not", "--max-count", "--regexp", "--file"},
+    "bat": {"-r", "--line-range", "-l", "--language", "--style"},
+    "nl": {"-b", "-d", "-f", "-h", "-i", "-l", "-n", "-p", "-s", "-v", "-w"},
+}
+_CMD_SEPS = {";", "&&", "||", "|", "&", "\n", "(", ")"}
+_REDIRECT_OPS = {">", ">>", "<", "<<", "<<<", ">|", "&>", "&>>", ">&", "2>", "2>>", "1>", "1>>"}
+_SHELL_KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "time"}
+_WRAPPER_CMDS = {"sudo", "env", "command", "nohup", "xargs"}
+_WRAPPER_VALUE_FLAGS = {
+    "sudo": {"-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U"},
+    "env": {"-u", "-C", "-S"},
+    "xargs": {"-n", "-P", "-I", "-L", "-E", "-s", "-d", "-a"},
+}
+_HEREDOC_START_RE = re.compile(
+    r"<<(-?)\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|([A-Za-z0-9_.-]+))"
+)
+
+
+def unique_bare_skill_map(owned: Iterable[str]) -> Dict[str, str]:
+    """Map bare skill name -> `plugin:skill` only when the bare name is unique."""
+    by_bare: Dict[str, List[str]] = {}
+    for full in owned:
+        if ":" not in full:
+            continue
+        _, bare = full.split(":", 1)
+        by_bare.setdefault(bare, []).append(full)
+    return {bare: matches[0] for bare, matches in by_bare.items() if len(matches) == 1}
+
+
+def skill_from_path(
+    raw_path: Optional[str],
+    bare_skills: Optional[Dict[str, str]] = None,
+) -> Optional[str]:
+    """Map a SKILL.md path to `<plugin>:<name>` across repo, cache, and installed copies."""
+    if not raw_path or not isinstance(raw_path, str):
+        return None
+    parts = PurePosixPath(raw_path.strip().replace("\\", "/")).parts
+    if len(parts) < 4 or parts[-1] != "SKILL.md" or parts[-3] != "skills":
+        return None
+    name = parts[-2]
+    if not name or name in {".", ".."} or "<" in name or ">" in name:
+        return None
+    # Installed copy: ~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/skills/<name>/SKILL.md
+    if len(parts) >= 8 and parts[-8] == "plugins" and parts[-7] == "cache":
+        plugin = parts[-5]
+    # Repo or worktree path: .../plugins/<plugin>/skills/<name>/SKILL.md
+    elif len(parts) >= 5 and parts[-5] == "plugins":
+        plugin = parts[-4]
+    # Installed Antigravity/Agents copy: .../.gemini/skills/<name>/SKILL.md or .../.agents/skills/<name>/SKILL.md
+    elif parts[-4] in {".gemini", ".agents"}:
+        return bare_skills.get(name) if bare_skills else None
+    else:
+        return None
+    if not plugin or plugin in {".", ".."} or "<" in plugin or ">" in plugin:
+        return None
+    return f"{plugin}:{name}"
+
+
+
+def _strip_heredocs(cmd: str) -> str:
+    out: List[str] = []
+    i = 0
+    n = len(cmd)
+    quote: Optional[str] = None
+    heredocs: List[Tuple[str, bool]] = []
+    while i < n:
+        ch = cmd[i]
+        if quote == "'":
+            out.append(ch)
+            if ch == "'":
+                quote = None
+            i += 1
+        elif quote == '"':
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(cmd[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                quote = None
+            i += 1
+        else:
+            if ch == "\\" and i + 1 < n:
+                out.append(ch)
+                out.append(cmd[i + 1])
+                i += 2
+                continue
+            if ch in ("'", '"'):
+                quote = ch
+                out.append(ch)
+                i += 1
+                continue
+            if cmd.startswith("<<<", i):
+                out.append("<<<")
+                i += 3
+                continue
+            if ch == "<" and i + 1 < n and cmd[i + 1] == "<" and not (i + 2 < n and cmd[i + 2] == "<"):
+                m = _HEREDOC_START_RE.match(cmd[i:])
+                if m:
+                    strip_tabs = bool(m.group(1))
+                    delim = m.group(2) or m.group(3) or m.group(4)
+                    heredocs.append((delim, strip_tabs))
+                    out.append(cmd[i:i + m.end()])
+                    i += m.end()
+                    continue
+            if ch == "\n" and heredocs:
+                out.append("\n")
+                i += 1
+                for delim, strip_tabs in heredocs:
+                    while i < n:
+                        nl = cmd.find("\n", i)
+                        line = cmd[i:n if nl == -1 else nl]
+                        i = n if nl == -1 else nl + 1
+                        cmp_line = line.lstrip("\t") if strip_tabs else line
+                        if cmp_line == delim:
+                            break
+                heredocs.clear()
+                continue
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+_SHELL_OPS = (
+    "<<<", "&>>", "<<", ">>", "&&", "||", ">&", "<&", "&>", ">|", "<>",
+    ";", "&", "|", "<", ">", "(", ")", "\n",
+)
+
+
+def _tokenize_shell(cmd: str) -> Optional[List[Tuple[str, bool]]]:
+    """Tokenize shell command into (text, is_operator), keeping quoted strings as words."""
+    tokens: List[Tuple[str, bool]] = []
+    buf: List[str] = []
+    in_word = False
+    quote: Optional[str] = None
+    i = 0
+    n = len(cmd)
+
+    def _flush_word() -> None:
+        nonlocal in_word
+        if in_word:
+            tokens.append(("".join(buf), False))
+            buf.clear()
+            in_word = False
+
+    while i < n:
+        ch = cmd[i]
+        if quote == "'":
+            if ch == "'":
+                quote = None
+            else:
+                buf.append(ch)
+            i += 1
+        elif quote == '"':
+            if ch == "\\" and i + 1 < n:
+                nxt = cmd[i + 1]
+                if nxt == "\n":
+                    i += 2
+                    continue
+                if nxt in ('"', "\\", "$", "`"):
+                    buf.append(nxt)
+                else:
+                    buf.append("\\")
+                    buf.append(nxt)
+                i += 2
+                continue
+            if ch == '"':
+                quote = None
+            else:
+                buf.append(ch)
+            i += 1
+        else:
+            if ch in (" ", "\t", "\r"):
+                _flush_word()
+                i += 1
+                continue
+            if ch == "#" and not in_word:
+                nl = cmd.find("\n", i)
+                if nl == -1:
+                    break
+                i = nl
+                continue
+            if ch == "\\" and i + 1 < n:
+                nxt = cmd[i + 1]
+                if nxt == "\n":
+                    i += 2
+                    continue
+                in_word = True
+                buf.append(nxt)
+                i += 2
+                continue
+            if ch in ("'", '"'):
+                quote = ch
+                in_word = True
+                i += 1
+                continue
+            matched_op = None
+            for op in _SHELL_OPS:
+                if cmd.startswith(op, i):
+                    matched_op = op
+                    break
+            if matched_op is not None:
+                _flush_word()
+                tokens.append((matched_op, True))
+                i += len(matched_op)
+                continue
+            in_word = True
+            buf.append(ch)
+            i += 1
+    if quote is not None:
+        return None
+    _flush_word()
+    return tokens
+
+
+def _reading_command_paths(cmd: str) -> List[str]:
+    """Extract SKILL.md-like path arguments passed to reading commands only."""
+    tokens = _tokenize_shell(_strip_heredocs(cmd))
+    if tokens is None:
+        return []
+
+    results: List[str] = []
+    at_cmd_start = True
+    cmd_name: Optional[str] = None
+    skip_next_redirect = False
+    skip_next_flag_val = False
+    end_of_opts = False
+    sed_in_place = False
+    saw_explicit_script = False
+    saw_first_positional = False
+    cmd_paths: List[str] = []
+
+    def _flush() -> None:
+        if cmd_name in _READ_CMDS and not sed_in_place:
+            results.extend(cmd_paths)
+
+    for tok, is_op in tokens:
+        if is_op and tok in _CMD_SEPS:
+            _flush()
+            at_cmd_start = True
+            cmd_name = None
+            skip_next_redirect = False
+            skip_next_flag_val = False
+            end_of_opts = False
+            sed_in_place = False
+            saw_explicit_script = False
+            saw_first_positional = False
+            cmd_paths = []
+            continue
+        if skip_next_redirect:
+            skip_next_redirect = False
+            continue
+        if is_op and (tok in _REDIRECT_OPS or re.match(r"^[<>]+$", tok)):
+            skip_next_redirect = True
+            continue
+        if skip_next_flag_val:
+            skip_next_flag_val = False
+            continue
+        if at_cmd_start:
+            if tok in _SHELL_KEYWORDS or ("=" in tok and not tok.startswith(("=", "/", "."))):
+                continue
+            cmd_name = tok.rsplit("/", 1)[-1]
+            at_cmd_start = False
+            continue
+        if cmd_name in _WRAPPER_CMDS:
+            if tok == "--":
+                continue
+            if tok.startswith("-") and tok != "-":
+                if tok in _WRAPPER_VALUE_FLAGS.get(cmd_name, set()):
+                    skip_next_flag_val = True
+                continue
+            if cmd_name == "env" and "=" in tok and not tok.startswith(("=", "/", ".")):
+                continue
+            cmd_name = tok.rsplit("/", 1)[-1]
+            continue
+        if cmd_name not in _READ_CMDS:
+            continue
+        if not end_of_opts and tok == "--":
+            end_of_opts = True
+            continue
+        if not end_of_opts and tok.startswith("-") and tok != "-":
+            if cmd_name == "sed" and (tok.startswith("-i") or tok == "--in-place" or tok.startswith("--in-place=")):
+                sed_in_place = True
+            if tok in _READ_CMD_VALUE_FLAGS.get(cmd_name, set()):
+                if tok in {"-e", "-f", "--regexp", "--file"}:
+                    saw_explicit_script = True
+                skip_next_flag_val = True
+            elif cmd_name in {"sed", "grep", "rg"} and (
+                tok.startswith("-e")
+                or tok.startswith("-f")
+                or tok.startswith("--regexp=")
+                or tok.startswith("--file=")
+            ):
+                saw_explicit_script = True
+            continue
+        if cmd_name in {"sed", "grep", "rg"} and not saw_explicit_script and not saw_first_positional:
+            saw_first_positional = True
+            continue
+        if "SKILL.md" in tok:
+            cmd_paths.append(tok)
+
+    _flush()
+    return results
+
+def _unwrap_json(value: Any, max_depth: int = 3) -> Any:
+    for _ in range(max_depth):
+        if not isinstance(value, str):
+            break
+        s = value.strip()
+        if not s.startswith(('"', "{", "[")):
+            break
+        try:
+            value = json.loads(s)
+        except (json.JSONDecodeError, ValueError):
+            break
+    return value
+
+
+def default_antigravity_transcripts(home: Optional[Path] = None) -> List[Path]:
+    root = home or Path.home()
+    found: List[Path] = []
+    t3_root = root / ".t3" / "userdata" / "providers" / "antigravity"
+    if t3_root.is_dir():
+        found.extend(t3_root.glob("*/antigravity-acp/brain/*/.system_generated/logs/transcript.jsonl"))
+    gemini_root = root / ".gemini"
+    if gemini_root.is_dir():
+        found.extend(gemini_root.glob("antigravity*/brain/*/.system_generated/logs/transcript.jsonl"))
+    return sorted(set(found))
+
+
+def _record_usage(
+    usage: Dict[str, Dict[str, Any]],
+    name: str,
+    source: str,
+    session_id: str,
+    ts: Optional[str],
+) -> None:
+    entry = usage.setdefault(
+        name,
+        {
+            "skill_tool": 0,
+            "path_read": 0,
+            "antigravity": 0,
+            "last_seen": None,
+            "sessions": set(),
+        },
+    )
+    entry[source] += 1
+    entry["sessions"].add(session_id)
+    if ts and (entry["last_seen"] is None or ts > entry["last_seen"]):
+        entry["last_seen"] = ts
+
+
+def _antigravity_skills_from_call(
+    tool_call: Dict[str, Any],
+    bare_skills: Optional[Dict[str, str]] = None,
+) -> List[str]:
+    skills: List[str] = []
+    args = _unwrap_json(tool_call.get("args"))
+    if not isinstance(args, dict):
+        return skills
+    name = tool_call.get("name")
+    if name in _AG_READ_TOOLS:
+        for key in _AG_PATH_KEYS:
+            if key in args:
+                val = _unwrap_json(args[key])
+                if isinstance(val, str):
+                    skill = skill_from_path(val, bare_skills)
+                    if skill:
+                        skills.append(skill)
+                        break
+    if name == "run_command":
+        for key in _AG_CMD_KEYS:
+            cmd = _unwrap_json(args.get(key))
+            if isinstance(cmd, str) and "SKILL.md" in cmd:
+                for candidate in _reading_command_paths(cmd):
+                    skill = skill_from_path(candidate, bare_skills)
+                    if skill:
+                        skills.append(skill)
+    return skills
+
+
+def collect_skill_usage(
+    projects_dir: Path,
+    window_days: Optional[int],
+    antigravity_transcripts: Optional[Iterable[Path]] = None,
+    bare_skills: Optional[Dict[str, str]] = None,
+) -> Dict[str, Dict[str, Any]]:
+    """Count skill usage across Claude (Skill tool + Read) and Antigravity transcripts.
 
     `/skill-doctor` reports per-skill listing cost, 7-day tokens/uses, and
     never-invoked warnings. It is gated off in this build, but its underlying
     data is local transcripts -- so this reconstructs the usage half for free,
-    with no model calls.
+    with no model calls. Counts are kept split by source (`skill_tool`,
+    `path_read`, `antigravity`).
     """
     usage: Dict[str, Dict[str, Any]] = {}
-    if not projects_dir.is_dir():
-        return usage
-
     cutoff = time.time() - window_days * 86_400 if window_days else None
 
-    for transcript in projects_dir.rglob("*.jsonl"):
+    if projects_dir.is_dir():
+        for transcript in projects_dir.rglob("*.jsonl"):
+            try:
+                if cutoff is not None and transcript.stat().st_mtime < cutoff:
+                    continue
+            except OSError:
+                continue
+            try:
+                handle = transcript.open(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            session_id = str(transcript)
+            with handle:
+                for line in handle:
+                    if '"Skill"' not in line and '"Read"' not in line:
+                        continue
+                    try:
+                        record = json.loads(line)
+                    except (json.JSONDecodeError, ValueError):
+                        continue
+                    message = record.get("message") or {}
+                    content = message.get("content")
+                    if not isinstance(content, list):
+                        continue
+                    ts = record.get("timestamp")
+                    for block in content:
+                        if not isinstance(block, dict) or block.get("type") != "tool_use":
+                            continue
+                        bname = block.get("name")
+                        if bname == "Skill":
+                            name = (block.get("input") or {}).get("skill")
+                            if name:
+                                _record_usage(usage, name, "skill_tool", session_id, ts)
+                        elif bname == "Read":
+                            file_path = (block.get("input") or {}).get("file_path")
+                            name = skill_from_path(file_path, bare_skills)
+                            if name:
+                                _record_usage(usage, name, "path_read", session_id, ts)
+
+    if antigravity_transcripts is not None:
+        ag_files = [Path(t) for t in antigravity_transcripts]
+    else:
+        ag_files = default_antigravity_transcripts()
+
+    for transcript in ag_files:
+        if not transcript.is_file():
+            continue
         try:
             if cutoff is not None and transcript.stat().st_mtime < cutoff:
                 continue
@@ -437,32 +878,24 @@ def collect_skill_usage(projects_dir: Path, window_days: Optional[int]) -> Dict[
             handle = transcript.open(encoding="utf-8", errors="ignore")
         except OSError:
             continue
+        session_id = str(transcript)
         with handle:
             for line in handle:
-                if '"Skill"' not in line:
+                if '"tool_calls"' not in line or "SKILL.md" not in line:
                     continue
                 try:
                     record = json.loads(line)
                 except (json.JSONDecodeError, ValueError):
                     continue
-                message = record.get("message") or {}
-                content = message.get("content")
-                if not isinstance(content, list):
+                tool_calls = record.get("tool_calls")
+                if not isinstance(tool_calls, list):
                     continue
-                for block in content:
-                    if not isinstance(block, dict):
+                ts = record.get("created_at") or record.get("timestamp")
+                for tc in tool_calls:
+                    if not isinstance(tc, dict):
                         continue
-                    if block.get("type") != "tool_use" or block.get("name") != "Skill":
-                        continue
-                    name = (block.get("input") or {}).get("skill")
-                    if not name:
-                        continue
-                    entry = usage.setdefault(name, {"count": 0, "last_seen": None, "sessions": set()})
-                    entry["count"] += 1
-                    entry["sessions"].add(transcript.stem)
-                    ts = record.get("timestamp")
-                    if ts and (entry["last_seen"] is None or ts > entry["last_seen"]):
-                        entry["last_seen"] = ts
+                    for name in _antigravity_skills_from_call(tc, bare_skills):
+                        _record_usage(usage, name, "antigravity", session_id, ts)
 
     for entry in usage.values():
         entry["sessions"] = len(entry["sessions"])
@@ -486,24 +919,64 @@ def layer_usage(
     report: ReviewReport,
     projects_dir: Path,
     window_days: Optional[int],
+    antigravity_transcripts: Optional[Iterable[Path]] = None,
 ) -> None:
-    usage = collect_skill_usage(projects_dir, window_days)
-    report.layers_run.append("usage")
-
     owned = repo_skill_names(repo_root)
+    cutoff = time.time() - window_days * 86_400 if window_days else None
+    ag_candidates = (
+        [Path(t) for t in antigravity_transcripts]
+        if antigravity_transcripts is not None
+        else default_antigravity_transcripts()
+    )
+    ag_files: List[Path] = []
+    for t in ag_candidates:
+        if not t.is_file():
+            continue
+        try:
+            if cutoff is not None and t.stat().st_mtime < cutoff:
+                continue
+        except OSError:
+            continue
+        ag_files.append(t)
+    usage = collect_skill_usage(
+        projects_dir,
+        window_days,
+        antigravity_transcripts=ag_files,
+        bare_skills=unique_bare_skill_map(owned),
+    )
+    report.layers_run.append("usage")
     invoked = {name: data for name, data in usage.items() if name in owned}
     never = sorted(set(owned) - set(invoked))
     foreign = sorted(set(usage) - set(owned))
 
+    by_source = {
+        "skill_tool": sum(d["skill_tool"] for d in invoked.values()),
+        "path_read": sum(d["path_read"] for d in invoked.values()),
+        "antigravity": sum(d["antigravity"] for d in invoked.values()),
+    }
+    sorted_usage = sorted(
+        invoked.items(),
+        key=lambda kv: (-(kv[1]["skill_tool"] + kv[1]["path_read"] + kv[1]["antigravity"]), kv[0]),
+    )
+
     report.facts["usage"] = {
         "transcripts_dir": str(projects_dir),
+        "antigravity_transcripts": len(ag_files),
         "window_days": window_days,
-        "total_invocations": sum(d["count"] for d in usage.values()),
+        "by_source": by_source,
         "owned_skills": len(owned),
         "owned_invoked": len(invoked),
         "owned_never_invoked": len(never),
-        "by_skill": {k: {"count": v["count"], "sessions": v["sessions"], "last_seen": v["last_seen"]}
-                     for k, v in sorted(usage.items(), key=lambda kv: -kv[1]["count"])},
+        "by_skill": {
+            k: {
+                "skill_tool": v["skill_tool"],
+                "path_read": v["path_read"],
+                "antigravity": v["antigravity"],
+                "sessions": v["sessions"],
+                "last_seen": v["last_seen"],
+            }
+            for k, v in sorted_usage
+        },
         "never_invoked": never,
         "foreign_or_unresolved": foreign,
     }
@@ -515,7 +988,8 @@ def layer_usage(
                 title="No owned skill has ever been invoked in local transcripts",
                 detail=(
                     f"{len(owned)} skills are defined here and none appear in "
-                    f"{projects_dir}. Either the window is too narrow or these skills "
+                    f"{projects_dir} or {len(ag_files)} Antigravity transcript(s). "
+                    "Either the window is too narrow or these skills "
                     "are not reachable from real sessions."
                 ),
                 location=str(repo_root / "plugins"),
@@ -1196,13 +1670,23 @@ def render(report: ReviewReport) -> str:
 
     usage = report.facts.get("usage")
     if usage:
-        lines.append("Usage (local transcripts -- no model calls)")
+        by_source = usage["by_source"]
+        ag_count = usage.get("antigravity_transcripts")
+        ag_note = f"; {ag_count} Antigravity transcript(s)" if ag_count is not None else ""
+        lines.append(f"Usage (local transcripts -- no model calls{ag_note})")
         lines.append(
-            f"  {usage['total_invocations']} invocations; "
+            f"  skill_tool={by_source['skill_tool']}  "
+            f"path_read={by_source['path_read']}  "
+            f"antigravity={by_source['antigravity']}; "
             f"{usage['owned_invoked']}/{usage['owned_skills']} owned skills ever invoked"
         )
         for name, data in list(usage["by_skill"].items())[:10]:
-            lines.append(f"    {data['count']:4d}  {name}  ({data['sessions']} session(s))")
+            lines.append(
+                f"    skill_tool:{data['skill_tool']:3d}  "
+                f"path_read:{data['path_read']:3d}  "
+                f"antigravity:{data['antigravity']:3d}  "
+                f"{name}  ({data['sessions']} session(s))"
+            )
         lines.append("")
 
     cost = report.facts.get("cost")
@@ -1240,6 +1724,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="session transcript directory for the usage layer")
     parser.add_argument("--usage-window", type=int, default=None, metavar="DAYS",
                         help="only count transcripts modified within DAYS (default: all time)")
+    parser.add_argument("--no-antigravity", action="store_true",
+                        help="skip Antigravity transcripts under ~/.t3 and ~/.gemini in the usage layer")
     parser.add_argument("--marketplaces-registry",
                         default=str(DEFAULT_MARKETPLACES_REGISTRY),
                         help="harness marketplace registry used to locate installed "
@@ -1289,7 +1775,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             report.layers_skipped["cost"] = "no plugin name (pass --plugin-name)"
 
     if "usage" in requested:
-        layer_usage(repo_root, report, Path(args.projects_dir).expanduser(), args.usage_window)
+        layer_usage(
+            repo_root,
+            report,
+            Path(args.projects_dir).expanduser(),
+            args.usage_window,
+            antigravity_transcripts=[] if args.no_antigravity else None,
+        )
 
     if "provenance" in requested:
         layer_provenance(target, report, repo_root,

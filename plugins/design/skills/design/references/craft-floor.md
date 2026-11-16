@@ -1,7 +1,12 @@
 <!--
-Derived from https://github.com/pbakaus/impeccable (commit 831cabee8b4bc1a2b66e5ae22003e9a19b57d464)
-Original Author: Paul Bakaus <paul.bakaus@gmail.com> | License: Apache-2.0
-Adapted for field-kit by Antigravity
+VENDORED: adapted from upstream; re-derive rather than patching blindly.
+  Source:    https://github.com/pbakaus/impeccable
+  Path:      skill/reference/craft-floor.md
+  Commit:    831cabee8b4bc1a2b66e5ae22003e9a19b57d464  (2026-09-05)
+  Author:    Paul Bakaus <paul.bakaus@gmail.com>
+  License:   Apache-2.0
+  Adapted:   plugins/design/skills/design/references/craft-floor.md: condensed into Verification Checklist and Refusals while keeping upstream rule tags
+  Deviation: 73 lines: condensed prose and merged codex/gemini sections while keeping rule tags
 -->
 
 # Craft Floor
