@@ -1,11 +1,5 @@
 {
   "mcpServers": {
-    "field-kit-vault": {
-      "command": "/opt/homebrew/bin/python3",
-      "args": [
-        "${CLAUDE_PROJECT_DIR:-.}/plugins/vault/scripts/mcp_server.py"
-      ]
-    },
     "colab-mcp": {
       "command": "/opt/homebrew/bin/uvx",
       "args": [
