@@ -1,0 +1,290 @@
+"""Unit tests for plugins/core/hooks/trace_store.py."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HOOKS_DIR = Path(__file__).resolve().parents[2] / "hooks"
+if str(HOOKS_DIR) not in sys.path:
+    sys.path.insert(0, str(HOOKS_DIR))
+
+import trace_store  # noqa: E402
+
+
+FIXTURE = {
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Agent",
+    "session_id": "11111111-2222-3333-4444-555555555555",
+    "tool_use_id": "toolu_fixture01",
+    "effort": "high",
+    "permission_mode": "default",
+    "duration_ms": 4100,
+    "tool_input": {
+        "description": "probe",
+        "subagent_type": "core:researcher",
+        "prompt": "[plan:fixture-plan/probe] Question: SECRET_INPUT_PROMPT_TEXT",
+    },
+    "tool_response": {
+        "agentId": "a0fixture0000001",
+        "agentType": "core:researcher",
+        "status": "completed",
+        "resolvedModel": "claude-opus-5-5",
+        "totalTokens": 9313,
+        "totalDurationMs": 4096,
+        "totalToolUseCount": 1,
+        "prompt": "[plan:fixture-plan/probe] Question: SECRET_RESP_PROMPT_TEXT",
+        "content": [{"type": "text", "text": "SECRET_ANSWER_CONTENT_TEXT"}],
+        "usage": {
+            "input_tokens": 12,
+            "output_tokens": 301,
+            "cache_read_input_tokens": 8000,
+            "cache_creation_input_tokens": 1000,
+        },
+    },
+}
+
+ROLE = {"name": "probe", "agent": "researcher", "model": "opus", "effort": "high"}
+
+
+class TraceStoreTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.state = Path(tmp.name)
+
+    def test_fixture_records_one_row_and_sums_match(self):
+        raw = json.dumps(FIXTURE)
+        trace_store.record_spawn(
+            self.state,
+            plan_id="fixture-plan",
+            digest="abc123",
+            role=ROLE,
+            harness="claude",
+            tool="Agent",
+            entry_index=0,
+            raw=raw,
+        )
+        report = trace_store.read_plan(self.state, "fixture-plan")
+        self.assertEqual(report["plan"], "fixture-plan")
+        self.assertEqual(report["incomplete"], 0)
+        self.assertEqual(report["errors"], 0)
+        self.assertEqual(len(report["roles"]), 1)
+
+        role_row = report["roles"][0]
+        self.assertEqual(role_row["role"], "probe")
+        self.assertEqual(role_row["spawns"], 1)
+        self.assertEqual(role_row["resolved_models"], ["claude-opus-5-5"])
+        self.assertEqual(role_row["input_tokens"], 12)
+        self.assertEqual(role_row["output_tokens"], 301)
+        self.assertEqual(role_row["cache_read_tokens"], 8000)
+        self.assertEqual(role_row["cache_creation_tokens"], 1000)
+        self.assertEqual(role_row["total_tokens"], 9313)
+        self.assertEqual(role_row["duration_ms"], 4096)
+        self.assertEqual(role_row["incomplete"], 0)
+
+        self.assertEqual(report["total"]["spawns"], 1)
+        self.assertEqual(report["total"]["total_tokens"], 9313)
+        self.assertEqual(report["total"]["duration_ms"], 4096)
+
+    def test_duplicate_payload_records_once(self):
+        raw = json.dumps(FIXTURE)
+        for _ in range(2):
+            trace_store.record_spawn(
+                self.state,
+                plan_id="fixture-plan",
+                digest="abc123",
+                role=ROLE,
+                harness="claude",
+                tool="Agent",
+                entry_index=0,
+                raw=raw,
+            )
+        report = trace_store.read_plan(self.state, "fixture-plan")
+        self.assertEqual(report["roles"][0]["spawns"], 1)
+        self.assertEqual(report["total"]["spawns"], 1)
+
+    def test_missing_tool_response_records_null_sums_and_reason_naming_tool(self):
+        payload = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "mcp__t3-code__delegate_task",
+            "session_id": "11111111-2222-3333-4444-555555555555",
+            "tool_use_id": "toolu_no_resp",
+            "tool_input": {"task": "[plan:fixture-plan/probe]"},
+        }
+        trace_store.record_spawn(
+            self.state,
+            plan_id="fixture-plan",
+            digest="abc123",
+            role=ROLE,
+            harness="claude",
+            tool="mcp__t3-code__delegate_task",
+            entry_index=0,
+            raw=json.dumps(payload),
+        )
+        report = trace_store.read_plan(self.state, "fixture-plan")
+        self.assertEqual(report["incomplete"], 1)
+        role_row = report["roles"][0]
+        self.assertEqual(role_row["spawns"], 1)
+        self.assertEqual(role_row["incomplete"], 1)
+        self.assertIsNone(role_row["input_tokens"])
+        self.assertIsNone(role_row["output_tokens"])
+        self.assertIsNone(role_row["cache_read_tokens"])
+        self.assertIsNone(role_row["cache_creation_tokens"])
+        self.assertIsNone(role_row["total_tokens"])
+        self.assertIsNone(role_row["duration_ms"])
+        self.assertEqual(role_row["resolved_models"], [])
+
+        with sqlite3.connect(trace_store.store_path(self.state)) as conn:
+            reason = conn.execute("SELECT null_reason FROM spawns").fetchone()[0]
+        self.assertIsNotNone(reason)
+        self.assertIn("mcp__t3-code__delegate_task", reason)
+
+    def test_missing_session_id_still_deduplicates_when_repeated(self):
+        payload = json.loads(json.dumps(FIXTURE))
+        del payload["session_id"]
+        raw = json.dumps(payload)
+        for _ in range(2):
+            trace_store.record_spawn(
+                self.state,
+                plan_id="fixture-plan",
+                digest="abc123",
+                role=ROLE,
+                harness="claude",
+                tool="Agent",
+                entry_index=0,
+                raw=raw,
+            )
+        report = trace_store.read_plan(self.state, "fixture-plan")
+        self.assertEqual(report["total"]["spawns"], 1)
+
+        # Distinct entry_index from the same payload records a separate row.
+        trace_store.record_spawn(
+            self.state,
+            plan_id="fixture-plan",
+            digest="abc123",
+            role=ROLE,
+            harness="claude",
+            tool="Agent",
+            entry_index=1,
+            raw=raw,
+        )
+        report = trace_store.read_plan(self.state, "fixture-plan")
+        self.assertEqual(report["total"]["spawns"], 2)
+
+    def test_newer_schema_version_raises_from_both_entry_points(self):
+        db = trace_store.store_path(self.state)
+        db.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(db) as conn:
+            conn.execute(f"PRAGMA user_version = {trace_store.SCHEMA_VERSION + 1}")
+        with self.assertRaises(trace_store.StoreVersionError):
+            trace_store.record_spawn(
+                self.state,
+                plan_id="fixture-plan",
+                digest="abc123",
+                role=ROLE,
+                harness="claude",
+                tool="Agent",
+                entry_index=0,
+                raw=json.dumps(FIXTURE),
+            )
+        with self.assertRaises(trace_store.StoreVersionError):
+            trace_store.read_plan(self.state, "fixture-plan")
+
+    def test_read_plan_with_no_rows_returns_zero_roles(self):
+        report = trace_store.read_plan(self.state, "unknown-plan")
+        self.assertEqual(report["plan"], "unknown-plan")
+        self.assertEqual(report["roles"], [])
+        self.assertEqual(report["incomplete"], 0)
+        self.assertEqual(report["total"]["spawns"], 0)
+        self.assertIsNone(report["total"]["total_tokens"])
+
+    def test_log_error_on_unwritable_directory_never_raises(self):
+        blocked = self.state / "not_a_dir"
+        blocked.write_text("file")
+        trace_store.log_error(blocked, "something failed")
+
+    def test_log_error_counts_in_read_plan(self):
+        trace_store.log_error(self.state, "boom one")
+        trace_store.log_error(self.state, "boom two\nwith newline")
+        report = trace_store.read_plan(self.state, "empty-plan")
+        self.assertEqual(report["errors"], 2)
+
+    def test_prompt_and_content_never_appear_in_store_bytes(self):
+        trace_store.record_spawn(
+            self.state,
+            plan_id="fixture-plan",
+            digest="abc123",
+            role=ROLE,
+            harness="claude",
+            tool="Agent",
+            entry_index=0,
+            raw=json.dumps(FIXTURE),
+        )
+        raw_bytes = trace_store.store_path(self.state).read_bytes()
+        for secret in (
+            b"SECRET_INPUT_PROMPT_TEXT",
+            b"SECRET_RESP_PROMPT_TEXT",
+            b"SECRET_ANSWER_CONTENT_TEXT",
+        ):
+            self.assertNotIn(secret, raw_bytes)
+
+    def test_non_string_effort_stored_as_compact_json(self):
+        payload = json.loads(json.dumps(FIXTURE))
+        payload["effort"] = {"level": "high", "budget": 2}
+        trace_store.record_spawn(
+            self.state,
+            plan_id="fixture-plan",
+            digest="abc123",
+            role=ROLE,
+            harness="claude",
+            tool="Agent",
+            entry_index=0,
+            raw=json.dumps(payload),
+        )
+        with sqlite3.connect(trace_store.store_path(self.state)) as conn:
+            effort = conn.execute("SELECT effort FROM spawns").fetchone()[0]
+        self.assertEqual(effort, '{"level":"high","budget":2}')
+
+    def test_mixed_complete_and_incomplete_rows_sum_present_values(self):
+        trace_store.record_spawn(
+            self.state,
+            plan_id="fixture-plan",
+            digest="abc123",
+            role=ROLE,
+            harness="claude",
+            tool="Agent",
+            entry_index=0,
+            raw=json.dumps(FIXTURE),
+        )
+        no_resp = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Agent",
+            "session_id": "11111111-2222-3333-4444-555555555555",
+            "tool_use_id": "toolu_fixture02",
+        }
+        trace_store.record_spawn(
+            self.state,
+            plan_id="fixture-plan",
+            digest="abc123",
+            role=ROLE,
+            harness="claude",
+            tool="Agent",
+            entry_index=0,
+            raw=json.dumps(no_resp),
+        )
+        report = trace_store.read_plan(self.state, "fixture-plan")
+        self.assertEqual(report["incomplete"], 1)
+        role_row = report["roles"][0]
+        self.assertEqual(role_row["spawns"], 2)
+        self.assertEqual(role_row["incomplete"], 1)
+        self.assertEqual(role_row["input_tokens"], 12)
+        self.assertEqual(role_row["total_tokens"], 9313)
+        self.assertEqual(role_row["duration_ms"], 4096)
+
+
+if __name__ == "__main__":
+    unittest.main()
