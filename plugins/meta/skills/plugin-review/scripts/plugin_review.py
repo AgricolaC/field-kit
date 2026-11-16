@@ -39,6 +39,7 @@ import difflib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -415,8 +416,18 @@ def layer_cost(plugin_name: str, report: ReviewReport, always_on_ceiling: int) -
 
 _AG_PATH_KEYS = ("AbsolutePath", "absolute_path", "Path", "path", "file_path")
 _AG_CMD_KEYS = ("CommandLine", "command", "cmd")
-_SKILL_MD_CMD_RE = re.compile(
-    r'''"([^"\n]*?/skills/[^/\s"']+/SKILL\.md)"|'([^'\n]*?/skills/[^/\s"']+/SKILL\.md)'|([^\s"'`;|&()=]+/skills/[^/\s"']+/SKILL\.md)'''
+_READ_CMDS = {"cat", "sed", "head", "grep", "tail", "nl"}
+_READ_CMD_VALUE_FLAGS = {
+    "head": {"-n", "-c"},
+    "tail": {"-n", "-c"},
+    "sed": {"-e", "-f"},
+    "grep": {"-e", "-f", "-m", "-A", "-B", "-C", "--include", "--exclude", "--exclude-dir"},
+    "nl": {"-b", "-d", "-f", "-h", "-i", "-l", "-n", "-p", "-s", "-v", "-w"},
+}
+_CMD_SEPS = {";", "&&", "||", "|", "&", "\n", "(", ")"}
+_REDIRECT_OPS = {">", ">>", "<", "<<", "<<<", "&>", ">&", "2>", "2>>", "1>", "1>>"}
+_HEREDOC_START_RE = re.compile(
+    r"<<(-?)\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|([A-Za-z0-9_.-]+))"
 )
 
 
@@ -442,7 +453,7 @@ def skill_from_path(
     if len(parts) < 4 or parts[-1] != "SKILL.md" or parts[-3] != "skills":
         return None
     name = parts[-2]
-    if not name or name in {".", ".."}:
+    if not name or name in {".", ".."} or "<" in name or ">" in name:
         return None
     # Installed copy: ~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/skills/<name>/SKILL.md
     if len(parts) >= 8 and parts[-8] == "plugins" and parts[-7] == "cache":
@@ -455,10 +466,149 @@ def skill_from_path(
         return bare_skills.get(name) if bare_skills else None
     else:
         return None
-    if not plugin or plugin in {".", ".."}:
+    if not plugin or plugin in {".", ".."} or "<" in plugin or ">" in plugin:
         return None
     return f"{plugin}:{name}"
 
+
+
+def _strip_heredocs(cmd: str) -> str:
+    out: List[str] = []
+    i = 0
+    n = len(cmd)
+    quote: Optional[str] = None
+    heredocs: List[Tuple[str, bool]] = []
+    while i < n:
+        ch = cmd[i]
+        if quote == "'":
+            out.append(ch)
+            if ch == "'":
+                quote = None
+            i += 1
+        elif quote == '"':
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(cmd[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                quote = None
+            i += 1
+        else:
+            if ch == "\\" and i + 1 < n:
+                out.append(ch)
+                out.append(cmd[i + 1])
+                i += 2
+                continue
+            if ch in ("'", '"'):
+                quote = ch
+                out.append(ch)
+                i += 1
+                continue
+            if ch == "<" and i + 1 < n and cmd[i + 1] == "<" and not (i + 2 < n and cmd[i + 2] == "<"):
+                m = _HEREDOC_START_RE.match(cmd[i:])
+                if m:
+                    strip_tabs = bool(m.group(1))
+                    delim = m.group(2) or m.group(3) or m.group(4)
+                    heredocs.append((delim, strip_tabs))
+                    out.append(cmd[i:i + m.end()])
+                    i += m.end()
+                    continue
+            if ch == "\n" and heredocs:
+                out.append("\n")
+                i += 1
+                for delim, strip_tabs in heredocs:
+                    while i < n:
+                        nl = cmd.find("\n", i)
+                        line = cmd[i:n if nl == -1 else nl]
+                        i = n if nl == -1 else nl + 1
+                        cmp_line = line.lstrip("\t") if strip_tabs else line
+                        if cmp_line == delim:
+                            break
+                heredocs.clear()
+                continue
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _reading_command_paths(cmd: str) -> List[str]:
+    """Extract SKILL.md-like path arguments passed to reading commands only."""
+    cleaned = _strip_heredocs(cmd)
+    try:
+        lex = shlex.shlex(cleaned, posix=True, punctuation_chars=";&|<>()\n")
+        lex.whitespace = " \t\r"
+        lex.whitespace_split = False
+        tokens = list(lex)
+    except ValueError:
+        return []
+
+    results: List[str] = []
+    at_cmd_start = True
+    cmd_name: Optional[str] = None
+    skip_next_redirect = False
+    skip_next_flag_val = False
+    end_of_opts = False
+    sed_in_place = False
+    saw_explicit_script = False
+    saw_first_positional = False
+    cmd_paths: List[str] = []
+
+    def _flush() -> None:
+        if cmd_name in _READ_CMDS and not sed_in_place:
+            results.extend(cmd_paths)
+
+    for tok in tokens:
+        if tok in _CMD_SEPS:
+            _flush()
+            at_cmd_start = True
+            cmd_name = None
+            skip_next_redirect = False
+            skip_next_flag_val = False
+            end_of_opts = False
+            sed_in_place = False
+            saw_explicit_script = False
+            saw_first_positional = False
+            cmd_paths = []
+            continue
+        if skip_next_redirect:
+            skip_next_redirect = False
+            continue
+        if tok in _REDIRECT_OPS or re.match(r"^\d*[<>]+$", tok):
+            skip_next_redirect = True
+            continue
+        if skip_next_flag_val:
+            skip_next_flag_val = False
+            continue
+        if at_cmd_start:
+            if "=" in tok and not tok.startswith(("=", "/", ".")):
+                continue
+            cmd_name = tok.rsplit("/", 1)[-1]
+            at_cmd_start = False
+            continue
+        if cmd_name not in _READ_CMDS:
+            continue
+        if not end_of_opts and tok == "--":
+            end_of_opts = True
+            continue
+        if not end_of_opts and tok.startswith("-") and tok != "-":
+            if cmd_name == "sed" and (tok.startswith("-i") or tok == "--in-place" or tok.startswith("--in-place=")):
+                sed_in_place = True
+            if tok in _READ_CMD_VALUE_FLAGS.get(cmd_name, set()):
+                if tok in {"-e", "-f"}:
+                    saw_explicit_script = True
+                skip_next_flag_val = True
+            elif cmd_name in {"sed", "grep"} and (tok.startswith("-e") or tok.startswith("-f")):
+                saw_explicit_script = True
+            continue
+        if cmd_name in {"sed", "grep"} and not saw_explicit_script and not saw_first_positional:
+            saw_first_positional = True
+            continue
+        if "SKILL.md" in tok:
+            cmd_paths.append(tok)
+
+    _flush()
+    return results
 
 def _unwrap_json(value: Any, max_depth: int = 3) -> Any:
     for _ in range(max_depth):
@@ -529,8 +679,7 @@ def _antigravity_skills_from_call(
         for key in _AG_CMD_KEYS:
             cmd = _unwrap_json(args.get(key))
             if isinstance(cmd, str) and "SKILL.md" in cmd:
-                for m in _SKILL_MD_CMD_RE.finditer(cmd):
-                    candidate = m.group(1) or m.group(2) or m.group(3)
+                for candidate in _reading_command_paths(cmd):
                     skill = skill_from_path(candidate, bare_skills)
                     if skill:
                         skills.append(skill)
@@ -666,12 +815,12 @@ def layer_usage(
     foreign = sorted(set(usage) - set(owned))
 
     by_source = {
-        "skill_tool": sum(d["skill_tool"] for d in usage.values()),
-        "path_read": sum(d["path_read"] for d in usage.values()),
-        "antigravity": sum(d["antigravity"] for d in usage.values()),
+        "skill_tool": sum(d["skill_tool"] for d in invoked.values()),
+        "path_read": sum(d["path_read"] for d in invoked.values()),
+        "antigravity": sum(d["antigravity"] for d in invoked.values()),
     }
     sorted_usage = sorted(
-        usage.items(),
+        invoked.items(),
         key=lambda kv: (-(kv[1]["skill_tool"] + kv[1]["path_read"] + kv[1]["antigravity"]), kv[0]),
     )
 
