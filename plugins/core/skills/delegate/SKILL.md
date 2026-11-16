@@ -59,6 +59,18 @@ Workers and you post findings, questions and handoffs to the plan's board: `scri
 2. Integrate each finished branch with `scripts/integrate-task <branch> --base <base-ref>`. On a conflict it stops and leaves both sides intact; read `git log --merge -p <file>` for both intents before resolving.
 3. Clean up with `bin/finish-branch`.
 
+### Resume or respawn
+
+A running agent is cheaper to message than a new one is to spawn: cached input costs 10 to 40 times less, and it does not reread files it holds. Messaging it is not a spawn, so the gate neither asks nor counts it.
+
+| Resume the same agent when | Spawn a fresh one when |
+|---|---|
+| it follows up its own work: fixing findings, re-checking its own findings on the fix diff, answering a follow-up on the same sources | it is a new review round after substantial changes, or the review needs a blind pass |
+| the follow-up comes within the cache window (minutes, up to an hour) | hours have passed and the cache is cold |
+| its context is well under half full | its context is bloated; hand over through the board or review log instead |
+
+A host rule can override this: T3 starts every new review or re-check as a new task unless the user says otherwise.
+
 ## 5. Review
 
 - **Task reviewer**: fresh context for each diff, never the implementer itself.
