@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 # Append one line to a plan's board: the shared, append-only log where the
 # coordinator and workers post findings, questions and handoffs. The board
-# lives in the plan's .sdd workspace, inside the working tree, so sandboxed
-# workers can write it and git never sees it.
+# lives in the main clone's .sdd/<slug>/, shared by all of its worktrees and
+# ignored by git.
 #
 # Usage: board PLAN.md ROLE MESSAGE...   append "- <UTC time> [ROLE] MESSAGE"
 #        board PLAN.md                    print the board's path
 set -euo pipefail
 
 [ $# -ge 1 ] || { echo "usage: board PLAN.md [ROLE MESSAGE...]" >&2; exit 2; }
-dir=$("$(cd "$(dirname "$0")" && pwd)/sdd-workspace" "$1")
-file="$dir/board.md"
+# One board per plan for every worktree: resolve the main clone, not the
+# worktree the caller happens to run in, or parallel workers would each
+# write their own board.
+slug=$(basename "$1" .md)
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+root=$(dirname "$common")
+mkdir -p "$root/.sdd/$slug"
+printf '*\n' > "$root/.sdd/.gitignore"
+file="$root/.sdd/$slug/board.md"
 
 if [ $# -eq 1 ]; then
   printf '%s\n' "$file"

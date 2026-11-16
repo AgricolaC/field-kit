@@ -135,6 +135,9 @@ def check_global_links() -> int:
     bad = 0
     for problem in global_install.check(root, home).problems:
         bad += fail(f"global link: {problem}")
+    if (home / ".claude").is_dir():
+        for problem in global_install.claude_guard_plugin(home):
+            bad += fail(problem)
     idle = global_install.codex_idle_days(home)
     if idle is not None and idle > global_install.CODEX_IDLE_DAYS:
         warn(f"no Codex session in {idle} days; Codex support is due for removal (ADR-0032)")

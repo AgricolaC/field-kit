@@ -22,7 +22,7 @@ DASH = re.compile("[–—]")
 CURLY = re.compile("[‘’“”]")
 EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿️]")
 INLINE_CODE = re.compile(r"`[^`]*`")
-FENCE = re.compile(r"^\s*(```|~~~)")
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 TELLS = (
     "additionally", "crucial", "delve", "enduring", "fostering", "garner", "interplay", "intricate",
     "pivotal", "showcase", "tapestry", "testament", "underscore", "vibrant", "utilize", "leverage",
@@ -45,12 +45,17 @@ class Finding:
 
 def check_text(path: str, text: str, only_lines: set[int] | None = None) -> list[Finding]:
     findings = []
-    in_fence = False
+    fence = ""  # the open fence: a run of ` or ~; closed by the same character, at least as long
     for number, line in enumerate(text.splitlines(), start=1):
-        if FENCE.match(line):
-            in_fence = not in_fence
+        m = FENCE.match(line)
+        if m:
+            run = m.group(1)
+            if not fence:
+                fence = run
+            elif run[0] == fence[0] and len(run) >= len(fence) and not line.strip()[len(run):]:
+                fence = ""
             continue
-        if in_fence or (only_lines is not None and number not in only_lines):
+        if fence or (only_lines is not None and number not in only_lines):
             continue
         prose = INLINE_CODE.sub("", line)
         if DASH.search(prose):

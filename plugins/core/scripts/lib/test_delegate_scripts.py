@@ -72,5 +72,20 @@ class DelegateScriptsTest(unittest.TestCase):
         self.assertIn("[rev] two findings", board[1])
 
 
+    def test_board_is_shared_across_worktrees(self):
+        self.plan.write_text(PLAN_DOC)
+        git = lambda *a: subprocess.run(["git", *a], cwd=self.repo, check=True, capture_output=True)
+        git("-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base")
+        git("worktree", "add", "-q", str(self.dir / "wt"), "-b", "task")
+        wt_plan = self.dir / "wt" / "docs" / "parser-rewrite.md"
+        wt_plan.parent.mkdir(parents=True, exist_ok=True)
+        wt_plan.write_text(PLAN_DOC)
+        subprocess.run([str(SCRIPTS / "board"), str(wt_plan), "impl", "from worktree"], cwd=self.dir / "wt",
+                       env=self.env, check=True, capture_output=True)
+        self.run_script("board", str(self.plan), "rev", "from main")
+        board = (self.repo / ".sdd" / "parser-rewrite" / "board.md").read_text()
+        self.assertIn("from worktree", board)
+        self.assertIn("from main", board)
+
 if __name__ == "__main__":
     unittest.main()

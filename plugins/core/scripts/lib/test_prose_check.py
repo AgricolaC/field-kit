@@ -20,6 +20,10 @@ class CheckTextTest(unittest.TestCase):
         text = "Use `a — b` here.\n```\nx = “y” — z\n```\nplain\n"
         self.assertEqual(pc.check_text("a.md", text), [])
 
+    def test_nested_fences_close_on_the_outer_fence(self):
+        text = "````markdown\n```\ninner \u2014 code\n````\nafter \u2014 prose\n"
+        self.assertEqual(levels(pc.check_text("a.md", text)), [(5, "error")])
+
     def test_emoji_fails_only_in_headings(self):
         text = "## \U0001F680 Launch\nShip it \U0001F680\n"
         self.assertEqual(levels(pc.check_text("a.md", text)), [(1, "error")])

@@ -20,6 +20,7 @@ State: $FIELD_KIT_STATE, else $XDG_STATE_HOME/field-kit, else ~/.local/state/fie
 """
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -156,6 +157,8 @@ def validate_plan(plan, plan_id: str) -> list[str]:
         scope = role.get("write_scope")
         if not isinstance(scope, list) or not all(isinstance(s, str) for s in scope):
             problems.append(f'role {i} needs "write_scope" as a list of paths ([] for read-only)')
+        elif any(s.startswith(("/", "~")) or ".." in Path(s).parts for s in scope):
+            problems.append(f'role {i} "write_scope" paths must be relative to the repository root')
         if "agent" in role and role["agent"] not in AGENT_TYPES:
             problems.append(f'role {i} "agent" must be one of {sorted(AGENT_TYPES)}')
         if "effort" in role and (not isinstance(role["effort"], str) or not role["effort"].strip()):
@@ -403,10 +406,13 @@ def post(harness: str, raw: str) -> None:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 if not approved(digest):
                     path.write_text(f"approved {time.strftime('%Y-%m-%dT%H:%M:%S%z')}\n")
-                counts = spawn_counts(digest)
-                counts[role["name"]] = counts.get(role["name"], 0) + 1
                 counts_path(digest).parent.mkdir(parents=True, exist_ok=True)
-                counts_path(digest).write_text(json.dumps(counts))
+                # Parallel spawns finish together; lock so no increment is lost.
+                with open(counts_path(digest).with_suffix(".lock"), "w") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    counts = spawn_counts(digest)
+                    counts[role["name"]] = counts.get(role["name"], 0) + 1
+                    counts_path(digest).write_text(json.dumps(counts))
     except Exception:
         pass  # never record an approval from input we could not read
     if harness == "antigravity":

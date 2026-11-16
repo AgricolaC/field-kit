@@ -177,6 +177,11 @@ write_plan overlap <<'EOF2'
 EOF2
 claude_pre "Overlapping write scopes ask" '{"tool_name":"Agent","tool_input":{"description":"[plan:overlap/a]","model":"haiku"}}' ask "both write src/"
 
+write_plan abs <<'EOF2'
+{"id": "abs", "roles": [{"name": "a", "model": "haiku", "write_scope": ["/Users/x/src/"], "deliverable": "x"}]}
+EOF2
+claude_pre "Absolute write scope asks" '{"tool_name":"Agent","tool_input":{"description":"[plan:abs/a]","model":"haiku"}}' ask "relative to the repository root"
+
 write_plan closed <<'EOF2'
 {"id": "closed", "status": "done", "roles": [{"name": "a", "model": "haiku", "write_scope": [], "deliverable": "x"}]}
 EOF2

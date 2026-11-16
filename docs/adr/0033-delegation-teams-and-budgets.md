@@ -14,7 +14,7 @@ The user's real pattern is one chat coordinator, one implementer and one reviewe
 2. **Budgets, not fixed shapes.** A plan role has `max` spawns (default 1) and the plan has `budget.spawns`. The gate counts spawns per role after each one runs and asks once a limit would be passed. Shapes (pair, wide, research, ingest) are starting points in `core:delegate`, not enforced modes.
 3. **The gate checks more of the plan:** effort when the role names one, agent type for Claude's `Agent` and `Task` spawns, non-overlapping write scopes between roles, and a `status` of `done` that ends the plan's approval.
 4. **One source for the plan.** The plan document carries a `json plan` block; `core:delegate`'s `scripts/plan-file` validates it with the gate's own rules and writes the gate's copy.
-5. **A board instead of a meta-coordinator.** Each plan has an append-only board in its `.sdd` workspace. Agents post there; the coordinator routes. Persistence comes from files (plan, board, review log), not from long-lived agents.
+5. **A board instead of a meta-coordinator.** Each plan has one append-only board in the main clone's `.sdd/<slug>/`, shared by all worktrees. Agents post there; the coordinator routes. Persistence comes from files (plan, board, review log), not from long-lived agents.
 6. **Reviewer rule.** The reviewer is a different model from the author, with a fresh context. A different model family is a tiebreaker. This amends ADR-0032 decision 5.
 7. `swarm-orchestrator` becomes `core:delegate`; `verification-before-completion` is deleted, its rule now the Done command in every brief and the coordinator rerunning it.
 
