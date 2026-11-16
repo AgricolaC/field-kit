@@ -48,7 +48,8 @@ jobs:
           cd "$RUNNER_TEMP/stamped"
           test -x .agent-guard/deny-dangerous.sh || {
             echo "stamped project has no executable guard staged" >&2; exit 1; }
-          echo '{"tool_input":{"command":"rm -rf /"}}' | .agent-guard/deny-dangerous.sh; rc=$?
+          rc=0
+          echo '{"tool_input":{"command":"rm -rf /"}}' | .agent-guard/deny-dangerous.sh || rc=$?
           if [ "$rc" -ne 2 ]; then
             echo "guard did not block rm -rf / (exit $rc, expected 2)" >&2; exit 1
           fi
