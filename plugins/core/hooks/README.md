@@ -59,6 +59,8 @@ It stops a cooperative agent from delegating without approval. It does not stop 
 | Claude Code | `plugins/core/hooks/hooks.json` | `PreToolUse` and `PostToolUse` (`post`), matcher `Agent\|Task\|mcp__t3-code__delegate_task\|mcp__t3-code__t3_thread_launch\|mcp__t3-code__create_threads` | `permissionDecision: "ask"`, or no output once approved |
 | Antigravity | `harness/antigravity/hooks.json` | `PreToolUse` and `PostToolUse`, matcher `swarm\|.*subagent.*\|run_workflow` | `force_ask`, or `allow` once approved. `invoke_subagent` starts a list of sub-agents: every entry needs its own tag and its role's `Model` (`inherit` counts as none). `swarm` `status`/`models`/`title` are allowed. `define_subagent`, `manage_subagents`, `run_workflow` and other `swarm` actions always ask |
 
+After writing approvals and counts, the PostToolUse path records one deduplicated row per matched spawn in `~/.local/state/field-kit/trace.sqlite` (`$FIELD_KIT_STATE` when set) through `trace_store.py`, storing plan and role metadata, resolved model, token counts, duration, tool calls, and status, or nulls with a reason when the payload lacks them. It never stores prompts, sub-agent answers, or file content, and any ledger write failure appends a line to `trace-errors.log` in the same state directory without altering the hook's exit code, output, approvals, or counts. `bin/fk-trace PLAN_ID [--json] [--state DIR]` reports a plan per role and exits `0` when every row has token data, `2` when some row has null token fields, and `1` when the plan has no rows or the store is missing, unreadable, or newer than the reader.
+
 Run `plugins/core/hooks/test-subagent-gate.sh` after any change.
 
 ## Hard-Won Gotchas
