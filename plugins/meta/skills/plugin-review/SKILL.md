@@ -114,10 +114,9 @@ a provenance header, so the graft is not legally finishable regardless of merit.
   the question a re-vendor decision actually turns on.
 - **`usage` sees only local transcripts, and path reads have limits.** A skill unused
   here may be used elsewhere. A path read counts any read, including one made while
-  editing or reviewing the skill. Reads through globs (`cat plugins/core/skills/*/SKILL.md`),
-  wrappers (`xargs`, `sudo`), and shell keywords (`if ... then cat`) are not counted.
-  Installed `.gemini/skills/<name>` and `.agents/skills/<name>` copies are attributed
-  by bare name.
+  editing or reviewing the skill. Reads through globs (`cat plugins/core/skills/*/SKILL.md`)
+  and inline scripts (`python3 -c`) are not counted. Installed `.gemini/skills/<name>`
+  and `.agents/skills/<name>` copies are attributed by bare name.
 - Do not report `PASS`, `VERIFIED`, or `shipped` on the strength of a clean exit code.
   Quote the exit code and the finding counts, and say what was not checked.
 

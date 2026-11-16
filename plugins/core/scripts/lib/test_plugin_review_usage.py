@@ -513,6 +513,68 @@ class PluginReviewUsageTest(unittest.TestCase):
             self.assertEqual(payload["facts"]["usage"]["by_source"]["antigravity"], 0)
             self.assertEqual(payload["facts"]["usage"]["by_source"]["skill_tool"], 1)
 
+    def test_reading_command_paths_redirects_quotes_keywords_and_wrappers(self) -> None:
+        p = "/r/plugins/core/skills/flow/SKILL.md"
+        cases = [
+            (f"cat x >| {p}", []),
+            (f"cat x &>> {p}", []),
+            (f"grep '|' {p}", [p]),
+            (f'grep "|" {p}', [p]),
+            (f"if true; then cat {p}; fi", [p]),
+            (f"if true; then\ncat {p}\nfi", [p]),
+            (f"sudo cat {p}", [p]),
+            (f"env FOO=1 cat {p}", [p]),
+            (f"xargs -0 cat {p}", [p]),
+            (f"sudo -u root head -n 5 {p}", [p]),
+            (f"command cat {p}", [p]),
+        ]
+        for cmd, expected in cases:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(pr._reading_command_paths(cmd), expected)
+
+    def test_layer_usage_window_counts_scanned_antigravity_files_and_renders_count(self) -> None:
+        import os
+        import time
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo_root = root / "repo"
+            flow_path = repo_root / "plugins" / "core" / "skills" / "flow" / "SKILL.md"
+            flow_path.parent.mkdir(parents=True)
+            flow_path.write_text("---\nname: flow\ndescription: x\n---\n", encoding="utf-8")
+
+            old_log = root / "ag" / "old.jsonl"
+            new_log = root / "ag" / "new.jsonl"
+            old_log.parent.mkdir(parents=True)
+            for p in (old_log, new_log):
+                p.write_text(
+                    json.dumps(
+                        {
+                            "created_at": "2026-11-15T11:00:00Z",
+                            "tool_calls": [
+                                {"name": "view_file", "args": {"AbsolutePath": json.dumps(str(flow_path))}}
+                            ],
+                        }
+                    )
+                    + "\n",
+                    encoding="utf-8",
+                )
+            old_mtime = time.time() - 10 * 86_400
+            os.utime(old_log, (old_mtime, old_mtime))
+
+            report = pr.ReviewReport(target=str(repo_root))
+            pr.layer_usage(
+                repo_root,
+                report,
+                root / "missing_claude_projects",
+                window_days=1,
+                antigravity_transcripts=[old_log, new_log],
+            )
+            self.assertEqual(report.facts["usage"]["antigravity_transcripts"], 1)
+            self.assertEqual(report.facts["usage"]["by_source"]["antigravity"], 1)
+            rendered = pr.render(report)
+            self.assertIn("1 Antigravity transcript(s)", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()

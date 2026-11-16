@@ -428,7 +428,14 @@ _READ_CMD_VALUE_FLAGS = {
     "nl": {"-b", "-d", "-f", "-h", "-i", "-l", "-n", "-p", "-s", "-v", "-w"},
 }
 _CMD_SEPS = {";", "&&", "||", "|", "&", "\n", "(", ")"}
-_REDIRECT_OPS = {">", ">>", "<", "<<", "<<<", "&>", ">&", "2>", "2>>", "1>", "1>>"}
+_REDIRECT_OPS = {">", ">>", "<", "<<", "<<<", ">|", "&>", "&>>", ">&", "2>", "2>>", "1>", "1>>"}
+_SHELL_KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "time"}
+_WRAPPER_CMDS = {"sudo", "env", "command", "nohup", "xargs"}
+_WRAPPER_VALUE_FLAGS = {
+    "sudo": {"-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U"},
+    "env": {"-u", "-C", "-S"},
+    "xargs": {"-n", "-P", "-I", "-L", "-E", "-s", "-d", "-a"},
+}
 _HEREDOC_START_RE = re.compile(
     r"<<(-?)\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|([A-Za-z0-9_.-]+))"
 )
@@ -539,40 +546,102 @@ def _strip_heredocs(cmd: str) -> str:
     return "".join(out)
 
 
-_OP_CHARS = set(";&|<>()\n")
 _SHELL_OPS = (
-    "<<<", "<<-", "&>>", "<<", ">>", "&&", "||", ">&", "<&", "&>", ">|", "<>",
+    "<<<", "&>>", "<<", ">>", "&&", "||", ">&", "<&", "&>", ">|", "<>",
     ";", "&", "|", "<", ">", "(", ")", "\n",
 )
 
 
-def _split_operators(tokens: Iterable[str]) -> Iterable[str]:
-    for tok in tokens:
-        if len(tok) < 2 or not all(ch in _OP_CHARS for ch in tok):
-            yield tok
-            continue
-        i = 0
-        n = len(tok)
-        while i < n:
-            for op in _SHELL_OPS:
-                if tok.startswith(op, i):
-                    yield op
-                    i += len(op)
-                    break
+def _tokenize_shell(cmd: str) -> Optional[List[Tuple[str, bool]]]:
+    """Tokenize shell command into (text, is_operator), keeping quoted strings as words."""
+    tokens: List[Tuple[str, bool]] = []
+    buf: List[str] = []
+    in_word = False
+    quote: Optional[str] = None
+    i = 0
+    n = len(cmd)
+
+    def _flush_word() -> None:
+        nonlocal in_word
+        if in_word:
+            tokens.append(("".join(buf), False))
+            buf.clear()
+            in_word = False
+
+    while i < n:
+        ch = cmd[i]
+        if quote == "'":
+            if ch == "'":
+                quote = None
             else:
-                yield tok[i]
+                buf.append(ch)
+            i += 1
+        elif quote == '"':
+            if ch == "\\" and i + 1 < n:
+                nxt = cmd[i + 1]
+                if nxt == "\n":
+                    i += 2
+                    continue
+                if nxt in ('"', "\\", "$", "`"):
+                    buf.append(nxt)
+                else:
+                    buf.append("\\")
+                    buf.append(nxt)
+                i += 2
+                continue
+            if ch == '"':
+                quote = None
+            else:
+                buf.append(ch)
+            i += 1
+        else:
+            if ch in (" ", "\t", "\r"):
+                _flush_word()
                 i += 1
+                continue
+            if ch == "#" and not in_word:
+                nl = cmd.find("\n", i)
+                if nl == -1:
+                    break
+                i = nl
+                continue
+            if ch == "\\" and i + 1 < n:
+                nxt = cmd[i + 1]
+                if nxt == "\n":
+                    i += 2
+                    continue
+                in_word = True
+                buf.append(nxt)
+                i += 2
+                continue
+            if ch in ("'", '"'):
+                quote = ch
+                in_word = True
+                i += 1
+                continue
+            matched_op = None
+            for op in _SHELL_OPS:
+                if cmd.startswith(op, i):
+                    matched_op = op
+                    break
+            if matched_op is not None:
+                _flush_word()
+                tokens.append((matched_op, True))
+                i += len(matched_op)
+                continue
+            in_word = True
+            buf.append(ch)
+            i += 1
+    if quote is not None:
+        return None
+    _flush_word()
+    return tokens
 
 
 def _reading_command_paths(cmd: str) -> List[str]:
     """Extract SKILL.md-like path arguments passed to reading commands only."""
-    cleaned = _strip_heredocs(cmd)
-    try:
-        lex = shlex.shlex(cleaned, posix=True, punctuation_chars=";&|<>()\n")
-        lex.whitespace = " \t\r"
-        lex.whitespace_split = False
-        tokens = list(lex)
-    except ValueError:
+    tokens = _tokenize_shell(_strip_heredocs(cmd))
+    if tokens is None:
         return []
 
     results: List[str] = []
@@ -590,8 +659,8 @@ def _reading_command_paths(cmd: str) -> List[str]:
         if cmd_name in _READ_CMDS and not sed_in_place:
             results.extend(cmd_paths)
 
-    for tok in _split_operators(tokens):
-        if tok in _CMD_SEPS:
+    for tok, is_op in tokens:
+        if is_op and tok in _CMD_SEPS:
             _flush()
             at_cmd_start = True
             cmd_name = None
@@ -606,17 +675,28 @@ def _reading_command_paths(cmd: str) -> List[str]:
         if skip_next_redirect:
             skip_next_redirect = False
             continue
-        if tok in _REDIRECT_OPS or re.match(r"^\d*[<>]+$", tok):
+        if is_op and (tok in _REDIRECT_OPS or re.match(r"^[<>]+$", tok)):
             skip_next_redirect = True
             continue
         if skip_next_flag_val:
             skip_next_flag_val = False
             continue
         if at_cmd_start:
-            if "=" in tok and not tok.startswith(("=", "/", ".")):
+            if tok in _SHELL_KEYWORDS or ("=" in tok and not tok.startswith(("=", "/", "."))):
                 continue
             cmd_name = tok.rsplit("/", 1)[-1]
             at_cmd_start = False
+            continue
+        if cmd_name in _WRAPPER_CMDS:
+            if tok == "--":
+                continue
+            if tok.startswith("-") and tok != "-":
+                if tok in _WRAPPER_VALUE_FLAGS.get(cmd_name, set()):
+                    skip_next_flag_val = True
+                continue
+            if cmd_name == "env" and "=" in tok and not tok.startswith(("=", "/", ".")):
+                continue
+            cmd_name = tok.rsplit("/", 1)[-1]
             continue
         if cmd_name not in _READ_CMDS:
             continue
@@ -842,11 +922,22 @@ def layer_usage(
     antigravity_transcripts: Optional[Iterable[Path]] = None,
 ) -> None:
     owned = repo_skill_names(repo_root)
-    ag_files = (
+    cutoff = time.time() - window_days * 86_400 if window_days else None
+    ag_candidates = (
         [Path(t) for t in antigravity_transcripts]
         if antigravity_transcripts is not None
         else default_antigravity_transcripts()
     )
+    ag_files: List[Path] = []
+    for t in ag_candidates:
+        if not t.is_file():
+            continue
+        try:
+            if cutoff is not None and t.stat().st_mtime < cutoff:
+                continue
+        except OSError:
+            continue
+        ag_files.append(t)
     usage = collect_skill_usage(
         projects_dir,
         window_days,
@@ -1580,7 +1671,9 @@ def render(report: ReviewReport) -> str:
     usage = report.facts.get("usage")
     if usage:
         by_source = usage["by_source"]
-        lines.append("Usage (local transcripts -- no model calls)")
+        ag_count = usage.get("antigravity_transcripts")
+        ag_note = f"; {ag_count} Antigravity transcript(s)" if ag_count is not None else ""
+        lines.append(f"Usage (local transcripts -- no model calls{ag_note})")
         lines.append(
             f"  skill_tool={by_source['skill_tool']}  "
             f"path_read={by_source['path_read']}  "
