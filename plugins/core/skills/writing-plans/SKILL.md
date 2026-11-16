@@ -5,87 +5,81 @@ description: "When requirements are settled and work needs a task plan with chec
 
 # Writing Plans
 
-## Overview
+Write an implementation plan that someone with no memory of this conversation can execute: you after a context reset, another session, or a worker. Name every file, interface and command. Small tasks, each with its own proof. Commit often.
 
-Write comprehensive implementation plans that document everything needed for execution: files to touch, interfaces, testing contracts, and verification commands. Provide the plan as bite-sized, test-driven tasks with clear boundaries. DRY. YAGNI. TDD. Frequent commits.
+**Save plans to:** `docs/plans/YYYY-MM-DD-<feature-name>.md` (user preferences override this). The file name without `.md` is the plan's slug.
 
-**Context:** If working in an isolated worktree, provision it via `bin/worktree-new <branch-name>` at execution time.
+## Scope and file structure
 
-**Save plans to:** `docs/plans/YYYY-MM-DD-<feature-name>.md` (user preferences override this default).
+If the spec covers several independent subsystems, write one plan per subsystem, each producing working, testable software on its own.
 
-## Scope & File Structure
+Map the files to create or modify before defining tasks. Keep files focused on one responsibility, grouped by what changes together, following the codebase's conventions.
 
-If the spec covers multiple independent subsystems, decompose into separate plans producing working, testable software on their own.
+## Task granularity
 
-Map out files to create or modify before defining tasks. Keep files focused with single responsibilities. Group files that change together by domain responsibility, respecting existing codebase conventions.
+A task is the smallest unit with its own proof and its own review. Fold setup into the task that needs it. Every task ends with a **Done** command: one command whose output shows the task is finished. A worker pastes that output; the coordinator reruns it.
 
-## Task Granularity
+Code tasks follow the test-first cycle: write the failing test, run it and see the expected failure, implement the minimum, run it and see it pass, commit. Research, ingestion and documentation tasks skip the cycle and keep the Done command, for example a script that validates the output files.
 
-A task is the smallest unit carrying its own test cycle and review gate. Fold setup and scaffolding into the deliverable that requires them. Each task ends with an independently verifiable deliverable following a 5-step TDD cycle:
-1. Write failing test
-2. Run test to verify failure
-3. Implement minimal code
-4. Run test to verify pass
-5. Commit
-
-## Plan Document Header
-
-Every plan starts with this header:
+## Plan header
 
 ```markdown
 # [Feature Name] Implementation Plan
 
-> **Execution:** Execute tasks directly in-place for small/coupled plans, or dispatch via [`core:swarm-orchestrator`](../swarm-orchestrator/SKILL.md) when multi-task review isolation or parallel worktrees add value (presenting a Sub-Agent Usage Plan for human approval before spawning). Steps use checkbox (`- [ ]`) syntax for tracking.
+> **Execution:** in place for small or tightly coupled plans; through `core:delegate` when separate review or parallel workers help. Tasks use checkboxes (`- [ ]`).
 
-**Goal:** [One sentence describing what this builds]
-**Architecture:** [2-3 sentences about approach]
-**Tech Stack:** [Key technologies/libraries]
-**Spec:** [Path to the spec/design doc this plan implements]
+**Goal:** [one sentence]
+**Architecture:** [two or three sentences]
+**Tech stack:** [key technologies]
+**Spec:** [path to the spec this plan implements]
 
-## Global Constraints
+## Global constraints
 
-[Verbatim project-wide requirements from spec: version floors, dependency bounds, naming conventions.]
----
+[Project-wide requirements copied from the spec: version floors, dependency bounds, naming rules.]
 ```
 
-## Task Structure
+## Task structure
 
 ````markdown
 ### Task N: [Component Name]
 
-- **Write Scope**: `["exact/path/to/file.py", "exact/path/to/existing.py"]`
-- **Test Scope**: `["tests/exact/path/to/test.py"]`
+- **Write scope**: `["exact/path/to/file.py", "exact/path/to/existing.py"]`
+- **Done**: `pytest tests/path/test_file.py -q`
 
 **Files:**
 - Create: `exact/path/to/file.py`
 - Modify: `exact/path/to/existing.py:123-145`
-- Test: `tests/exact/path/to/test.py`
+- Test: `tests/path/test_file.py`
 
 **Interfaces:**
-- Consumes: [Exact signatures and types required from earlier tasks]
-- Produces: [Exact function signatures, parameter/return types, and behavior contracts produced]
+- Consumes: [exact signatures and types from earlier tasks]
+- Produces: [exact signatures, types and behavior this task provides]
 
-- [ ] **Step 1: Write failing test**
-  - Specify test case: function called, inputs, and exact assertion behavior (`assert result == expected`).
-- [ ] **Step 2: Run test to verify failure**
-  - Run: `pytest tests/path/test.py::test_name -v` (verify expected failure mode).
-- [ ] **Step 3: Implement minimal code**
-  - Implement function satisfying interface signature and contract without premature generalization.
-- [ ] **Step 4: Run test to verify pass**
-  - Run: `pytest tests/path/test.py::test_name -v` (confirm PASS).
-- [ ] **Step 5: Commit**
-  - `git add <files> && git commit -m "feat: <task description>"`
+- [ ] **Step 1: Write the failing test.** Function called, inputs, exact assertion.
+- [ ] **Step 2: Run it and see it fail.** `pytest tests/path/test_file.py::test_name -v`, with the expected failure.
+- [ ] **Step 3: Implement the minimum** that satisfies the interface.
+- [ ] **Step 4: Run it and see it pass.**
+- [ ] **Step 5: Commit.** `git add <files> && git commit -m "feat: <task>"`
 ````
 
-## Self-Review Checklist
+## Delegation block
 
-Before finalizing, verify:
-1. **Spec coverage:** Every requirement in the spec maps to a concrete task.
-2. **No placeholders:** No "TBD", "TODO", "implement later", or vague hand-waving steps.
-3. **Interface consistency:** Signatures, types, and module names match across consuming and producing tasks.
+When the plan will be delegated, end it with the team, as one fenced block opened with ```` ```json plan ````. `core:delegate` explains the fields; its `scripts/plan-file` turns the block into what the sub-agent gate reads.
 
-## Execution Handoff
+```json
+{"goal": "one sentence", "budget": {"spawns": 4}, "roles": [
+  {"name": "impl", "agent": "implementer", "model": "<model>", "effort": "high",
+   "write_scope": ["src/parser/"], "skills": ["craft:tdd"], "deliverable": "Tasks 1-3: diffs and Done output"},
+  {"name": "review", "agent": "reviewer", "model": "<another model>", "max": 3,
+   "write_scope": [], "deliverable": "findings per task diff"}]}
+```
 
-After saving the plan:
-- Execute tasks directly in-place for small/coupled plans.
-- Dispatch via [`core:swarm-orchestrator`](../swarm-orchestrator/SKILL.md) when multi-task review isolation or parallel worktrees add value. **Sub-Agent Approval Gate**: If proposing sub-agent dispatch, present a structured Sub-Agent Usage Plan (roles, scopes, models, deliverables) to the user for explicit approval, modification, or rejection before any subagents are spawned. If rejected, execute all tasks directly in-place.
+Each role's write scope is the union of its tasks' write scopes, and no two roles may overlap.
+
+## Self-review
+
+Before finishing, check:
+1. **Spec coverage.** Every requirement maps to a task.
+2. **No placeholders.** No "TBD", "TODO", "implement later" or vague steps.
+3. **Interface consistency.** Signatures, types and names match between the task that produces them and the tasks that use them.
+4. **Every task has a Done command** that a stranger could run.

@@ -49,7 +49,7 @@ Do not guess or apply speculative defensive checks:
 
 ### 5. Verify the Resolution
 - Re-run the reproduction test: verify that it now passes cleanly.
-- Run the full test suite to guarantee zero regression across unrelated modules ([`core:verification-before-completion`](../../../core/skills/verification-before-completion/SKILL.md)).
+- Run the full test suite, read its output, and report the failure count you saw, not the one you expect.
 
 ### 6. Review & Document
 Run [`craft:code-review`](../code-review/SKILL.md) across the diff. Record in the commit message or PR:

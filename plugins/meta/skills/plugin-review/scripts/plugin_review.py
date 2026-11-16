@@ -626,7 +626,7 @@ VENDOR_MARKER = "VENDORED"
 VENDOR_FIELD_RE = re.compile(
     r"^\W*(Source|Path|Commit|Author|License|Deviation):\s*(\S.*?)\s*$"
 )
-HASH_RULE_RE = re.compile(r"^#\s*[-\u2500\u2501=_]{3,}\s*$")
+HASH_RULE_RE = re.compile(r"^(?:#|//)\s*[-\u2500\u2501=_]{3,}\s*$")  # "#" or "//" ruled box
 
 DEFAULT_MARKETPLACES_REGISTRY = (
     Path.home() / ".claude" / "plugins" / "known_marketplaces.json"
@@ -648,7 +648,7 @@ def find_vendor_header(text: str) -> Optional[Tuple[int, int]]:
         end = next((i for i in range(marker, len(lines)) if "-->" in lines[i]), None)
         return (start, end) if end is not None else None
 
-    # Ruled hash box (.sh, .py). Both rules are required: without the closing
+    # Ruled box in # or // comments (.sh, .py, .js, .ts). Both rules are required: without the closing
     # rule a walk forward would swallow the file's own leading comments.
     start = next(
         (i for i in range(marker, max(marker - 4, -1), -1) if HASH_RULE_RE.match(lines[i])),

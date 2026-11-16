@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 
-SCRIPT = Path(__file__).parents[2] / "skills/swarm-orchestrator/scripts/integrate-task"
+SCRIPT = Path(__file__).parents[2] / "skills/delegate/scripts/integrate-task"
 
 
 class SwarmIntegrationTests(unittest.TestCase):

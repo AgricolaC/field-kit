@@ -45,15 +45,15 @@ not require a process step for every request.
 
 ## Delegation plan
 
-- Before the first spawn, write the plan file the sub-agent gate matches against, and tag each spawn with its role. The format is in `plugins/core/hooks/README.md`. The first spawn's permission prompt carries the whole plan, so the user approves the plan once.
-- One worker per write scope. Two workers writing the same path is the failure to design out.
+- Before the first spawn, write the plan with [`core:delegate`](../../delegate/SKILL.md): its `scripts/plan-file` turns the plan document's `json plan` block into the file the sub-agent gate matches against, and prints the tag for each role. The first spawn's permission prompt carries the whole plan, so the user approves it once.
+- Each role's write scope is its own. Two workers writing the same path is the failure to design out, and the gate rejects plans where roles overlap.
 
 ## Model choice
 
 - Use the model the user names for a role; otherwise inherit the current model.
 - The host's live catalog is authoritative for availability.
 - If a requested model or provider is unavailable, rate-limited, or rejects an option, stop and ask; never silently switch providers or lower effort.
-- Prefer a reviewer from a different model family than the author when the user has not named one.
+- A reviewer is a different model from the author, with a fresh context. A different model family is a tiebreaker, not a requirement.
 
 ## Platform tool references
 

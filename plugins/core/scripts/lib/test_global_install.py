@@ -53,6 +53,15 @@ class GlobalInstallTest(unittest.TestCase):
         gi.install(self.root, self.home)
         self.assertEqual(gi.plugin_dirs(self.home), [self.plugin_dir])
 
+    def test_guard_plugin_must_be_enabled_in_claude_settings(self):
+        settings = self.home / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        self.assertTrue(gi.claude_guard_plugin(self.home))
+        settings.write_text('{"enabledPlugins": {"core@field-kit": false}}')
+        self.assertTrue(gi.claude_guard_plugin(self.home))
+        settings.write_text('{"enabledPlugins": {"core@field-kit": true}}')
+        self.assertEqual(gi.claude_guard_plugin(self.home), [])
+
     def test_install_is_idempotent(self):
         gi.install(self.root, self.home)
         again = gi.install(self.root, self.home)

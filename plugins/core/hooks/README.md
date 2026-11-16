@@ -46,11 +46,11 @@ The single denylist of POSIX ERE patterns lives in `dangerous-patterns.txt`.
 
 Enforces the global rule *"Sub-agents run from an approved plan"* (`rules/global.md`, ADR-0032). The logic is in `subagent_gate.py`; `ask-subagent.sh` finds it through symlinks and fails closed (asks) without it.
 
-1. The coordinator writes `~/.local/state/field-kit/plans/<id>.json`: `{"id", "goal", "roles": [{"name", "model", "write_scope", "deliverable"}]}`. `model` may be `inherit`.
+1. The coordinator writes the plan with `core:delegate`'s `scripts/plan-file`, which validates a plan document's `json plan` block and writes `~/.local/state/field-kit/plans/<id>.json`: `{"id", "goal", "budget": {"spawns"}, "status", "roles": [{"name", "agent", "model", "effort", "max", "write_scope", "skills", "deliverable"}]}`. `name`, `model`, `write_scope` and `deliverable` are required; `model` may be `inherit`. `agent` is one of implementer, reviewer, researcher, ingester, scribe. `max` defaults to 1.
 2. Each spawn carries `[plan:<id>/<role>]` somewhere in its input.
 3. The first spawn under a plan asks, with the whole plan in the reason. Antigravity gets `force_ask`, so a cached Always Allow cannot skip it.
-4. The PostToolUse half records the plan's SHA-256 in `~/.local/state/field-kit/approvals/` once that spawn has run, which only happens after the user approved it.
-5. Later spawns naming a listed role with that role's model proceed for 24 hours. No tag, an unknown plan or role, another model, an edited plan, or an expired approval asks again.
+4. The PostToolUse half records the plan's SHA-256 in `~/.local/state/field-kit/approvals/` once that spawn has run, which only happens after the user approved it, and counts the spawn per role in `counts/`.
+5. Later spawns proceed for 24 hours when they name a listed role with that role's model, its effort (when planned), and, for Claude's `Agent`/`Task`, its agent type as `subagent_type`. Anything else asks again: no tag, an unknown plan or role, another model, effort or agent type, a role past its `max`, a plan past its `budget`, a plan marked `done`, an edited plan, an expired approval, or roles whose write scopes overlap.
 
 It stops a cooperative agent from delegating without approval. It does not stop an agent that deliberately writes into the approvals directory.
 

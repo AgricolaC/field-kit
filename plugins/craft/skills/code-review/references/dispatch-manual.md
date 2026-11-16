@@ -1,6 +1,6 @@
 # Manual Dispatch — Without SDD
 
-Load this when invoking `craft:code-review` directly (not via `core:swarm-orchestrator`). The orchestrator's `scripts/review-package` replaces all of this automatically.
+Load this when invoking `craft:code-review` directly (not via `core:delegate`). Its `scripts/review-package` replaces all of this automatically.
 
 ## Pin the commit range
 

@@ -62,7 +62,7 @@ When explicit-only skills multiply beyond what an operator can comfortably remem
 - A router skill acts as an authoritative index and clearinghouse.
 - It maps ambiguous inbound work shapes to settled execution playbooks.
 - It provides structured criteria and decision trees without loading the underlying playbooks until the route is chosen.
-- In `meta:writing-skills`, routing across the 6 Source Modalities (Intent, Literature, Codebase, Specs, Traces, Merge) protects the startup budget by keeping detailed ingestion playbooks in `references/` while exposing a $\le 150$-line router table.
+- In `meta:writing-skills`, routing across its four source types (evidence, literature, codebase, merge) protects the startup budget by keeping detailed ingestion playbooks in `references/` while exposing a $\le 150$-line router table.
 
 ---
 

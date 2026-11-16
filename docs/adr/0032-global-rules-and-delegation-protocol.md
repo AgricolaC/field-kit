@@ -1,6 +1,6 @@
 # 0032 — Global rules and delegation protocol
 
-**Status:** Proposed — 2026-11-15
+**Status:** Proposed, 2026-11-15. Decision 5's model-family preference is amended by [ADR-0033](0033-delegation-teams-and-budgets.md).
 
 ## Context
 

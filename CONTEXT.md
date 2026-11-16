@@ -40,10 +40,12 @@ _Avoid_: Orchestrator as a separate role; a coordinator that does the workers' r
 **Worker**: A sub-agent that executes one brief and returns evidence or a diff, never conclusions.
 _Avoid_: Worker summaries treated as findings.
 
-**Reviewer**: A persistent adversarial sub-agent, from another model family where possible, whose memory is its own review log.
+**Reviewer**: A sub-agent that reviews work it did not write, on a different model from the author. A task reviewer is fresh for each diff; a project reviewer persists through its own review log.
 _Avoid_: Calling a worker that runs tests a reviewer.
 
-**Plan file**: The approved list of roles, models, write scopes and deliverables that `ask-subagent.sh` matches each spawn against.
+**Plan file**: The approved team (roles with agent type, model, effort, spawn limit, write scope and deliverable, plus a spawn budget) that `ask-subagent.sh` matches each spawn against. Written from a plan document by `core:delegate`'s `scripts/plan-file`.
+
+**Board**: A plan's append-only log in `.sdd/<slug>/board.md`, where the coordinator and workers post findings, questions and handoffs.
 _Avoid_: A plan stated only in chat.
 
 **Blind pass**: The first half of a review, over files only, before the reviewer reads any coordination chat.

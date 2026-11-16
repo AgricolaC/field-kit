@@ -1,4 +1,4 @@
-# Source Modality 6: Multi-Skill Semantic Reconciliation & Merge
+# Multi-Skill Semantic Reconciliation & Merge
 
 Operational protocol for merging two or more overlapping skills into a unified, high-cohesion Topology C module while preserving all inbound links and domain invariants.
 

@@ -21,6 +21,7 @@ plugin discovery never has to follow a directory symlink.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -130,6 +131,24 @@ def check(root: Path, home: Path) -> Report:
     for extra in _stale_extras(root, home, {link.target for link in specs}):
         report.problems.append(f"{extra}: stale link; run bin/setup-global")
     return report
+
+
+GUARD_PLUGIN = "core@field-kit"
+
+
+def claude_guard_plugin(home: Path) -> list[str]:
+    """The sub-agent gate reaches Claude Code only through the core plugin.
+    Repo files can be perfect while the plugin is not installed, which is
+    how the gate once went missing without any check noticing."""
+    settings = home / ".claude" / "settings.json"
+    try:
+        enabled = json.loads(settings.read_text()).get("enabledPlugins", {})
+    except (OSError, ValueError, AttributeError):
+        enabled = {}
+    if enabled.get(GUARD_PLUGIN) is not True:
+        return [f"{GUARD_PLUGIN} is not enabled in {settings}, so Claude Code runs no sub-agent gate; "
+                f"run: claude plugin marketplace add <clone> && claude plugin install {GUARD_PLUGIN}"]
+    return []
 
 
 def install(root: Path, home: Path) -> Report:

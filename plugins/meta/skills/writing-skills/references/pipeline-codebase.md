@@ -1,4 +1,4 @@
-# Source Modality 3: External Codebase Harvesting
+# External Codebase Harvesting
 
 Operational protocol for extracting self-contained algorithmic mechanisms, tools, and scripts from external repositories into field-kit skills without upstream dependency drag.
 
