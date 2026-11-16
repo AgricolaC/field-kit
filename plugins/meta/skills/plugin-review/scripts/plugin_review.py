@@ -414,7 +414,8 @@ def layer_cost(plugin_name: str, report: ReviewReport, always_on_ceiling: int) -
 # --------------------------------------------------------------------------- #
 
 
-_AG_PATH_KEYS = ("AbsolutePath", "absolute_path", "Path", "path", "file_path")
+_AG_READ_TOOLS = {"view_file", "client_view_file", "read_file"}
+_AG_PATH_KEYS = ("AbsolutePath", "absolute_path", "Path", "path", "file_path", "target_file")
 _AG_CMD_KEYS = ("CommandLine", "command", "cmd")
 _READ_CMDS = {"cat", "sed", "head", "grep", "tail", "nl", "rg", "bat", "less"}
 _READ_CMD_VALUE_FLAGS = {
@@ -674,15 +675,17 @@ def _antigravity_skills_from_call(
     args = _unwrap_json(tool_call.get("args"))
     if not isinstance(args, dict):
         return skills
-    for key in _AG_PATH_KEYS:
-        if key in args:
-            val = _unwrap_json(args[key])
-            if isinstance(val, str):
-                skill = skill_from_path(val, bare_skills)
-                if skill:
-                    skills.append(skill)
-                    break
-    if tool_call.get("name") == "run_command":
+    name = tool_call.get("name")
+    if name in _AG_READ_TOOLS:
+        for key in _AG_PATH_KEYS:
+            if key in args:
+                val = _unwrap_json(args[key])
+                if isinstance(val, str):
+                    skill = skill_from_path(val, bare_skills)
+                    if skill:
+                        skills.append(skill)
+                        break
+    if name == "run_command":
         for key in _AG_CMD_KEYS:
             cmd = _unwrap_json(args.get(key))
             if isinstance(cmd, str) and "SKILL.md" in cmd:

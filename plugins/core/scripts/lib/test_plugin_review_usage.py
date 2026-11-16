@@ -405,6 +405,21 @@ class PluginReviewUsageTest(unittest.TestCase):
             self.assertNotIn("foreign:other", rendered)
             self.assertNotIn("missing:ghost", rendered)
 
+    def test_antigravity_counts_only_reading_tools(self) -> None:
+        p = "/r/plugins/core/skills/flow/SKILL.md"
+        cases = [
+            ("edit_file", "Path", []),
+            ("write_file", "Path", []),
+            ("replace_file_content", "TargetFile", []),
+            ("view_file", "target_file", ["core:flow"]),
+            ("read_file", "Path", ["core:flow"]),
+            ("client_view_file", "absolute_path", ["core:flow"]),
+        ]
+        for tool_name, key, expected in cases:
+            with self.subTest(tool=tool_name, key=key):
+                call = {"name": tool_name, "args": {key: json.dumps(p)}}
+                self.assertEqual(pr._antigravity_skills_from_call(call), expected)
+
 
 if __name__ == "__main__":
     unittest.main()
