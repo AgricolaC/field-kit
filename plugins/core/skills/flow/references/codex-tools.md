@@ -1,5 +1,11 @@
 # Codex tool mapping
 
+Codex support is frozen: not maintained or tested since 2026-11 (AGENTS.md).
+
+## Paths in a source-linked install
+
+`~/.codex/field-kit.json` records the absolute field-kit `root`. Resolve field-kit commands beginning with `plugins/` or `bin/` against that root, while keeping the current project's working directory. Resolve skill-local paths against the loaded `SKILL.md` folder, following its symlink. Source-linked skills do not set `CLAUDE_PLUGIN_ROOT`. Run flow's `scripts/inventory` by its absolute path with the project as the working directory; `--harness codex` lists Codex's linked, enabled skills.
+
 Resolve workflow actions from the tools exposed in the current session. Capabilities vary by client and session; there is no blanket feature flag that guarantees a tool is available. Read the actual tool schema when it differs from this guide.
 
 ## Subagents
