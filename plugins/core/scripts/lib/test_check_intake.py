@@ -39,7 +39,7 @@ class IntakeTest(unittest.TestCase):
         self.mod = load_script()
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        git(self.root, "init", "-q", "-b", "master")
+        git(self.root, "init", "-q", "-b", "main")
         skill(self.root, "plugins/core/skills/flow")
         git(self.root, "add", "-A")
         git(self.root, "commit", "-q", "-m", "base")
@@ -57,7 +57,7 @@ class IntakeTest(unittest.TestCase):
         skill(self.root, "plugins/core/skills/new-thing")
         errs = self.errors()
         self.assertEqual(len(errs), 1)
-        self.assertIn("plugins/core/skills/new-thing: new since master", errs[0])
+        self.assertIn("plugins/core/skills/new-thing: new since main", errs[0])
 
     def test_promotion_record_admits_skill(self):
         skill(self.root, "plugins/core/skills/new-thing")
