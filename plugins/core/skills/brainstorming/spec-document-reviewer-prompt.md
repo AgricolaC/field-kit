@@ -1,13 +1,13 @@
 # Spec Document Reviewer Prompt Template
 
-Use this template when dispatching a spec document reviewer subagent.
+Use this as the brief for a `reviewer` worker (`plugins/core/agents/reviewer.md`) when the spec is worth a second model's eyes. The spawn runs from a plan like any other (`core:delegate`): one reviewer role, on a different model from the spec's author. For a short spec, run the checklist below yourself instead.
 
 **Purpose:** Verify the spec is complete, consistent, and ready for implementation planning.
 
 **Dispatch after:** Spec document is written to docs/specs/
 
 ```
-Subagent (general-purpose):
+Subagent (reviewer) [plan:<slug>/spec-review]:
   description: "Review spec document"
   prompt: |
     You are a spec document reviewer. Verify this spec is complete and ready for planning.

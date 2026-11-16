@@ -62,4 +62,4 @@ Never lock in hardcoded scalar cutoffs, thresholds, window lengths, or decision 
 - **Spec Templates & Preconditions:** Specification schemas and preconditions ([`references/spec-templates.md`](references/spec-templates.md)).
 - **Prior-Art Hunt:** Search loop, stakes tiers, six verdicts, and the asymmetric gate ([`references/prior-art.md`](references/prior-art.md)).
 - **Visual Companion:** For complex visual mockups, wireframes, or architecture diagrams, offer the browser companion just-in-time ([`references/visual-companion.md`](references/visual-companion.md)).
-- **Spec Reviewer:** Protocol for automated spec quality audit ([`spec-document-reviewer-prompt.md`](spec-document-reviewer-prompt.md)).
+- **Spec Reviewer:** Checklist and brief for a spec review, by you or a `reviewer` worker through `core:delegate` ([`spec-document-reviewer-prompt.md`](spec-document-reviewer-prompt.md)).
