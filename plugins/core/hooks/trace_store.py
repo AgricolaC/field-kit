@@ -10,18 +10,23 @@ from pathlib import Path
 
 SCHEMA_VERSION = 1
 BUSY_TIMEOUT_MS = 2000
+SPEND_REASON = "the hook payload carries only the last request's usage"
 
-_TOKEN_FIELDS = (
-    "input_tokens",
-    "output_tokens",
-    "cache_read_tokens",
-    "cache_creation_tokens",
-    "total_tokens",
+_PAYLOAD_FIELDS = (
+    "agent_id",
+    "agent_type",
+    "resolved_model",
+    "last_input_tokens",
+    "last_output_tokens",
+    "last_cache_read_tokens",
+    "last_cache_creation_tokens",
+    "final_context_tokens",
+    "duration_ms",
+    "tool_use_count",
+    "status",
 )
 
-_SUM_FIELDS = _TOKEN_FIELDS + ("duration_ms",)
-
-_DDL = """
+_DDL_TABLE = """
 CREATE TABLE IF NOT EXISTS spawns (
     dedup_key TEXT PRIMARY KEY,
     plan_id TEXT NOT NULL,
@@ -38,19 +43,20 @@ CREATE TABLE IF NOT EXISTS spawns (
     resolved_model TEXT,
     planned_effort TEXT,
     effort TEXT,
-    input_tokens INTEGER,
-    output_tokens INTEGER,
-    cache_read_tokens INTEGER,
-    cache_creation_tokens INTEGER,
-    total_tokens INTEGER,
+    last_input_tokens INTEGER,
+    last_output_tokens INTEGER,
+    last_cache_read_tokens INTEGER,
+    last_cache_creation_tokens INTEGER,
+    final_context_tokens INTEGER,
     duration_ms INTEGER,
     tool_use_count INTEGER,
     status TEXT,
     null_reason TEXT,
     recorded_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_spawns_plan ON spawns (plan_id);
+)
 """
+
+_DDL_INDEX = "CREATE INDEX IF NOT EXISTS idx_spawns_plan ON spawns (plan_id)"
 
 
 class StoreVersionError(Exception):
@@ -98,7 +104,7 @@ def _format_effort(value) -> str | None:
 
 
 def _connect(path: Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT_MS / 1000.0)
+    conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT_MS / 1000.0, isolation_level=None)
     conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
     return conn
 
@@ -112,27 +118,25 @@ def _check_version(conn: sqlite3.Connection) -> int:
     return ver
 
 
-def _extract(raw: str, harness: str, tool: str, entry_index: int) -> dict:
+def _extract(raw: str, harness: str, tool: str) -> dict:
     try:
         data = json.loads(raw)
     except (ValueError, TypeError):
         data = None
 
     if not isinstance(data, dict):
-        raw_hash = hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()
         return {
-            "dedup_key": json.dumps(["raw", raw_hash, entry_index], separators=(",", ":")),
             "session_id": None,
             "tool_use_id": None,
             "agent_id": None,
             "agent_type": None,
             "resolved_model": None,
             "effort": None,
-            "input_tokens": None,
-            "output_tokens": None,
-            "cache_read_tokens": None,
-            "cache_creation_tokens": None,
-            "total_tokens": None,
+            "last_input_tokens": None,
+            "last_output_tokens": None,
+            "last_cache_read_tokens": None,
+            "last_cache_creation_tokens": None,
+            "final_context_tokens": None,
             "duration_ms": None,
             "tool_use_count": None,
             "status": None,
@@ -141,69 +145,83 @@ def _extract(raw: str, harness: str, tool: str, entry_index: int) -> dict:
 
     session_id = _opt_str(data.get("session_id"))
     tool_use_id = _opt_str(data.get("tool_use_id"))
-    if session_id and tool_use_id:
-        dedup_key = json.dumps(["ids", session_id, tool_use_id, entry_index], separators=(",", ":"))
-    else:
-        raw_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
-        dedup_key = json.dumps(["raw", raw_hash, entry_index], separators=(",", ":"))
-
     effort = _format_effort(data.get("effort"))
+
+    has_resp = "tool_response" in data and data["tool_response"] is not None
     resp = data.get("tool_response")
 
-    if not isinstance(resp, dict):
+    if not has_resp:
         return {
-            "dedup_key": dedup_key,
             "session_id": session_id,
             "tool_use_id": tool_use_id,
             "agent_id": None,
             "agent_type": None,
             "resolved_model": None,
             "effort": effort,
-            "input_tokens": None,
-            "output_tokens": None,
-            "cache_read_tokens": None,
-            "cache_creation_tokens": None,
-            "total_tokens": None,
+            "last_input_tokens": None,
+            "last_output_tokens": None,
+            "last_cache_read_tokens": None,
+            "last_cache_creation_tokens": None,
+            "final_context_tokens": None,
             "duration_ms": None,
             "tool_use_count": None,
             "status": None,
             "null_reason": f"{tool}: no tool_response in {harness} payload",
         }
 
+    if not isinstance(resp, dict):
+        return {
+            "session_id": session_id,
+            "tool_use_id": tool_use_id,
+            "agent_id": None,
+            "agent_type": None,
+            "resolved_model": None,
+            "effort": effort,
+            "last_input_tokens": None,
+            "last_output_tokens": None,
+            "last_cache_read_tokens": None,
+            "last_cache_creation_tokens": None,
+            "final_context_tokens": None,
+            "duration_ms": None,
+            "tool_use_count": None,
+            "status": None,
+            "null_reason": f"{tool}: tool_response is {type(resp).__name__}, expected object",
+        }
+
     agent_id = _opt_str(resp.get("agentId"))
     agent_type = _opt_str(resp.get("agentType"))
     resolved_model = _opt_str(resp.get("resolvedModel"))
     status = _opt_str(resp.get("status"))
-    total_tokens = _opt_int(resp.get("totalTokens"))
+    final_context_tokens = _opt_int(resp.get("totalTokens"))
     duration_ms = _opt_int(resp.get("totalDurationMs"))
     tool_use_count = _opt_int(resp.get("totalToolUseCount"))
 
     usage = resp.get("usage")
     if isinstance(usage, dict):
-        input_tokens = _opt_int(usage.get("input_tokens"))
-        output_tokens = _opt_int(usage.get("output_tokens"))
-        cache_read_tokens = _opt_int(usage.get("cache_read_input_tokens"))
-        cache_creation_tokens = _opt_int(usage.get("cache_creation_input_tokens"))
+        last_input_tokens = _opt_int(usage.get("input_tokens"))
+        last_output_tokens = _opt_int(usage.get("output_tokens"))
+        last_cache_read_tokens = _opt_int(usage.get("cache_read_input_tokens"))
+        last_cache_creation_tokens = _opt_int(usage.get("cache_creation_input_tokens"))
     else:
-        input_tokens = None
-        output_tokens = None
-        cache_read_tokens = None
-        cache_creation_tokens = None
+        last_input_tokens = None
+        last_output_tokens = None
+        last_cache_read_tokens = None
+        last_cache_creation_tokens = None
 
     missing: list[str] = []
     if not isinstance(usage, dict):
         missing.append("usage")
     else:
-        if input_tokens is None:
+        if last_input_tokens is None:
             missing.append("input_tokens")
-        if output_tokens is None:
+        if last_output_tokens is None:
             missing.append("output_tokens")
-        if cache_read_tokens is None:
+        if last_cache_read_tokens is None:
             missing.append("cache_read_input_tokens")
-        if cache_creation_tokens is None:
+        if last_cache_creation_tokens is None:
             missing.append("cache_creation_input_tokens")
     for field, val in (
-        ("totalTokens", total_tokens),
+        ("totalTokens", final_context_tokens),
         ("totalDurationMs", duration_ms),
         ("totalToolUseCount", tool_use_count),
         ("resolvedModel", resolved_model),
@@ -217,23 +235,126 @@ def _extract(raw: str, harness: str, tool: str, entry_index: int) -> dict:
     null_reason = f"{tool}: missing {', '.join(missing)}" if missing else None
 
     return {
-        "dedup_key": dedup_key,
         "session_id": session_id,
         "tool_use_id": tool_use_id,
         "agent_id": agent_id,
         "agent_type": agent_type,
         "resolved_model": resolved_model,
         "effort": effort,
-        "input_tokens": input_tokens,
-        "output_tokens": output_tokens,
-        "cache_read_tokens": cache_read_tokens,
-        "cache_creation_tokens": cache_creation_tokens,
-        "total_tokens": total_tokens,
+        "last_input_tokens": last_input_tokens,
+        "last_output_tokens": last_output_tokens,
+        "last_cache_read_tokens": last_cache_read_tokens,
+        "last_cache_creation_tokens": last_cache_creation_tokens,
+        "final_context_tokens": final_context_tokens,
         "duration_ms": duration_ms,
         "tool_use_count": tool_use_count,
         "status": status,
         "null_reason": null_reason,
     }
+
+
+def _dedup_key(
+    *,
+    session_id: str | None,
+    tool_use_id: str | None,
+    entry_index: int,
+    plan_digest: str,
+    role_name: str,
+    role_count: int | None,
+    raw: str,
+) -> str:
+    if session_id and tool_use_id:
+        return json.dumps(["ids", session_id, tool_use_id, entry_index], separators=(",", ":"))
+    if role_count is not None:
+        return json.dumps(["ordinal", plan_digest, role_name, role_count], separators=(",", ":"))
+    raw_hash = hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()
+    return json.dumps(["raw", raw_hash, entry_index], separators=(",", ":"))
+
+
+def record_spawns(
+    state: Path,
+    *,
+    harness: str,
+    tool: str,
+    raw: str,
+    entries: list[dict],
+) -> None:
+    """Record one or more matched spawns from a single hook call in one transaction."""
+    if not entries:
+        return
+    state.mkdir(parents=True, exist_ok=True)
+    fields = _extract(raw, harness, tool)
+    recorded_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+    with contextlib.closing(_connect(store_path(state))) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            ver = _check_version(conn)
+            if ver == 0:
+                conn.execute(_DDL_TABLE)
+                conn.execute(_DDL_INDEX)
+                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            for entry in entries:
+                plan_id = entry["plan_id"]
+                digest = entry["digest"]
+                role = entry["role"]
+                entry_index = entry["entry_index"]
+                role_count = entry.get("role_count")
+                dedup_key = _dedup_key(
+                    session_id=fields["session_id"],
+                    tool_use_id=fields["tool_use_id"],
+                    entry_index=entry_index,
+                    plan_digest=digest,
+                    role_name=str(role["name"]),
+                    role_count=role_count,
+                    raw=raw,
+                )
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO spawns (
+                        dedup_key, plan_id, plan_digest, role_name, harness, tool,
+                        entry_index, session_id, tool_use_id, agent_id, agent_type,
+                        planned_model, resolved_model, planned_effort, effort,
+                        last_input_tokens, last_output_tokens, last_cache_read_tokens,
+                        last_cache_creation_tokens, final_context_tokens, duration_ms,
+                        tool_use_count, status, null_reason, recorded_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        dedup_key,
+                        plan_id,
+                        digest,
+                        str(role["name"]),
+                        harness,
+                        tool,
+                        entry_index,
+                        fields["session_id"],
+                        fields["tool_use_id"],
+                        fields["agent_id"],
+                        fields["agent_type"],
+                        str(role["model"]),
+                        fields["resolved_model"],
+                        _opt_str(role.get("effort")),
+                        fields["effort"],
+                        fields["last_input_tokens"],
+                        fields["last_output_tokens"],
+                        fields["last_cache_read_tokens"],
+                        fields["last_cache_creation_tokens"],
+                        fields["final_context_tokens"],
+                        fields["duration_ms"],
+                        fields["tool_use_count"],
+                        fields["status"],
+                        fields["null_reason"],
+                        recorded_at,
+                    ),
+                )
+            conn.execute("COMMIT")
+        except Exception:
+            try:
+                conn.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise
 
 
 def record_spawn(
@@ -246,57 +367,24 @@ def record_spawn(
     tool: str,
     entry_index: int,
     raw: str,
+    role_count: int | None = None,
 ) -> None:
     """Record one matched spawn in the SQLite ledger."""
-    state.mkdir(parents=True, exist_ok=True)
-    fields = _extract(raw, harness, tool, entry_index)
-    recorded_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-
-    with contextlib.closing(_connect(store_path(state))) as conn:
-        with conn:
-            ver = _check_version(conn)
-            if ver == 0:
-                conn.executescript(_DDL)
-                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-            conn.execute(
-                """
-                INSERT OR IGNORE INTO spawns (
-                    dedup_key, plan_id, plan_digest, role_name, harness, tool,
-                    entry_index, session_id, tool_use_id, agent_id, agent_type,
-                    planned_model, resolved_model, planned_effort, effort,
-                    input_tokens, output_tokens, cache_read_tokens,
-                    cache_creation_tokens, total_tokens, duration_ms,
-                    tool_use_count, status, null_reason, recorded_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    fields["dedup_key"],
-                    plan_id,
-                    digest,
-                    str(role["name"]),
-                    harness,
-                    tool,
-                    entry_index,
-                    fields["session_id"],
-                    fields["tool_use_id"],
-                    fields["agent_id"],
-                    fields["agent_type"],
-                    str(role["model"]),
-                    fields["resolved_model"],
-                    _opt_str(role.get("effort")),
-                    fields["effort"],
-                    fields["input_tokens"],
-                    fields["output_tokens"],
-                    fields["cache_read_tokens"],
-                    fields["cache_creation_tokens"],
-                    fields["total_tokens"],
-                    fields["duration_ms"],
-                    fields["tool_use_count"],
-                    fields["status"],
-                    fields["null_reason"],
-                    recorded_at,
-                ),
-            )
+    record_spawns(
+        state,
+        harness=harness,
+        tool=tool,
+        raw=raw,
+        entries=[
+            {
+                "plan_id": plan_id,
+                "digest": digest,
+                "role": role,
+                "entry_index": entry_index,
+                "role_count": role_count,
+            }
+        ],
+    )
 
 
 def _count_errors(state: Path) -> int:
@@ -312,19 +400,26 @@ def _nullable_sum(values: list[int | None]) -> int | None:
     return sum(present) if present else None
 
 
+def _nullable_max(values: list[int | None]) -> int | None:
+    present = [v for v in values if v is not None]
+    return max(present) if present else None
+
+
 def _is_incomplete(row: sqlite3.Row) -> bool:
-    return any(row[field] is None for field in _TOKEN_FIELDS)
+    return any(row[field] is None for field in _PAYLOAD_FIELDS)
 
 
 def _aggregate(rows: list[sqlite3.Row]) -> dict:
-    out = {
+    return {
         "spawns": len(rows),
         "resolved_models": sorted({r["resolved_model"] for r in rows if r["resolved_model"]}),
+        "duration_ms": _nullable_sum([r["duration_ms"] for r in rows]),
+        "tool_calls": _nullable_sum([r["tool_use_count"] for r in rows]),
+        "final_context_tokens_max": _nullable_max([r["final_context_tokens"] for r in rows]),
+        "spend_tokens": None,
+        "spend_reason": SPEND_REASON,
+        "incomplete": sum(1 for r in rows if _is_incomplete(r)),
     }
-    for field in _SUM_FIELDS:
-        out[field] = _nullable_sum([r[field] for r in rows])
-    out["incomplete"] = sum(1 for r in rows if _is_incomplete(r))
-    return out
 
 
 def read_plan(state: Path, plan_id: str) -> dict:
@@ -352,9 +447,10 @@ def read_plan(state: Path, plan_id: str) -> dict:
             conn.row_factory = sqlite3.Row
             rows = conn.execute(
                 """
-                SELECT role_name, resolved_model, input_tokens, output_tokens,
-                       cache_read_tokens, cache_creation_tokens, total_tokens,
-                       duration_ms
+                SELECT role_name, agent_id, agent_type, resolved_model,
+                       last_input_tokens, last_output_tokens,
+                       last_cache_read_tokens, last_cache_creation_tokens,
+                       final_context_tokens, duration_ms, tool_use_count, status
                 FROM spawns
                 WHERE plan_id = ?
                 ORDER BY rowid ASC

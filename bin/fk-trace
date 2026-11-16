@@ -32,10 +32,10 @@ def _fmt_line(label: str, row: dict) -> str:
     dur = "-" if row["duration_ms"] is None else f"{row['duration_ms']}ms"
     return (
         f"{label}  spawns={row['spawns']}  models={models}"
-        f"  in={_fmt_num(row['input_tokens'])}  out={_fmt_num(row['output_tokens'])}"
-        f"  cache_read={_fmt_num(row['cache_read_tokens'])}"
-        f"  cache_create={_fmt_num(row['cache_creation_tokens'])}"
-        f"  total={_fmt_num(row['total_tokens'])}  duration={dur}"
+        f"  duration={dur}"
+        f"  tool_calls={_fmt_num(row['tool_calls'])}"
+        f"  final_context_max={_fmt_num(row['final_context_tokens_max'])}"
+        f"  spend={_fmt_num(row['spend_tokens'])}"
     )
 
 
@@ -74,6 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         for role_row in report["roles"]:
             print(_fmt_line(role_row["role"], role_row))
         print(_fmt_line("total", report["total"]))
+        print(f"spend: {report['total']['spend_reason']}")
         if report["incomplete"] > 0 or report["errors"] > 0:
             print(f"incomplete={report['incomplete']}  errors={report['errors']}")
 

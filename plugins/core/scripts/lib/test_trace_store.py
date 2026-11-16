@@ -56,7 +56,7 @@ class TraceStoreTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.state = Path(tmp.name)
 
-    def test_fixture_records_one_row_and_sums_match(self):
+    def test_fixture_records_one_row_and_aggregates_match(self):
         raw = json.dumps(FIXTURE)
         trace_store.record_spawn(
             self.state,
@@ -78,21 +78,42 @@ class TraceStoreTest(unittest.TestCase):
         self.assertEqual(role_row["role"], "probe")
         self.assertEqual(role_row["spawns"], 1)
         self.assertEqual(role_row["resolved_models"], ["claude-opus-5-5"])
-        self.assertEqual(role_row["input_tokens"], 12)
-        self.assertEqual(role_row["output_tokens"], 301)
-        self.assertEqual(role_row["cache_read_tokens"], 8000)
-        self.assertEqual(role_row["cache_creation_tokens"], 1000)
-        self.assertEqual(role_row["total_tokens"], 9313)
         self.assertEqual(role_row["duration_ms"], 4096)
+        self.assertEqual(role_row["tool_calls"], 1)
+        self.assertEqual(role_row["final_context_tokens_max"], 9313)
+        self.assertIsNone(role_row["spend_tokens"])
+        self.assertEqual(role_row["spend_reason"], trace_store.SPEND_REASON)
         self.assertEqual(role_row["incomplete"], 0)
+        for old_key in (
+            "input_tokens",
+            "output_tokens",
+            "cache_read_tokens",
+            "cache_creation_tokens",
+            "total_tokens",
+        ):
+            self.assertNotIn(old_key, role_row)
+            self.assertNotIn(old_key, report["total"])
 
         self.assertEqual(report["total"]["spawns"], 1)
-        self.assertEqual(report["total"]["total_tokens"], 9313)
         self.assertEqual(report["total"]["duration_ms"], 4096)
+        self.assertEqual(report["total"]["tool_calls"], 1)
+        self.assertEqual(report["total"]["final_context_tokens_max"], 9313)
+        self.assertIsNone(report["total"]["spend_tokens"])
 
-    def test_duplicate_payload_records_once(self):
+        with sqlite3.connect(trace_store.store_path(self.state)) as conn:
+            row = conn.execute(
+                """
+                SELECT last_input_tokens, last_output_tokens,
+                       last_cache_read_tokens, last_cache_creation_tokens,
+                       final_context_tokens
+                FROM spawns
+                """
+            ).fetchone()
+        self.assertEqual(row, (12, 301, 8000, 1000, 9313))
+
+    def test_duplicate_payload_with_ids_records_once(self):
         raw = json.dumps(FIXTURE)
-        for _ in range(2):
+        for count in (1, 2):
             trace_store.record_spawn(
                 self.state,
                 plan_id="fixture-plan",
@@ -102,6 +123,7 @@ class TraceStoreTest(unittest.TestCase):
                 tool="Agent",
                 entry_index=0,
                 raw=raw,
+                role_count=count,
             )
         report = trace_store.read_plan(self.state, "fixture-plan")
         self.assertEqual(report["roles"][0]["spawns"], 1)
@@ -130,12 +152,10 @@ class TraceStoreTest(unittest.TestCase):
         role_row = report["roles"][0]
         self.assertEqual(role_row["spawns"], 1)
         self.assertEqual(role_row["incomplete"], 1)
-        self.assertIsNone(role_row["input_tokens"])
-        self.assertIsNone(role_row["output_tokens"])
-        self.assertIsNone(role_row["cache_read_tokens"])
-        self.assertIsNone(role_row["cache_creation_tokens"])
-        self.assertIsNone(role_row["total_tokens"])
         self.assertIsNone(role_row["duration_ms"])
+        self.assertIsNone(role_row["tool_calls"])
+        self.assertIsNone(role_row["final_context_tokens_max"])
+        self.assertIsNone(role_row["spend_tokens"])
         self.assertEqual(role_row["resolved_models"], [])
 
         with sqlite3.connect(trace_store.store_path(self.state)) as conn:
@@ -143,7 +163,32 @@ class TraceStoreTest(unittest.TestCase):
         self.assertIsNotNone(reason)
         self.assertIn("mcp__t3-code__delegate_task", reason)
 
-    def test_missing_session_id_still_deduplicates_when_repeated(self):
+    def test_non_object_tool_response_names_type_in_null_reason(self):
+        payload = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "mcp__t3-code__t3_thread_launch",
+            "session_id": "11111111-2222-3333-4444-555555555555",
+            "tool_use_id": "toolu_str_resp",
+            "tool_response": "launched thread 42",
+        }
+        trace_store.record_spawn(
+            self.state,
+            plan_id="fixture-plan",
+            digest="abc123",
+            role=ROLE,
+            harness="claude",
+            tool="mcp__t3-code__t3_thread_launch",
+            entry_index=0,
+            raw=json.dumps(payload),
+        )
+        with sqlite3.connect(trace_store.store_path(self.state)) as conn:
+            reason = conn.execute("SELECT null_reason FROM spawns").fetchone()[0]
+        self.assertIsNotNone(reason)
+        self.assertIn("mcp__t3-code__t3_thread_launch", reason)
+        self.assertIn("str", reason)
+        self.assertNotIn("no tool_response", reason)
+
+    def test_missing_session_id_uses_plan_digest_role_and_ordinal(self):
         payload = json.loads(json.dumps(FIXTURE))
         del payload["session_id"]
         raw = json.dumps(payload)
@@ -157,11 +202,11 @@ class TraceStoreTest(unittest.TestCase):
                 tool="Agent",
                 entry_index=0,
                 raw=raw,
+                role_count=1,
             )
         report = trace_store.read_plan(self.state, "fixture-plan")
         self.assertEqual(report["total"]["spawns"], 1)
 
-        # Distinct entry_index from the same payload records a separate row.
         trace_store.record_spawn(
             self.state,
             plan_id="fixture-plan",
@@ -169,8 +214,9 @@ class TraceStoreTest(unittest.TestCase):
             role=ROLE,
             harness="claude",
             tool="Agent",
-            entry_index=1,
+            entry_index=0,
             raw=raw,
+            role_count=2,
         )
         report = trace_store.read_plan(self.state, "fixture-plan")
         self.assertEqual(report["total"]["spawns"], 2)
@@ -200,7 +246,10 @@ class TraceStoreTest(unittest.TestCase):
         self.assertEqual(report["roles"], [])
         self.assertEqual(report["incomplete"], 0)
         self.assertEqual(report["total"]["spawns"], 0)
-        self.assertIsNone(report["total"]["total_tokens"])
+        self.assertIsNone(report["total"]["duration_ms"])
+        self.assertIsNone(report["total"]["tool_calls"])
+        self.assertIsNone(report["total"]["final_context_tokens_max"])
+        self.assertIsNone(report["total"]["spend_tokens"])
 
     def test_log_error_on_unwritable_directory_never_raises(self):
         blocked = self.state / "not_a_dir"
@@ -249,7 +298,7 @@ class TraceStoreTest(unittest.TestCase):
             effort = conn.execute("SELECT effort FROM spawns").fetchone()[0]
         self.assertEqual(effort, '{"level":"high","budget":2}')
 
-    def test_mixed_complete_and_incomplete_rows_sum_present_values(self):
+    def test_mixed_rows_and_max_final_context_tokens(self):
         trace_store.record_spawn(
             self.state,
             plan_id="fixture-plan",
@@ -260,11 +309,26 @@ class TraceStoreTest(unittest.TestCase):
             entry_index=0,
             raw=json.dumps(FIXTURE),
         )
+        larger = json.loads(json.dumps(FIXTURE))
+        larger["tool_use_id"] = "toolu_fixture02"
+        larger["tool_response"]["totalTokens"] = 12500
+        larger["tool_response"]["totalDurationMs"] = 1004
+        larger["tool_response"]["totalToolUseCount"] = 3
+        trace_store.record_spawn(
+            self.state,
+            plan_id="fixture-plan",
+            digest="abc123",
+            role=ROLE,
+            harness="claude",
+            tool="Agent",
+            entry_index=0,
+            raw=json.dumps(larger),
+        )
         no_resp = {
             "hook_event_name": "PostToolUse",
             "tool_name": "Agent",
             "session_id": "11111111-2222-3333-4444-555555555555",
-            "tool_use_id": "toolu_fixture02",
+            "tool_use_id": "toolu_fixture03",
         }
         trace_store.record_spawn(
             self.state,
@@ -279,11 +343,30 @@ class TraceStoreTest(unittest.TestCase):
         report = trace_store.read_plan(self.state, "fixture-plan")
         self.assertEqual(report["incomplete"], 1)
         role_row = report["roles"][0]
-        self.assertEqual(role_row["spawns"], 2)
+        self.assertEqual(role_row["spawns"], 3)
         self.assertEqual(role_row["incomplete"], 1)
-        self.assertEqual(role_row["input_tokens"], 12)
-        self.assertEqual(role_row["total_tokens"], 9313)
-        self.assertEqual(role_row["duration_ms"], 4096)
+        self.assertEqual(role_row["duration_ms"], 5100)
+        self.assertEqual(role_row["tool_calls"], 4)
+        self.assertEqual(role_row["final_context_tokens_max"], 12500)
+        self.assertIsNone(role_row["spend_tokens"])
+
+    def test_spend_tokens_is_null_with_reason_and_does_not_mark_incomplete(self):
+        trace_store.record_spawn(
+            self.state,
+            plan_id="fixture-plan",
+            digest="abc123",
+            role=ROLE,
+            harness="claude",
+            tool="Agent",
+            entry_index=0,
+            raw=json.dumps(FIXTURE),
+        )
+        report = trace_store.read_plan(self.state, "fixture-plan")
+        self.assertEqual(report["incomplete"], 0)
+        self.assertIsNone(report["roles"][0]["spend_tokens"])
+        self.assertEqual(report["roles"][0]["spend_reason"], trace_store.SPEND_REASON)
+        self.assertIsNone(report["total"]["spend_tokens"])
+        self.assertEqual(report["total"]["spend_reason"], trace_store.SPEND_REASON)
 
 
 if __name__ == "__main__":

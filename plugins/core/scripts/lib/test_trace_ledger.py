@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -62,8 +63,8 @@ class FkTraceCliTest(unittest.TestCase):
         self.state = Path(tmp.name)
         self.env = {**os.environ, "FIELD_KIT_STATE": str(self.state)}
 
-    def run_trace(self, *args: str, use_env: bool = True) -> subprocess.CompletedProcess[str]:
-        env = self.env if use_env else {k: v for k, v in os.environ.items() if k != "FIELD_KIT_STATE"}
+    def run_trace(self, *args: str, state_env: Path | None = None) -> subprocess.CompletedProcess[str]:
+        env = {**os.environ, "FIELD_KIT_STATE": str(state_env or self.state)}
         return subprocess.run(
             [str(FK_TRACE), *args],
             env=env,
@@ -88,16 +89,18 @@ class FkTraceCliTest(unittest.TestCase):
         self.assertEqual(data["plan"], "fixture-plan")
         self.assertEqual(data["incomplete"], 0)
         self.assertEqual(data["total"]["spawns"], 1)
-        self.assertEqual(data["total"]["input_tokens"], 12)
-        self.assertEqual(data["total"]["output_tokens"], 301)
-        self.assertEqual(data["total"]["cache_read_tokens"], 8000)
-        self.assertEqual(data["total"]["cache_creation_tokens"], 1000)
-        self.assertEqual(data["total"]["total_tokens"], 9313)
         self.assertEqual(data["total"]["duration_ms"], 4096)
+        self.assertEqual(data["total"]["tool_calls"], 1)
+        self.assertEqual(data["total"]["final_context_tokens_max"], 9313)
+        self.assertIsNone(data["total"]["spend_tokens"])
+        self.assertEqual(data["total"]["spend_reason"], trace_store.SPEND_REASON)
 
-    def test_text_output_and_state_flag(self):
+    def test_text_output_and_state_flag_overrides_env(self):
+        real_state = self.state / "real"
+        decoy_state = self.state / "decoy"
+        decoy_state.mkdir()
         trace_store.record_spawn(
-            self.state,
+            real_state,
             plan_id="fixture-plan",
             digest="abc123",
             role=ROLE,
@@ -106,13 +109,16 @@ class FkTraceCliTest(unittest.TestCase):
             entry_index=0,
             raw=json.dumps(FIXTURE),
         )
-        res = self.run_trace("fixture-plan", "--state", str(self.state), use_env=False)
+        res = self.run_trace("fixture-plan", "--state", str(real_state), state_env=decoy_state)
         self.assertEqual(res.returncode, 0, res.stderr)
         lines = res.stdout.strip().splitlines()
-        self.assertEqual(len(lines), 2)
+        self.assertEqual(len(lines), 3)
         self.assertIn("probe", lines[0])
         self.assertIn("total", lines[1])
         self.assertIn("9313", lines[1])
+        self.assertIn("spend=-", lines[1])
+        self.assertIn(trace_store.SPEND_REASON, lines[2])
+        self.assertEqual(res.stdout.count(trace_store.SPEND_REASON), 1)
 
     def test_incomplete_row_exits_2(self):
         trace_store.record_spawn(
@@ -161,6 +167,7 @@ class FkTraceCliTest(unittest.TestCase):
         err_lines = res.stderr.strip().splitlines()
         self.assertEqual(len(err_lines), 1)
         self.assertTrue(err_lines[0].startswith("fk-trace:"), res.stderr)
+        self.assertIn("no spawns recorded", err_lines[0])
 
     def test_missing_store_exits_1_with_prefixed_stderr(self):
         res = self.run_trace("fixture-plan")
@@ -168,6 +175,7 @@ class FkTraceCliTest(unittest.TestCase):
         err_lines = res.stderr.strip().splitlines()
         self.assertEqual(len(err_lines), 1)
         self.assertTrue(err_lines[0].startswith("fk-trace:"), res.stderr)
+        self.assertIn("missing trace store", err_lines[0])
 
     def test_newer_store_version_exits_1_with_prefixed_stderr(self):
         db = trace_store.store_path(self.state)
@@ -179,6 +187,8 @@ class FkTraceCliTest(unittest.TestCase):
         err_lines = res.stderr.strip().splitlines()
         self.assertEqual(len(err_lines), 1)
         self.assertTrue(err_lines[0].startswith("fk-trace:"), res.stderr)
+        self.assertIn("schema version", err_lines[0])
+        self.assertIn("newer", err_lines[0])
 
     def test_unreadable_store_exits_1_with_prefixed_stderr(self):
         db = trace_store.store_path(self.state)
@@ -189,6 +199,7 @@ class FkTraceCliTest(unittest.TestCase):
         err_lines = res.stderr.strip().splitlines()
         self.assertEqual(len(err_lines), 1)
         self.assertTrue(err_lines[0].startswith("fk-trace:"), res.stderr)
+        self.assertIn("cannot read trace store", err_lines[0])
 
 
 ASK_SUBAGENT = REPO_ROOT / "plugins" / "core" / "hooks" / "ask-subagent.sh"
@@ -245,7 +256,13 @@ class GateLedgerContractTest(unittest.TestCase):
         plans_dir.mkdir(parents=True, exist_ok=True)
         (plans_dir / f"{plan['id']}.json").write_text(json.dumps(plan))
 
-    def run_post(self, state: Path, payload: str, *args: str) -> subprocess.CompletedProcess[str]:
+    def run_post(
+        self,
+        state: Path,
+        payload: str,
+        *args: str,
+        timeout: float | None = None,
+    ) -> subprocess.CompletedProcess[str]:
         env = {**os.environ, "FIELD_KIT_STATE": str(state)}
         return subprocess.run(
             [str(ASK_SUBAGENT), *args],
@@ -253,6 +270,7 @@ class GateLedgerContractTest(unittest.TestCase):
             env=env,
             capture_output=True,
             text=True,
+            timeout=timeout,
         )
 
     def run_trace_json(self, state: Path, plan_id: str) -> tuple[int, dict]:
@@ -265,22 +283,22 @@ class GateLedgerContractTest(unittest.TestCase):
         )
         return res.returncode, json.loads(res.stdout)
 
-    def test_gate_post_records_fixture_spawn_with_tokens(self):
+    def test_gate_post_records_fixture_spawn_with_context_and_null_spend(self):
         self.write_plan(self.state, FIXTURE_PLAN)
         res = self.run_post(self.state, json.dumps(FIXTURE), "post")
         self.assertEqual(res.returncode, 0, res.stderr)
 
         rc, data = self.run_trace_json(self.state, "fixture-plan")
         self.assertEqual(rc, 0)
+        self.assertEqual(data["incomplete"], 0)
         self.assertEqual(data["total"]["spawns"], 1)
-        self.assertEqual(data["total"]["input_tokens"], 12)
-        self.assertEqual(data["total"]["output_tokens"], 301)
-        self.assertEqual(data["total"]["cache_read_tokens"], 8000)
-        self.assertEqual(data["total"]["cache_creation_tokens"], 1000)
-        self.assertEqual(data["total"]["total_tokens"], 9313)
         self.assertEqual(data["total"]["duration_ms"], 4096)
+        self.assertEqual(data["total"]["tool_calls"], 1)
+        self.assertEqual(data["total"]["final_context_tokens_max"], 9313)
+        self.assertIsNone(data["total"]["spend_tokens"])
+        self.assertEqual(data["total"]["spend_reason"], trace_store.SPEND_REASON)
 
-    def test_duplicate_gate_post_keeps_one_ledger_row_and_two_counts(self):
+    def test_duplicate_gate_post_with_ids_keeps_one_ledger_row_and_two_counts(self):
         self.write_plan(self.state, FIXTURE_PLAN)
         raw = json.dumps(FIXTURE)
         for _ in range(2):
@@ -296,6 +314,23 @@ class GateLedgerContractTest(unittest.TestCase):
         counts = json.loads(count_files[0].read_text())
         self.assertEqual(counts["probe"], 2)
 
+    def test_idless_duplicate_gate_post_gives_two_rows_and_count_two(self):
+        self.write_plan(self.state, AGY_PLAN)
+        raw = json.dumps(AGY_ADD)
+        for _ in range(2):
+            res = self.run_post(self.state, raw, "antigravity", "post")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout.strip(), "{}")
+
+        rc, data = self.run_trace_json(self.state, "agy")
+        self.assertEqual(rc, 2)
+        self.assertEqual(data["total"]["spawns"], 2)
+
+        count_files = list((self.state / "counts").glob("*.json"))
+        self.assertEqual(len(count_files), 1)
+        counts = json.loads(count_files[0].read_text())
+        self.assertEqual(counts["parser"], 2)
+
     def test_unmatched_plan_writes_no_row_and_no_store_file(self):
         unmatched = json.loads(json.dumps(FIXTURE))
         unmatched["tool_input"]["prompt"] = "[plan:ghost/probe] hello"
@@ -304,9 +339,6 @@ class GateLedgerContractTest(unittest.TestCase):
         self.assertFalse((self.state / "trace.sqlite").exists())
 
     def test_unwritable_store_leaves_gate_output_and_state_identical(self):
-        import time
-
-        # Align away from a second boundary so approval timestamps match cleanly.
         if time.time() % 1 > 0.5:
             time.sleep(0.55)
 
@@ -337,7 +369,7 @@ class GateLedgerContractTest(unittest.TestCase):
         err_log = (state_err / "trace-errors.log").read_text().splitlines()
         self.assertEqual(len(err_log), 1)
 
-    def test_antigravity_payload_prints_empty_json_and_writes_null_tokens(self):
+    def test_antigravity_payload_prints_empty_json_and_writes_null_context(self):
         self.write_plan(self.state, AGY_PLAN)
         res = self.run_post(self.state, json.dumps(AGY_ADD), "antigravity", "post")
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -347,7 +379,64 @@ class GateLedgerContractTest(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertEqual(data["total"]["spawns"], 1)
         self.assertEqual(data["incomplete"], 1)
-        self.assertIsNone(data["total"]["total_tokens"])
+        self.assertIsNone(data["total"]["final_context_tokens_max"])
+        self.assertIsNone(data["total"]["spend_tokens"])
+
+    def test_locked_store_prints_stdout_writes_all_six_counts_and_logs_one_error(self):
+        self.write_plan(
+            self.state,
+            {
+                "id": "inv6",
+                "budget": {"spawns": 10},
+                "roles": [
+                    {
+                        "name": "ingest",
+                        "model": "flash",
+                        "max": 10,
+                        "write_scope": ["notes/"],
+                        "deliverable": "md files",
+                    }
+                ],
+            },
+        )
+        trace_store.record_spawn(
+            self.state,
+            plan_id="seed",
+            digest="seed00",
+            role={"name": "seed", "model": "haiku"},
+            harness="claude",
+            tool="Agent",
+            entry_index=0,
+            raw=json.dumps(FIXTURE),
+        )
+        db = trace_store.store_path(self.state)
+        lock_conn = sqlite3.connect(db, isolation_level=None)
+        lock_conn.execute("BEGIN EXCLUSIVE")
+        self.addCleanup(lambda: (lock_conn.execute("ROLLBACK"), lock_conn.close()))
+
+        entries = [
+            {
+                "TypeName": "general",
+                "Role": "ingest",
+                "Prompt": f"item {i} [plan:inv6/ingest]",
+                "Model": "flash",
+            }
+            for i in range(6)
+        ]
+        payload = json.dumps(
+            {"toolCall": {"name": "invoke_subagent", "args": {"Subagents": entries}}}
+        )
+        res = self.run_post(self.state, payload, "antigravity", "post", timeout=6)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(res.stdout.strip(), "{}")
+
+        count_files = list((self.state / "counts").glob("*.json"))
+        self.assertEqual(len(count_files), 1)
+        counts = json.loads(count_files[0].read_text())
+        self.assertEqual(counts["ingest"], 6)
+
+        err_lines = (self.state / "trace-errors.log").read_text().splitlines()
+        self.assertEqual(len(err_lines), 1)
 
 
 if __name__ == "__main__":
