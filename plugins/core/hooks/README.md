@@ -16,7 +16,7 @@ The single denylist of POSIX ERE patterns lives in `dangerous-patterns.txt`.
 | Claude Code | `~/.claude/settings.json` | `PreToolUse` matcher `Bash` | `deny-dangerous.sh`, exit 2 |
 | Codex | `~/.codex/hooks.json` | `PreToolUse` matcher `Bash` | `deny-dangerous.sh`, exit 2 |
 | Cursor | `~/.cursor/hooks.json` | `beforeShellExecution` | `deny-dangerous.sh cursor` (`failClosed: false`) |
-| Antigravity | `~/.gemini/config/plugins/field-kit/hooks.json`, a global plugin linked by `bin/setup-global` from `harness/antigravity/` | `PreToolUse` matcher `run_command` | `deny-dangerous.sh antigravity` (`{"decision":"deny",...}`, exit 0; safe commands get `"ask"`) |
+| Antigravity | `~/.gemini/config/plugins/field-kit/hooks.json`, a global plugin linked by `bin/setup-global` from `harness/antigravity/`; T3 Code's own Antigravity homes (`~/.t3/userdata/providers/antigravity/<hash>/config/plugins/field-kit/`) get the same links | `PreToolUse` matcher `run_command` | `deny-dangerous.sh antigravity` (`{"decision":"deny",...}`, exit 0; safe commands get `"ask"`) |
 | Grok | Claude/Cursor compat or `~/.grok/hooks/*.json` | `PreToolUse` | `deny-dangerous.sh` (`.toolInput.command`) |
 | OpenCode | `~/.config/opencode/plugins/command-guard.ts` | `tool.execute.before` | Adapter throws `Error` |
 | Pi | `~/.pi/agent/extensions/command-guard.ts` | `pi.on("tool_call")` | Adapter returns `{block:true}` |
@@ -57,7 +57,7 @@ It stops a cooperative agent from delegating without approval. It does not stop 
 | Agent | Config | Event | Decision |
 |---|---|---|---|
 | Claude Code | `plugins/core/hooks/hooks.json` | `PreToolUse` and `PostToolUse` (`post`), matcher `Agent\|Task\|mcp__t3-code__delegate_task\|mcp__t3-code__t3_thread_launch\|mcp__t3-code__create_threads` | `permissionDecision: "ask"`, or no output once approved |
-| Antigravity | `harness/antigravity/hooks.json` | `PreToolUse` and `PostToolUse`, matcher `swarm\|.*subagent.*` | `force_ask`, or `allow` once approved; `swarm` `status`/`models`/`title` are allowed, other actions ask |
+| Antigravity | `harness/antigravity/hooks.json` | `PreToolUse` and `PostToolUse`, matcher `swarm\|.*subagent.*\|run_workflow` | `force_ask`, or `allow` once approved. `invoke_subagent` starts a list of sub-agents: every entry needs its own tag and its role's `Model` (`inherit` counts as none). `swarm` `status`/`models`/`title` are allowed. `define_subagent`, `manage_subagents`, `run_workflow` and other `swarm` actions always ask |
 
 Run `plugins/core/hooks/test-subagent-gate.sh` after any change.
 

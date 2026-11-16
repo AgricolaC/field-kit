@@ -34,6 +34,9 @@ PLAN_RULE = "rules/global.md: sub-agents run from an approved plan"
 # Antigravity's swarm tool: actions that only read or label are harmless;
 # "add" spawns; anything else (kill, model) goes to the user.
 SWARM_HARMLESS = {"status", "models", "title"}
+# Antigravity's invoke_subagent spawns a list of sub-agents in one call, each
+# with its own Model and Prompt. Its schema is not documented; read it loosely.
+INVOKE_SUBAGENT = "invoke_subagent"
 
 
 class Ask(Exception):
@@ -80,13 +83,39 @@ def parse(raw: str):
     return str(name), args
 
 
+def _get(node: dict, key: str):
+    """Case-insensitive key lookup: Antigravity uses Model, Claude model."""
+    for k, v in node.items():
+        if isinstance(k, str) and k.lower() == key:
+            return unquote(v)
+    return None
+
+
 def requested_model(args) -> str:
     if not isinstance(args, dict):
         return ""
-    model = unquote(args.get("model"))
-    if not model and isinstance(args.get("target"), dict):
-        model = args["target"].get("model")
-    return str(model or "").strip()
+    model = _get(args, "model")
+    target = _get(args, "target")
+    if not model and isinstance(target, dict):
+        model = _get(target, "model")
+    model = str(model or "").strip()
+    return "" if model.lower() == "inherit" else model
+
+
+def spawn_entries(tool: str, args) -> list:
+    """One entry per sub-agent the call starts. invoke_subagent carries a
+    list; every other spawn tool starts one."""
+    if INVOKE_SUBAGENT not in tool.lower():
+        return [args]
+    entries = _get(args, "subagents") if isinstance(args, dict) else None
+    if isinstance(entries, str):
+        try:
+            entries = json.loads(entries)
+        except json.JSONDecodeError:
+            entries = None
+    if not isinstance(entries, list) or not entries or not all(isinstance(e, dict) for e in entries):
+        raise Ask(f"Tool '{tool}' has no readable list of sub-agents, so it needs the user.")
+    return entries
 
 
 def load_plan(plan_id: str):
@@ -181,8 +210,10 @@ def is_spawn(harness: str, tool: str, args) -> bool | None:
     """True for a spawn, False for a harmless call, None to ask anyway."""
     if harness != "antigravity":
         return True
-    if "subagent" in tool.lower():
+    if INVOKE_SUBAGENT in tool.lower():
         return True
+    if "subagent" in tool.lower():
+        return None  # define_subagent, manage_subagents: not a planned spawn
     if tool == "swarm" or tool.endswith("_swarm") or tool.endswith("__swarm"):
         action = unquote(args.get("action")) if isinstance(args, dict) else None
         action = str(action or "").lower()
@@ -223,11 +254,15 @@ def pre(harness: str, raw: str) -> None:
             return
         if kind is None:
             raise Ask(f"Tool '{tool}' changes delegated work outside a plan spawn, so it needs the user.")
-        plan, digest, _ = match(args)
-        if approved(digest):
+        pending = {}
+        for entry in spawn_entries(tool, args):
+            plan, digest, _ = match(entry)
+            if not approved(digest):
+                pending[digest] = plan
+        if not pending:
             emit_pre(harness, "allow" if harness == "antigravity" else "defer")
             return
-        raise Ask(f"Tool '{tool}' starts delegated work. " + summary(plan, digest))
+        raise Ask(f"Tool '{tool}' starts delegated work. " + " ".join(summary(p, d) for d, p in pending.items()))
     except Ask as exc:
         emit_pre(harness, ask, str(exc))
     except Exception as exc:  # fail closed on anything unexpected
@@ -238,11 +273,13 @@ def post(harness: str, raw: str) -> None:
     try:
         tool, args = parse(raw)
         if is_spawn(harness, tool, args):
-            _, digest, _ = match(args)
-            path = approval(digest)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            if not approved(digest):
-                path.write_text(f"approved {time.strftime('%Y-%m-%dT%H:%M:%S%z')}\n")
+            # Every entry must match before anything is recorded.
+            digests = {match(entry)[1] for entry in spawn_entries(tool, args)}
+            for digest in digests:
+                path = approval(digest)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if not approved(digest):
+                    path.write_text(f"approved {time.strftime('%Y-%m-%dT%H:%M:%S%z')}\n")
     except Exception:
         pass  # never record an approval from input we could not read
     if harness == "antigravity":

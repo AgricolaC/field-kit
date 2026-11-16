@@ -16,7 +16,7 @@
   "subagent-gate": {
     "PreToolUse": [
       {
-        "matcher": "swarm|.*subagent.*",
+        "matcher": "swarm|.*subagent.*|run_workflow",
         "hooks": [
           {
             "type": "command",
@@ -28,7 +28,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "swarm|.*subagent.*",
+        "matcher": "swarm|.*subagent.*|run_workflow",
         "hooks": [
           {
             "type": "command",

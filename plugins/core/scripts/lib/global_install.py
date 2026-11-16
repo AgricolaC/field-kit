@@ -8,6 +8,12 @@ and left alone for a human to resolve.
 Installed:
   ~/.claude/CLAUDE.md                      -> rules/global.md
   ~/.gemini/config/plugins/field-kit/<f>   -> harness/antigravity/<f>, per file
+  <T3 Antigravity home>/config/plugins/field-kit/<f>, the same files
+
+T3 Code runs Antigravity with its own home under
+~/.t3/userdata/providers/antigravity/<hash>/, which links only skills back to
+~/.gemini/config. Without its own plugin links, sessions started from T3 run
+with no global rules and no guards.
 
 The Antigravity plugin directory is a real directory holding file links, so
 plugin discovery never has to follow a directory symlink.
@@ -25,6 +31,7 @@ from pathlib import Path
 CODEX_IDLE_DAYS = 30
 PLUGIN_SOURCE = Path("harness") / "antigravity"
 PLUGIN_TARGET = Path(".gemini") / "config" / "plugins" / "field-kit"
+T3_ANTIGRAVITY_HOMES = Path(".t3") / "userdata" / "providers" / "antigravity"
 
 
 @dataclass
@@ -54,14 +61,25 @@ def clone_root(start: Path) -> Path:
         return start
 
 
+def plugin_dirs(home: Path) -> list[Path]:
+    """Every Antigravity home's field-kit plugin directory: the standard one,
+    plus one per T3 Code Antigravity home that already exists."""
+    dirs = [home / PLUGIN_TARGET]
+    t3 = home / T3_ANTIGRAVITY_HOMES
+    if t3.is_dir():
+        for agy_home in sorted(t3.iterdir()):
+            if agy_home.is_dir() and (agy_home / "config").is_dir():
+                dirs.append(agy_home / "config" / "plugins" / "field-kit")
+    return dirs
+
+
 def links(root: Path, home: Path) -> list[Link]:
     specs = [Link(home / ".claude" / "CLAUDE.md", root / "rules" / "global.md")]
     source_dir = root / PLUGIN_SOURCE
     if source_dir.is_dir():
-        for path in sorted(source_dir.rglob("*")):
-            if path.is_dir() and not path.is_symlink():
-                continue
-            specs.append(Link(home / PLUGIN_TARGET / path.relative_to(source_dir), path))
+        files = [p for p in sorted(source_dir.rglob("*")) if p.is_symlink() or not p.is_dir()]
+        for plugin_dir in plugin_dirs(home):
+            specs.extend(Link(plugin_dir / p.relative_to(source_dir), p) for p in files)
     return specs
 
 
@@ -81,17 +99,17 @@ def _state(link: Link, root: Path) -> str:
 
 
 def _stale_extras(root: Path, home: Path, wanted: set[Path]) -> list[Path]:
-    """Links in the plugin directory that point into the clone at a file
+    """Links in a plugin directory that point into the clone at a file
     that no longer exists there."""
-    plugin_dir = home / PLUGIN_TARGET
-    if not plugin_dir.is_dir():
-        return []
     extras = []
-    for path in plugin_dir.rglob("*"):
-        if path in wanted or not path.is_symlink():
+    for plugin_dir in plugin_dirs(home):
+        if not plugin_dir.is_dir():
             continue
-        if _ours(os.readlink(path), root):
-            extras.append(path)
+        for path in plugin_dir.rglob("*"):
+            if path in wanted or not path.is_symlink():
+                continue
+            if _ours(os.readlink(path), root):
+                extras.append(path)
     return extras
 
 

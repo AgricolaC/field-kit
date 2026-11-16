@@ -107,6 +107,8 @@ def check_file_refs(doc_path: Path):
             token.startswith("plugins/")
             or token.startswith("bin/")
             or token.startswith("scripts/")
+            or token.startswith("rules/")
+            or token.startswith("harness/")
         ):
             # Strip line numbers like :32
             clean_token = token.split(":")[0]
