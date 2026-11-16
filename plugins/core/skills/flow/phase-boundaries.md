@@ -37,8 +37,17 @@ When a handoff is useful, include only the context needed to continue:
 
 1. Desired outcome and the user's current work mode.
 2. Relevant files, tools, sources, and their availability limits.
-3. Decisions already settled, with evidence that matters to them.
-4. Current state, next useful action, open uncertainty, and constraints.
+3. Decisions already settled, with the reason for each and the evidence that
+   matters to them.
+4. Current state, written as what is true ("logout is not started"), not as
+   orders ("implement logout"). The next agent chooses its own actions.
+5. Traps and dead ends: approaches already tried that failed, and the obvious
+   move that is wrong here.
+6. Next useful action, open uncertainty, and constraints.
+
+Point to plans, ADRs, issues and commits by path instead of copying them. Skip
+anything the project's AGENTS.md or CLAUDE.md already says. Never include
+secret values; say where credentials live.
 
 For repository work, distinguish an observed result from an assumption and
 include the exact verification already run. For personal context, link only
