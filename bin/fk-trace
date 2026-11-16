@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report a plan's recorded sub-agent spawns and token use per role."""
+"""Report a plan's recorded sub-agent spawns per role."""
 from __future__ import annotations
 
 import argparse
@@ -42,7 +42,7 @@ def _fmt_line(label: str, row: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="fk-trace",
-        description="Report recorded sub-agent spawns and token use for a plan.",
+        description="Report the sub-agent spawns recorded for a plan. Total spend is not recorded.",
     )
     parser.add_argument("plan_id", metavar="PLAN_ID", help="Plan identifier")
     parser.add_argument("--json", action="store_true", help="Output JSON matching trace_store.read_plan")

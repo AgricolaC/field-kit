@@ -368,6 +368,64 @@ class TraceStoreTest(unittest.TestCase):
         self.assertIsNone(report["total"]["spend_tokens"])
         self.assertEqual(report["total"]["spend_reason"], trace_store.SPEND_REASON)
 
+    def test_ordinal_key_collision_is_skipped_and_logged(self):
+        payload = json.loads(json.dumps(FIXTURE))
+        del payload["session_id"]
+        del payload["tool_use_id"]
+        raw = json.dumps(payload)
+        for _ in range(2):
+            trace_store.record_spawn(
+                self.state,
+                plan_id="fixture-plan",
+                digest="abc123",
+                role=ROLE,
+                harness="antigravity",
+                tool="swarm",
+                entry_index=0,
+                raw=raw,
+                role_count=1,
+            )
+        report = trace_store.read_plan(self.state, "fixture-plan")
+        self.assertEqual(report["total"]["spawns"], 1)
+        self.assertEqual(report["errors"], 1)
+        line = trace_store.error_log_path(self.state).read_text()
+        self.assertIn("fixture-plan", line)
+        self.assertIn("probe", line)
+        self.assertIn("count 1", line)
+
+    def test_repeated_payload_with_ids_is_idempotent_without_a_log_line(self):
+        for _ in range(2):
+            trace_store.record_spawn(
+                self.state,
+                plan_id="fixture-plan",
+                digest="abc123",
+                role=ROLE,
+                harness="claude",
+                tool="Agent",
+                entry_index=0,
+                raw=json.dumps(FIXTURE),
+                role_count=1,
+            )
+        report = trace_store.read_plan(self.state, "fixture-plan")
+        self.assertEqual(report["total"]["spawns"], 1)
+        self.assertEqual(report["errors"], 0)
+
+    def test_payload_without_ids_needs_role_count(self):
+        payload = json.loads(json.dumps(FIXTURE))
+        del payload["tool_use_id"]
+        with self.assertRaises(ValueError):
+            trace_store.record_spawn(
+                self.state,
+                plan_id="fixture-plan",
+                digest="abc123",
+                role=ROLE,
+                harness="claude",
+                tool="Agent",
+                entry_index=0,
+                raw=json.dumps(payload),
+            )
+        self.assertEqual(trace_store.read_plan(self.state, "fixture-plan")["roles"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

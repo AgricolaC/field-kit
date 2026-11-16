@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import json
 import sqlite3
 import time
@@ -261,14 +260,15 @@ def _dedup_key(
     plan_digest: str,
     role_name: str,
     role_count: int | None,
-    raw: str,
 ) -> str:
+    """The row's key. A payload with both ids is keyed by them, so a hook
+    delivered twice writes one row. A payload without them is keyed by the
+    role's spawn count, so its rows follow the gate's own counts."""
     if session_id and tool_use_id:
         return json.dumps(["ids", session_id, tool_use_id, entry_index], separators=(",", ":"))
-    if role_count is not None:
-        return json.dumps(["ordinal", plan_digest, role_name, role_count], separators=(",", ":"))
-    raw_hash = hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()
-    return json.dumps(["raw", raw_hash, entry_index], separators=(",", ":"))
+    if role_count is None:
+        raise ValueError("a payload without session_id and tool_use_id needs role_count")
+    return json.dumps(["ordinal", plan_digest, role_name, role_count], separators=(",", ":"))
 
 
 def record_spawns(
@@ -285,6 +285,7 @@ def record_spawns(
     state.mkdir(parents=True, exist_ok=True)
     fields = _extract(raw, harness, tool)
     recorded_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    skipped: list[str] = []
 
     with contextlib.closing(_connect(store_path(state))) as conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -307,9 +308,8 @@ def record_spawns(
                     plan_digest=digest,
                     role_name=str(role["name"]),
                     role_count=role_count,
-                    raw=raw,
                 )
-                conn.execute(
+                cursor = conn.execute(
                     """
                     INSERT OR IGNORE INTO spawns (
                         dedup_key, plan_id, plan_digest, role_name, harness, tool,
@@ -348,6 +348,14 @@ def record_spawns(
                         recorded_at,
                     ),
                 )
+                # An ignored insert is the intended result for a repeated hook
+                # with ids. With a count-based key it means the counts file
+                # went backwards, and a real spawn has no row.
+                if cursor.rowcount == 0 and not (fields["session_id"] and fields["tool_use_id"]):
+                    skipped.append(
+                        f"ledger row skipped for plan '{plan_id}' role '{role['name']}' count {role_count}: "
+                        "that count already has a row (was the counts file reset?)"
+                    )
             conn.execute("COMMIT")
         except Exception:
             try:
@@ -355,6 +363,8 @@ def record_spawns(
             except sqlite3.Error:
                 pass
             raise
+    for message in skipped:
+        log_error(state, message)
 
 
 def record_spawn(

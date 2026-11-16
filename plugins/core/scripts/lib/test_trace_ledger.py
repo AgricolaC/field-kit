@@ -201,6 +201,11 @@ class FkTraceCliTest(unittest.TestCase):
         self.assertTrue(err_lines[0].startswith("fk-trace:"), res.stderr)
         self.assertIn("cannot read trace store", err_lines[0])
 
+    def test_help_does_not_promise_token_use(self):
+        proc = subprocess.run([sys.executable, str(FK_TRACE), "--help"], text=True, capture_output=True)
+        self.assertEqual(proc.returncode, 0)
+        self.assertNotIn("token use", proc.stdout)
+
 
 ASK_SUBAGENT = REPO_ROOT / "plugins" / "core" / "hooks" / "ask-subagent.sh"
 
