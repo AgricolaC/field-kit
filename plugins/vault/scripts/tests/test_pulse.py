@@ -57,6 +57,17 @@ class PulseTests(unittest.TestCase):
         self.assertEqual(spans[1]['active_seconds'], 30)
         self.assertEqual(spans[2]['active_seconds'], 0)
 
+    def test_sampler_respects_custom_idle_seconds(self):
+        self.init()
+        sampler = self.daemon.Sampler(self.v, idle_seconds=1800)
+        sampler.tick(BASE, 'org.mozilla.firefox', 'Firefox', 0, 'browser')
+        sampler.tick(BASE + 30, 'org.mozilla.firefox', 'Firefox', 1200, 'browser')
+        spans = self.store.snapshot(self.v)['heartbeat_spans']
+        self.assertEqual(spans[0]['closed_reason'], 'open')
+        sampler.tick(BASE + 60, 'org.mozilla.firefox', 'Firefox', 1801, 'browser')
+        spans = self.store.snapshot(self.v)['heartbeat_spans']
+        self.assertEqual(spans[0]['closed_reason'], 'idle')
+
     def test_waking_day_ignores_darkwake_and_assigns_after_midnight_voice_to_prior_wake(self):
         self.init()
         import datetime as dt

@@ -28,12 +28,13 @@ import pulse_store as store
 import vault_root
 
 DEFAULTS = {'first_nudge_minutes':90, 'repeat_nudge_minutes':45, 'game_break_seconds':600,
-            'chat_ids':[], 'bundle_categories':{}, 'game_bundles':[]}
+            'idle_seconds':300, 'chat_ids':[], 'bundle_categories':{}, 'game_bundles':[]}
 
 
 class Sampler:
-    def __init__(self, vault):
+    def __init__(self, vault, idle_seconds=300):
         self.vault = Path(vault)
+        self.idle_seconds = int(idle_seconds)
         self.current = None
         self.last_tick = None
         self._day_cache = None
@@ -67,7 +68,7 @@ class Sampler:
         if self.last_tick is not None and (timestamp-self.last_tick > 90 or timestamp < self.last_tick):
             self.close('sleep')
         self.last_tick = timestamp
-        if hid_idle_seconds > 300:
+        if hid_idle_seconds > self.idle_seconds:
             self.close('idle', int(timestamp-hid_idle_seconds))
             return
         day = self._waking_day(timestamp)
@@ -378,7 +379,7 @@ def _run(vault, config, Telegram, HTTPTransport, keychain_token):
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError('Pulse is already running')
-        sampler = Sampler(vault)
+        sampler = Sampler(vault, idle_seconds=config.get('idle_seconds', 300))
         stop = threading.Event()
         wake = threading.Event()
         wake.set()
@@ -456,8 +457,8 @@ def main(argv=None):
     elif args.command == 'run':
         path = args.config or vault/'.understory/pulse_config.json'
         config = {**DEFAULTS,**(json.loads(path.read_text()) if path.is_file() else {})}
-        if config['first_nudge_minutes'] <= 0 or config['repeat_nudge_minutes'] <= 0:
-            raise ValueError('Nudge intervals must be positive')
+        if config['first_nudge_minutes'] <= 0 or config['repeat_nudge_minutes'] <= 0 or config['idle_seconds'] <= 0:
+            raise ValueError('Nudge and idle intervals must be positive')
         run(vault,config)
     elif args.command in ('plist','install'):
         data = launchagent(vault,args.python,config=args.config)
