@@ -1,13 +1,14 @@
 """Tests for voice_sessions storage (schema v2) and debrief voice CLI."""
 import contextlib
 import datetime as dt
-import importlib
-import sqlite3
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 import pulse_store as store
+import understory_cli
 
 DAY = '2026-11-12'
 
@@ -74,3 +75,143 @@ class VoiceSessionSchemaTests(unittest.TestCase):
         store.relabel_waking_days(self.v, apply=True)
         after = store.snapshot(self.v)['voice_sessions']
         self.assertEqual(after, before)
+
+
+class VoiceSessionCliTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.v = Path(self.tmp.name)
+
+    def call(self, *args):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = understory_cli.main(['debrief', *args, '--vault', str(self.v), '--json'])
+        return code, json.loads(output.getvalue())
+
+    def test_voices_on_missing_store_does_not_create_db(self):
+        code, out = self.call('voices')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out['voices']['voices'], {})
+        self.assertEqual(out['voices']['cast_rank'], {'0': 0, '1': 0, '2': 0, '3': 0})
+        self.assertFalse((self.v / '.understory').exists())
+
+    def test_voice_session_round_trips_through_voices_and_memory(self):
+        store.initialize(self.v)
+        code, out = self.call(
+            'voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'abi',
+            '--peak-level', '2', '--fun', '4',
+            '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '1',
+        )
+        self.assertEqual(code, 0, out)
+        self.assertIsInstance(out['id'], int)
+
+        code, mem = self.call('memory')
+        self.assertEqual(code, 0, mem)
+        rows = mem['memory']['voice_sessions']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['cast_offered'], '["abi", "biographer", "narrator"]')
+        self.assertEqual(rows[0]['peak_level'], 2)
+        self.assertEqual(rows[0]['fun'], 4)
+        self.assertEqual(rows[0]['cast_rank'], 1)
+
+        code, voices = self.call('voices')
+        self.assertEqual(code, 0, voices)
+        self.assertEqual(voices['voices']['voices']['abi']['sessions'], 1)
+
+    def test_invalid_voice_sessions_exit_nonzero_and_write_nothing(self):
+        store.initialize(self.v)
+        bad_calls = [
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'abi', '--peak-level', '4', '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '1'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'abi', '--peak-level', '1', '--fun', '0', '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '1'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'abi', '--peak-level', '1', '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '5'),
+            ('voice-session', '--date', DAY, '--surface', 'night', '--voice', 'abi', '--peak-level', '1', '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '1'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'Abi!', '--peak-level', '1', '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '0'),
+            ('voice-session', '--date', DAY, '--surface', 'summon', '--voice', 'abi', '--peak-level', '1', '--cast-rank', '1'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'abi', '--peak-level', '1', '--cast-rank', '1'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'abi', '--peak-level', '1', '--cast-offered', 'abi,abi,narrator', '--cast-rank', '1'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'biographer', '--peak-level', '1', '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '1'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'abi', '--peak-level', '1', '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '0'),
+        ]
+        for args in bad_calls:
+            with self.subTest(args=args):
+                code, out = self.call(*args)
+                self.assertEqual(code, 1, out)
+                self.assertEqual(out['status'], 'fail')
+        self.assertEqual(store.snapshot(self.v)['voice_sessions'], [])
+
+    def test_summary_gates_means_below_min_sessions(self):
+        store.initialize(self.v)
+        for i, fun in enumerate((4, 5), start=1):
+            code, out = self.call(
+                'voice-session', '--date', f'2026-11-1{i}', '--surface', 'wake', '--voice', 'abi',
+                '--peak-level', '1', '--fun', str(fun), '--flags', '1',
+                '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '1',
+            )
+            self.assertEqual(code, 0, out)
+
+        code, out = self.call('voices', '--min-sessions', '3')
+        self.assertEqual(code, 0, out)
+        abi = out['voices']['voices']['abi']
+        self.assertEqual(abi['sessions'], 2)
+        self.assertEqual(abi['fun_n'], 2)
+        self.assertEqual(abi['flags'], 2)
+        self.assertIsNone(abi['mean_fun'])
+        self.assertIsNone(abi['mean_passes_to_freeze'])
+        self.assertIsNone(abi['flag_rate'])
+        self.assertEqual(abi['reason'], 'too few sessions')
+
+        code, out = self.call(
+            'voice-session', '--date', '2026-11-13', '--surface', 'wake', '--voice', 'abi',
+            '--peak-level', '2', '--fun', '3',
+            '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '1',
+        )
+        self.assertEqual(code, 0, out)
+        code, out = self.call('voices', '--min-sessions', '3')
+        self.assertEqual(code, 0, out)
+        abi = out['voices']['voices']['abi']
+        self.assertEqual(abi['sessions'], 3)
+        self.assertEqual(abi['mean_fun'], 4.0)
+        self.assertEqual(abi['flag_rate'], 0.67)
+        self.assertIsNone(abi['reason'])
+
+    def test_passes_join_only_wake_sessions_with_freeze_metrics(self):
+        store.initialize(self.v)
+        self.assertEqual(self.call('freeze-metric', '--date', '2026-11-12', '--passes', '2', '--contradictions', '1')[0], 0)
+        self.assertEqual(self.call('freeze-metric', '--date', '2026-11-13', '--passes', '4', '--contradictions', '1')[0], 0)
+
+        for day, surface in (('2026-11-12', 'wake'), ('2026-11-13', 'weekly'), ('2026-11-14', 'wake')):
+            code, out = self.call(
+                'voice-session', '--date', day, '--surface', surface, '--voice', 'abi',
+                '--peak-level', '1', '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '1',
+            )
+            self.assertEqual(code, 0, out)
+
+        code, out = self.call('voices', '--min-sessions', '1')
+        self.assertEqual(code, 0, out)
+        abi = out['voices']['voices']['abi']
+        self.assertEqual(abi['passes_n'], 1)
+        self.assertEqual(abi['mean_passes_to_freeze'], 2.0)
+
+    def test_cast_rank_distribution_counts_all_keys(self):
+        store.initialize(self.v)
+        self.assertEqual(self.call(
+            'voice-session', '--date', '2026-11-12', '--surface', 'wake', '--voice', 'abi',
+            '--peak-level', '1', '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '1',
+        )[0], 0)
+        self.assertEqual(self.call(
+            'voice-session', '--date', '2026-11-13', '--surface', 'wake', '--voice', 'biographer',
+            '--peak-level', '1', '--cast-offered', 'biographer,abi,narrator', '--cast-rank', '1',
+        )[0], 0)
+        self.assertEqual(self.call(
+            'voice-session', '--date', '2026-11-14', '--surface', 'wake', '--voice', 'plain',
+            '--peak-level', '0', '--cast-offered', 'abi,biographer,narrator', '--cast-rank', '0',
+        )[0], 0)
+        self.assertEqual(self.call(
+            'voice-session', '--date', '2026-11-15', '--surface', 'summon', '--voice', 'future-berk',
+            '--peak-level', '1',
+        )[0], 0)
+
+        code, out = self.call('voices')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out['voices']['cast_rank'], {'0': 1, '1': 2, '2': 0, '3': 0})
