@@ -155,13 +155,17 @@ class TestDeriveRating(unittest.TestCase):
 
 class TestSplitLatency(unittest.TestCase):
     def test_split_latency_defaults(self):
-        # card: 0.25, concept: 3.0 -> total cost 3.25
-        # 13.0 * (0.25 / 3.25) = 1.0, 13.0 * (3.0 / 3.25) = 12.0
-        parts = split_latency(13.0, ["card", "concept"])
+        # card: 0.75, concept: 3.0 -> total cost 3.75
+        # 15.0 * (0.75 / 3.75) = 3.0, 15.0 * (3.0 / 3.75) = 12.0
+        card_cost = DEFAULT_PARAMS.cost("card")
+        concept_cost = DEFAULT_PARAMS.cost("concept")
+        total_cost = card_cost + concept_cost
+        total_s = 15.0
+        parts = split_latency(total_s, ["card", "concept"])
         self.assertEqual(len(parts), 2)
-        self.assertAlmostEqual(parts[0], 1.0)
-        self.assertAlmostEqual(parts[1], 12.0)
-        self.assertAlmostEqual(sum(parts), 13.0)
+        self.assertAlmostEqual(parts[0], total_s * (card_cost / total_cost))
+        self.assertAlmostEqual(parts[1], total_s * (concept_cost / total_cost))
+        self.assertAlmostEqual(sum(parts), total_s)
 
     def test_split_latency_empty(self):
         self.assertEqual(split_latency(10.0, ()), ())

@@ -120,11 +120,13 @@ def recent_session_minutes(conn, params: StudyParams = DEFAULT_PARAMS) -> List[f
 
 
 def size_minutes(requested: Optional[float], session_minutes: Sequence[float],
-                 params: StudyParams = DEFAULT_PARAMS, floor: bool = True) -> Tuple[float, Dict[str, Any]]:
+                 params: StudyParams = DEFAULT_PARAMS, floor: bool = True,
+                 force: bool = False) -> Tuple[float, Dict[str, Any]]:
     """Plan minutes and the evidence behind them. `requested` None means no budget (sort).
 
     `floor` records that the plan keeps at least one block of items even when the
     minutes would cut it shorter. The operator's own stated budget switches it off.
+    `force` bypasses the evidence cap and honors `requested` directly.
     """
     n = len(session_minutes)
     if n < params.sizing_min_sessions:
@@ -133,6 +135,12 @@ def size_minutes(requested: Optional[float], session_minutes: Sequence[float],
     else:
         evidence = float(statistics.median(session_minutes))
         basis = f"median estimate minutes of the items graded in the last {n} sessions"
-    minutes = evidence if requested is None else min(requested, evidence)
+    forced = bool(force and requested is not None)
+    if forced:
+        minutes = float(requested)
+        basis = f"forced budget {minutes:g} min (evidence {evidence:g} min bypassed)"
+    else:
+        minutes = evidence if requested is None else min(requested, evidence)
     return minutes, {"requested": requested, "evidence_minutes": round(evidence, 2), "sessions": n,
-                     "minutes": round(minutes, 2), "floor_items": params.block_items if floor else 0, "basis": basis}
+                     "minutes": round(minutes, 2), "floor_items": params.block_items if floor else 0,
+                     "forced": forced, "basis": basis}

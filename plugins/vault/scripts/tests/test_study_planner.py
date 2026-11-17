@@ -77,42 +77,49 @@ class SizingTests(unittest.TestCase):
 
     def test_a_session_is_measured_in_planner_estimate_minutes_of_the_items_graded(self):
         self.session('mixed', NOW, cards=8, concepts=2, problems=1)
-        self.assertEqual(self.minutes(), [8 * 0.25 + 2 * 3.0 + 1 * 10.0])
+        expected = 8 * DEFAULT_PARAMS.cost('card') + 2 * DEFAULT_PARAMS.cost('concept') + 1 * DEFAULT_PARAMS.cost('problem')
+        self.assertEqual(self.minutes(), [expected])
 
     def test_answer_latency_does_not_change_the_measure(self):
         self.session('slow', NOW, cards=83, latency_ms=900_000)   # every answer left open for 15 minutes
         self.session('fast', NOW + 1, cards=83, latency_ms=100)
-        self.assertEqual(self.minutes(), [83 * 0.25, 83 * 0.25])
+        card_cost = DEFAULT_PARAMS.cost('card')
+        self.assertEqual(self.minutes(), [83 * card_cost, 83 * card_cost])
 
     def test_live_shape_median_matches_a_56_item_session_not_a_35_item_one(self):
         for name, n, when in (('904d', 83, 1), ('0c1b', 30, 2), ('3670', 110, 3), ('6049', 4, 4)):
             self.session(name, NOW + when, cards=n)
-        self.assertEqual(sorted(self.minutes()), [1.0, 7.5, 20.75, 27.5])
+        card_cost = DEFAULT_PARAMS.cost('card')
+        expected = [n * card_cost for n in (4, 30, 83, 110)]
+        self.assertEqual(sorted(self.minutes()), expected)
         minutes, basis = planner.size_minutes(45.0, self.minutes())
-        self.assertEqual(minutes, statistics.median([1.0, 7.5, 20.75, 27.5]))
-        self.assertEqual(round(minutes / 0.25), 56)
+        self.assertEqual(minutes, statistics.median(expected))
+        self.assertEqual(round(minutes / card_cost), 56)
 
     def test_median_of_the_last_five_sessions_with_a_committed_grade(self):
         for i, n in enumerate([160, 4, 8, 12, 16, 20]):  # the oldest (160 cards) falls outside the last five
             self.session(f's{i}', NOW + i * 1000, cards=n)
         self.session('pending-only', NOW + 9000, cards=360, status='pending')  # no committed grade: not evidence
-        self.assertEqual(sorted(self.minutes()), [1.0, 2.0, 3.0, 4.0, 5.0])
+        card_cost = DEFAULT_PARAMS.cost('card')
+        expected = [n * card_cost for n in (4, 8, 12, 16, 20)]
+        self.assertEqual(sorted(self.minutes()), expected)
         minutes, basis = planner.size_minutes(45.0, self.minutes())
-        self.assertEqual((minutes, basis['sessions']), (3.0, 5))
+        self.assertEqual((minutes, basis['sessions']), (12 * card_cost, 5))
 
     def test_a_superseded_grade_is_not_counted_twice(self):
         self.session('s', NOW, cards=4)
         with self.store.get_connection() as db:
             db.execute("UPDATE study_grades SET status='superseded' WHERE grade_id=1")
             db.commit()
-        self.assertEqual(self.minutes(), [0.75])
+        self.assertEqual(self.minutes(), [3 * DEFAULT_PARAMS.cost('card')])
 
     def test_plan_is_the_smaller_of_budget_and_evidence(self):
-        for i, n in enumerate([80, 100, 120]):
+        for i, n in enumerate([20, 32, 40]):  # median 32 cards * 0.75 = 24.0 min (< 45.0, > 10.0)
             self.session(f's{i}', NOW + i, cards=n)
-        self.assertEqual(planner.size_minutes(45.0, self.minutes())[0], 25)
+        evidence = 32 * DEFAULT_PARAMS.cost('card')
+        self.assertEqual(planner.size_minutes(45.0, self.minutes())[0], evidence)
         self.assertEqual(planner.size_minutes(10.0, self.minutes())[0], 10)
-        self.assertEqual(planner.size_minutes(None, self.minutes())[0], 25)  # sort has no requested budget
+        self.assertEqual(planner.size_minutes(None, self.minutes())[0], evidence)  # sort has no requested budget
 
     def test_fewer_than_three_sessions_use_thirty_minutes(self):
         self.session('a', NOW, cards=8)
@@ -165,10 +172,11 @@ class OrderTests(unittest.TestCase):
     def test_budget_takes_a_strict_prefix_so_the_tail_is_what_gets_dropped(self):
         cps = [checkpoint(['x'], 2)]
         items = [seen(f'due{i}', 'x/a.md', recall=i / 100) for i in range(10)] + [new('late-concept', 'free/c.md', kind='concept')]
-        small = self.ranked(items, cps, budget=1.0)
+        budget = 4 * DEFAULT_PARAMS.cost('card')  # 4 cards x 0.75 min = 3.0 min
+        small = self.ranked(items, cps, budget=budget)
         big = self.ranked(items, cps, budget=1000.0)
         self.assertEqual(self.ids(small), self.ids(big)[:len(self.ids(small))])
-        self.assertEqual(len(self.ids(small)), 4)  # 4 cards x 0.25 min
+        self.assertEqual(len(self.ids(small)), 4)  # 4 cards x 0.75 min
 
     def test_new_item_cap_skips_the_excess_and_planning_continues(self):
         items = [new(f'k{i}', 'free/k.md', kind='concept', score=10.0 - i) for i in range(8)] + [new('card-new', 'free/c.md', score=0.5)]
@@ -208,10 +216,11 @@ def planner_json(plan):
 class SortSizingTests(unittest.TestCase):
     def test_sort_plan_is_cut_to_the_sized_minutes_and_blocked(self):
         items = [make_item(f'w{i}', question=f'Define **w{i}**') for i in range(300)]
-        plan = compose.compose_sort(items, 'Theory::GRE-Vocab', None, NOW, 3, DEFAULT_PARAMS, minutes=12.5)
-        self.assertEqual(len(plan.bundles), 50)  # 12.5 min / 0.25
+        budget = 50 * DEFAULT_PARAMS.cost('card')  # 37.5 min at 0.75 min/card
+        plan = compose.compose_sort(items, 'Theory::GRE-Vocab', None, NOW, 3, DEFAULT_PARAMS, minutes=budget)
+        self.assertEqual(len(plan.bundles), 50)  # 37.5 min / 0.75
         self.assertEqual([b.items for b in plan.blocks], [20, 20, 10])
-        self.assertLessEqual(sum(b.est_minutes for b in plan.bundles), 12.5 + 1e-9)
+        self.assertLessEqual(sum(b.est_minutes for b in plan.bundles), budget + 1e-9)
 
 
 if __name__ == '__main__':
@@ -231,8 +240,8 @@ class PlannerCliTests(unittest.TestCase):
         self.run_cli('sync')
 
     def history(self, minutes_each, sessions=3):
-        """`sessions` sessions, each of `minutes_each` estimate minutes of graded cards (0.25 min a card)."""
-        graded = int(round(minutes_each / 0.25))
+        """`sessions` sessions, each of `minutes_each` estimate minutes of graded cards (`DEFAULT_PARAMS.cost('card')` min a card)."""
+        graded = int(round(minutes_each / DEFAULT_PARAMS.cost('card')))
         with self.case.db() as db:
             card = db.execute("SELECT card_id FROM srs_cards WHERE kind='card' LIMIT 1").fetchone()[0]
             for i in range(sessions):
@@ -258,17 +267,18 @@ class PlannerCliTests(unittest.TestCase):
         self.assertEqual(stored['sizing']['minutes'], 30.0)
 
     def test_every_mode_is_sized_sort_included(self):
-        self.history(0.25)  # three sessions of one card each
+        card_cost = DEFAULT_PARAMS.cost('card')
+        self.history(card_cost)  # three sessions of one card each
         _, auto = self.run_cli('compose', '--mode', 'auto')  # default budget: evidence and the one-block floor apply
-        self.assertEqual((auto['sizing']['minutes'], auto['sizing']['floor_items']), (0.25, 20))
+        self.assertEqual((auto['sizing']['minutes'], auto['sizing']['floor_items']), (card_cost, 20))
         _, sort = self.run_cli('compose', '--mode', 'sort', '--deck', 'Theory::GRE-Vocab')
-        self.assertEqual((sort['sizing']['minutes'], sort['sizing']['requested']), (0.25, None))
+        self.assertEqual((sort['sizing']['minutes'], sort['sizing']['requested']), (card_cost, None))
         self.assertEqual(len(sort['bundles']), 3)  # all three new vocab cards: fewer than a block are plannable
         _, stated = self.run_cli('compose', '--mode', 'auto', '--minutes', '10')
-        self.assertEqual((stated['sizing']['minutes'], stated['sizing']['floor_items']), (0.25, 0))  # operator-stated: no floor
+        self.assertEqual((stated['sizing']['minutes'], stated['sizing']['floor_items']), (card_cost, 0))  # operator-stated: no floor
         self.assertEqual(len(stated['bundles']), 1)
         _, request = self.run_cli('compose', '--mode', 'request', '--anchor', 'MLE', '--slots', 'gre-quant', '--rounds', '3')
-        self.assertEqual(request['sizing']['minutes'], 0.25)
+        self.assertEqual(request['sizing']['minutes'], card_cost)
 
     def test_default_budget_plan_gets_a_whole_block_when_enough_is_plannable(self):
         with self.case.db() as db:  # a pile of due cards, on the schedule the tests' vault does not have
@@ -277,16 +287,17 @@ class PlannerCliTests(unittest.TestCase):
                            "due_timestamp,last_review_timestamp,reps,lapses,state,created_at,updated_at,kind) VALUES(?,'30_Academic Operations/GRE/Vocab.md','','Theory::GRE-Vocab::Tier1','card',?,'A',?,5,3,0.5,?,?,2,0,2,0,0,'card')",
                            (f'due{i}', f'Q{i}', f'h{i}', self.base.NOW - 1000, self.base.NOW - 86400 * 5))
             db.commit()
-        self.history(0.25)
+        self.history(DEFAULT_PARAMS.cost('card'))
         _, plan = self.run_cli('compose', '--mode', 'auto')
         self.assertEqual(sum(len(b['slots']) for b in plan['bundles']), 20)
         self.assertEqual([k['items'] for k in plan['blocks']], [20])
 
     def test_exam_minutes_and_deadline_follow_the_evidence(self):
-        self.history(4)
+        evidence = 8 * DEFAULT_PARAMS.cost('card')  # 6.0 min (8 cards at 0.75 min)
+        self.history(evidence)
         code, exam = self.run_cli('compose', '--mode', 'exam', '--pursuit', 'MSM', '--minutes', '20')
         self.assertEqual(code, 0, exam)
-        self.assertEqual((exam['sizing']['minutes'], exam['deadline_ts']), (4.0, self.base.NOW + 240))
+        self.assertEqual((exam['sizing']['minutes'], exam['deadline_ts']), (evidence, self.base.NOW + int(evidence * 60)))
 
     def test_stopping_after_a_few_answers_keeps_those_reviews_and_the_rest_is_the_tail(self):
         code, plan = self.run_cli('compose', '--mode', 'auto', '--minutes', '10')

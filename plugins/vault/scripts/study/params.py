@@ -18,7 +18,7 @@ class LatencyThresholds:
 
 
 def _cost() -> Dict[str, float]:
-    return {"card": 0.25, "concept": 3.0, "problem": 10.0}
+    return {"card": 0.75, "concept": 3.0, "problem": 10.0}
 
 
 def _new_caps() -> Dict[str, int]:
@@ -85,6 +85,7 @@ class StudyParams:
     tilt_factor: float = 2.0
     auto_commit_after_hours: float = 12.0
     default_budget_minutes: float = 45.0
+    force_budget: bool = False   # True makes every plan ignore the recent-session cap; use --force per session instead
     group_max_size: int = 6
     horizon_hour_utc: int = 12      # a checkpoint date D means D at this UTC hour
     slot_filters: Dict[str, Tuple[str, ...]] = field(default_factory=_slot_filters)

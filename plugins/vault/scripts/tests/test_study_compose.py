@@ -162,12 +162,12 @@ class TestComposeAuto(unittest.TestCase):
             make_scored(make_item(f"v{i}", deck="Theory::GRE-Vocab::Tier1", question=f"word **w{i}**"), score=10.0 - i)
             for i in range(20)
         ]
-        plan1 = compose.compose_auto(items, budget_minutes=1.0, now_ts=1000, seed=42)
-        plan2 = compose.compose_auto(items, budget_minutes=1.0, now_ts=1000, seed=42)
+        budget = 4 * DEFAULT_PARAMS.cost("card")  # 4 cards fit at 0.75 min/card (3.0 min)
+        plan1 = compose.compose_auto(items, budget_minutes=budget, now_ts=1000, seed=42)
+        plan2 = compose.compose_auto(items, budget_minutes=budget, now_ts=1000, seed=42)
         self.assertEqual(plan1, plan2)
         self.assertEqual(plan1.session_id, plan2.session_id)
-        self.assertLessEqual(sum(b.est_minutes for b in plan1.bundles), 1.0)
-        # Each card costs 0.25 min, so exactly 4 cards fit in 1.0 min
+        self.assertLessEqual(sum(b.est_minutes for b in plan1.bundles), budget)
         self.assertEqual(len(plan1.card_ids()), 4)
 
     def test_compose_auto_takes_a_strict_prefix_and_stops_at_the_first_misfit(self):
@@ -440,7 +440,8 @@ class TestLoveSectorReserve(unittest.TestCase):
     def test_reserved_love_items_come_before_other_new_items_but_after_due_review(self):
         items, sectors = self.build()
         other_new = [make_scored(make_item(f"n{i}", state=0, question=f"Define **n{i}**"), score=5.0) for i in range(30)]
-        plan = compose.compose_auto(items + other_new, 60.0, 1000, 0, sectors=sectors)
+        # 200 due cards take 150 min at 0.75/card; budget 180 leaves room for reserved love + other_new
+        plan = compose.compose_auto(items + other_new, 180.0, 1000, 0, sectors=sectors)
         ids = list(plan.card_ids())
         love_at = [ids.index(c) for c in ids if c.startswith("l")]
         last_due = max(i for i, c in enumerate(ids) if c.startswith("d"))
@@ -449,15 +450,17 @@ class TestLoveSectorReserve(unittest.TestCase):
 
     def test_no_love_items_means_the_share_is_released(self):
         items, _ = self.build()
-        plan = compose.compose_auto(items, 40.0, 1000, 0, sectors={})
-        self.assertAlmostEqual(sum(b.est_minutes for b in plan.bundles), 40.0)
+        budget = 60 * DEFAULT_PARAMS.cost("card")  # 45.0 min: exact multiple of card cost
+        plan = compose.compose_auto(items, budget, 1000, 0, sectors={})
+        self.assertAlmostEqual(sum(b.est_minutes for b in plan.bundles), budget)
 
 
 class TestPlanFloor(unittest.TestCase):
     def test_floor_items_extends_a_plan_that_the_minutes_would_cut_short(self):
         items = [make_scored(make_item(f"d{i:03d}", state=2, reps=2, last_review_ts=1, due_ts=10), recall_now=i / 1000) for i in range(70)]
-        short = compose.compose_auto(items, 2.0, 1000, 0)
-        floored = compose.compose_auto(items, 2.0, 1000, 0, floor_items=20)
+        budget = 8 * DEFAULT_PARAMS.cost("card")  # 6.0 min: cuts the 70-item list to 8 cards
+        short = compose.compose_auto(items, budget, 1000, 0)
+        floored = compose.compose_auto(items, budget, 1000, 0, floor_items=20)
         self.assertEqual((len(short.card_ids()), len(floored.card_ids())), (8, 20))
         self.assertEqual(floored.card_ids()[:8], short.card_ids())  # a longer prefix of the same order
 

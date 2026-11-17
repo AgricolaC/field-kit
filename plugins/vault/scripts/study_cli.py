@@ -20,6 +20,7 @@ import math
 import dataclasses
 import datetime
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -117,14 +118,16 @@ class Context:
         start, end = day_bounds(self.now_ts)
         return ss.new_cards_introduced(self.store, start, end)
 
-    def sized(self, requested: Optional[float], explicit: bool = False) -> Tuple[float, Dict[str, Any]]:
+    def sized(self, requested: Optional[float], explicit: bool = False,
+              force: Optional[bool] = None) -> Tuple[float, Dict[str, Any]]:
         """Plan minutes: the smaller of `requested` (None for no budget) and the
-        median size of recent sessions that committed a grade. `explicit` is a
-        budget the operator stated (argument or daily note): it switches the
-        one-block floor off."""
+        median size of recent sessions that committed a grade, unless forced.
+        `explicit` is a budget the operator stated (argument or daily note): it
+        switches the one-block floor off."""
         with self.store.get_connection() as conn:
             recent = planner.recent_session_minutes(conn, self.params)
-        return planner.size_minutes(requested, recent, self.params, floor=not explicit)
+        use_force = self.params.force_budget if force is None else force
+        return planner.size_minutes(requested, recent, self.params, floor=not explicit, force=use_force)
 
     def intent(self) -> Dict[str, Any]:
         return ag.load_daily_intent(self.vault, self.today)
@@ -153,8 +156,9 @@ class Context:
             out[cpnt.sector] = out.get(cpnt.sector, frozenset()) | ids
         return out
 
-    def auto_plan(self, items, agenda, scored, requested: float, seed: int, explicit: bool = False) -> SessionPlan:
-        minutes, sizing = self.sized(requested, explicit)
+    def auto_plan(self, items, agenda, scored, requested: float, seed: int, explicit: bool = False,
+                  force: Optional[bool] = None) -> SessionPlan:
+        minutes, sizing = self.sized(requested, explicit, force=force)
         return cp.compose_auto(scored, minutes, self.now_ts, seed, self.params,
                                groups=self.groups(), new_today=self.new_today(),
                                sectors=self.sectors(items, agenda), agenda=agenda, sizing=sizing)
@@ -295,7 +299,8 @@ def cmd_plan(args) -> Dict[str, Any]:
     committed = ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
     minutes, source = ctx.budget(args.minutes)
-    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default")
+    force = getattr(args, "force", None)
+    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default", force=force)
     payload = plan_payload(ctx, plan, agenda)
     payload["auto_committed_sessions"] = committed
     payload["budget_source"] = source
@@ -314,9 +319,10 @@ def cmd_compose(args) -> Dict[str, Any]:
     committed = ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
     minutes, source = ctx.budget(args.minutes)
-    sized, sizing = ctx.sized(None if args.mode == "sort" else minutes, explicit=source != "default")
+    force = getattr(args, "force", None)
+    sized, sizing = ctx.sized(None if args.mode == "sort" else minutes, explicit=source != "default", force=force)
     if args.mode == "auto":
-        plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default")
+        plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default", force=force)
     elif args.mode == "request":
         if not args.anchor:
             raise CommandError("--anchor is required for --mode request")
@@ -515,7 +521,8 @@ def cmd_cockpit(args) -> Dict[str, Any]:
     ctx = Context(args)
     items, agenda, scored = ctx.scored()
     minutes, source = ctx.budget(args.minutes)
-    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default")
+    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default",
+                         force=getattr(args, "force", None))
     payload = plan_payload(ctx, plan, agenda)
     counts = payload["counts"]
     parts = [f"{counts[k]} {k}{'s' if counts[k] != 1 else ''}"
@@ -582,7 +589,8 @@ def _today_session(ctx: Context, args) -> str:
     ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
     minutes, source = ctx.budget(getattr(args, "minutes", None))
-    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default")
+    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default",
+                         force=getattr(args, "force", None))
     if not plan.bundles:
         raise CommandError("nothing to study today")
     ss.save_session(ctx.store, plan)
@@ -731,8 +739,125 @@ def _relearn(rows: Dict[str, Dict[str, Any]], missed: List[str], out, max_passes
     return done
 
 
+_MATH_SYMBOLS = {
+    r"\leftrightarrow": "↔",
+    r"\implies": "⇒",
+    r"\iff": "⇔",
+    r"\to": "→",
+    r"\times": "×",
+    r"\cdot": "·",
+    r"\ast": "*",
+    r"\pm": "±",
+    r"\ge": "≥",
+    r"\le": "≤",
+    r"\ne": "≠",
+    r"\approx": "≈",
+    r"\in": "∈",
+    r"\subset": "⊂",
+    r"\cap": "∩",
+    r"\mid": "|",
+    r"\forall": "∀",
+    r"\exists": "∃",
+    r"\infty": "∞",
+    r"\sum": "Σ",
+    r"\Pi": "Π",
+    r"\lfloor": "⌊",
+    r"\rfloor": "⌋",
+    r"\mu": "μ",
+    r"\sigma": "σ",
+    r"\beta": "β",
+    r"\gamma": "γ",
+    r"\pi": "π",
+    r"\circ": "°",
+    r"\quad": " ",
+}
+
+
+def _take_brace_arg(s: str, pos: int) -> Optional[Tuple[str, int]]:
+    while pos < len(s) and s[pos] == " ":
+        pos += 1
+    if pos >= len(s) or s[pos] != "{":
+        return None
+    depth = 0
+    for i in range(pos, len(s)):
+        if s[i] == "{":
+            depth += 1
+        elif s[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return s[pos + 1 : i], i + 1
+    return None
+
+
+def _sub_cmd(s: str, cmd: str, arity: int, fn) -> str:
+    needle = "\\" + cmd
+    out: List[str] = []
+    i = 0
+    while i < len(s):
+        idx = s.find(needle, i)
+        if idx == -1:
+            out.append(s[i:])
+            break
+        after = idx + len(needle)
+        if after < len(s) and s[after].isalpha():
+            out.append(s[i:after])
+            i = after
+            continue
+        args: List[str] = []
+        cur = after
+        ok = True
+        for _ in range(arity):
+            parsed = _take_brace_arg(s, cur)
+            if parsed is None:
+                ok = False
+                break
+            arg, cur = parsed
+            args.append(arg)
+        if not ok:
+            out.append(s[i:after])
+            i = after
+            continue
+        out.append(s[i:idx])
+        out.append(fn(*args))
+        i = cur
+    return "".join(out)
+
+
+def _format_math_expr(expr: str) -> str:
+    s = expr.strip()
+    s = s.replace(r"\%", "%").replace(r"\$", "$").replace(r"\|", "‖").replace(r"\ ", " ")
+    s = re.sub(r"\^\s*\{\s*\\circ\s*\}|\^\s*\\circ\b", "°", s)
+    for _ in range(4):
+        prev = s
+        s = _sub_cmd(s, "frac", 2, lambda a, b: f"({a})/({b})" if any(c in a + b for c in " +-*/") else f"{a}/{b}")
+        s = _sub_cmd(s, "binom", 2, lambda n, k: f"C({n}, {k})")
+        s = _sub_cmd(s, "sqrt", 1, lambda x: f"√({x})" if any(c in x for c in " +-*/") else f"√{x}")
+        s = _sub_cmd(s, "underline", 1, lambda x: f"[{x.strip()}]")
+        s = _sub_cmd(s, "hat", 1, lambda x: f"{x}\u0302" if len(x) == 1 else f"hat({x})")
+        for wrap in ("text", "mathbf", "mathcal", "mathbb"):
+            s = _sub_cmd(s, wrap, 1, lambda x: x)
+        if s == prev:
+            break
+    s = s.replace(r"\quad", " ")
+    for k in sorted(_MATH_SYMBOLS, key=len, reverse=True):
+        s = re.sub(re.escape(k) + r"(?![a-z])", _MATH_SYMBOLS[k], s)
+    s = re.sub(r"\\(max|min|log|arg|dim|ker)(?![A-Za-z])", r"\1", s)
+    s = re.sub(r"([_^])\{([^{}]+)\}", r"\1\2", s)
+    s = re.sub(r"\s{2,}", " ", s)
+    return s.strip()
+
+
+def _render_terminal_math(text: str) -> str:
+    if not text or ("$" not in text and "\\" not in text):
+        return text
+    out = re.sub(r"\$\$(.+?)\$\$", lambda m: _format_math_expr(m.group(1)), text, flags=re.S)
+    out = re.sub(r"(?<!\$)\$(?!\$)([^\n$]+?)(?<!\$)\$(?!\$)", lambda m: _format_math_expr(m.group(1)), out)
+    return out
+
+
 def _excerpt(text: str, max_lines: int = 6) -> str:
-    lines = [ln.rstrip() for ln in (text or "").strip().splitlines() if ln.strip()]
+    cleaned = _render_terminal_math(text or "")
+    lines = [ln.rstrip() for ln in cleaned.strip().splitlines() if ln.strip()]
     shown = "\n    ".join(lines[:max_lines])
     return shown + ("\n    …" if len(lines) > max_lines else "")
 
@@ -756,7 +881,8 @@ def _read_key() -> str:
 
 
 def _first_line(text: str, limit: int = 140) -> str:
-    line = next((ln.strip() for ln in (text or "").splitlines() if ln.strip()), "")
+    cleaned = _render_terminal_math(text or "")
+    line = next((ln.strip() for ln in cleaned.splitlines() if ln.strip()), "")
     return line if len(line) <= limit else line[: limit - 1] + "…"
 
 
@@ -765,14 +891,14 @@ def cmd_sort(args) -> Dict[str, Any]:
     items = st.load_items(ctx.store)
     sized, sizing = ctx.sized(None)
     plan = cp.compose_sort(items, args.deck, args.limit, ctx.now_ts, args.seed, ctx.params,
-                           minutes=sized, sizing=sizing)
+                           minutes=None if args.limit is not None else sized, sizing=sizing)
     if not plan.bundles:
         raise CommandError(f"no new cards in decks starting with {args.deck!r}")
     ss.save_session(ctx.store, plan)
     rows = ctx.rows(plan.card_ids())
     total = len(plan.bundles)
     out = sys.stderr
-    print(f"Sorting {total} new cards. k = know it, j = don't, s = skip, q = quit.", file=out)
+    print(f"Sorting {total} new cards. Space/Enter reveals meaning; k = know it, j = don't, s = skip, q = quit.", file=out)
     tally = {"known": 0, "unknown": 0, "skipped": 0}
     for n, bundle in enumerate(plan.bundles, 1):
         cid = bundle.slots[0].card_id
@@ -781,8 +907,15 @@ def cmd_sort(args) -> Dict[str, Any]:
         print(f"\n[{n}/{total}] {word}", file=out, flush=True)
         started = time.monotonic()
         key = _read_key()
-        while key not in ("k", "j", "s", "q"):
+        while key not in REVEAL_KEYS + ("k", "j", "s", "q"):
             key = _read_key()
+        revealed = False
+        if key in REVEAL_KEYS:
+            revealed = True
+            print(f"  → {_excerpt(row['answer'], 8)}", file=out, flush=True)
+            key = _read_key()
+            while key not in ("k", "j", "s", "q"):
+                key = _read_key()
         if key == "q":
             break
         if key == "s":
@@ -795,7 +928,8 @@ def cmd_sort(args) -> Dict[str, Any]:
                         rating=rating, rationale="sort pass", rubric="sort",
                         latency_ms=latency_ms, now_ts=now_ts, commit=True)
         tally["known" if rating == 4 else "unknown"] += 1
-        print(f"  {'✓ known' if rating == 4 else '✗ learn'} — {_first_line(row['answer'])}", file=out)
+        status = "✓ known" if rating == 4 else "✗ learn"
+        print(f"  {status}" if revealed else f"  {status} — {_first_line(row['answer'])}", file=out)
     commit_ts = ctx.now_ts if args.now else int(time.time())
     results = ss.commit_session(ctx.store, plan.session_id, commit_ts)  # closes the session
     committed = tally["known"] + tally["unknown"] + len(results)
@@ -829,10 +963,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("plan", parents=[common], help="today's auto plan (not saved)")
     p.add_argument("--minutes", type=float)
+    p.add_argument("--force", action=argparse.BooleanOptionalAction, default=None,
+                   help="bypass evidence sizing cap and use full budget (default from StudyParams.force_budget)")
 
     p = sub.add_parser("compose", parents=[common], help="create and save a session")
     p.add_argument("--mode", choices=[m for m in MODES], default="auto")
     p.add_argument("--minutes", type=float)
+    p.add_argument("--force", action=argparse.BooleanOptionalAction, default=None,
+                   help="bypass evidence sizing cap and use full budget (default from StudyParams.force_budget)")
     p.add_argument("--anchor", help="request mode: card id, note name, or note path")
     p.add_argument("--slots", help="request mode: comma list, e.g. gre-quant,gre-verbal,pursuit:ECAI")
     p.add_argument("--per-slot", type=int, default=1)
@@ -877,6 +1015,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("cockpit", parents=[common], help="one markdown line for the daily note")
     p.add_argument("--minutes", type=float)
+    p.add_argument("--force", action=argparse.BooleanOptionalAction, default=None,
+                   help="bypass evidence sizing cap and use full budget (default from StudyParams.force_budget)")
 
     p = sub.add_parser("ledger", parents=[common], help="capacity per container for a day (ADR-0028)")
     p.add_argument("--date")
@@ -894,6 +1034,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("review", parents=[common], help="interactive terminal review of today's cards")
     p.add_argument("--session", help="session id (default: today's open auto session, else a new one)")
     p.add_argument("--minutes", type=float)
+    p.add_argument("--force", action=argparse.BooleanOptionalAction, default=None,
+                   help="bypass evidence sizing cap and use full budget (default from StudyParams.force_budget)")
 
     p = sub.add_parser("session", parents=[common], help="a session with per-item grading status")
     p.add_argument("--id", help="session id (default: today's open auto session)")
