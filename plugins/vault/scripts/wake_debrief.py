@@ -367,6 +367,12 @@ def voice_session(vault, day, surface, voice, peak_level, fun, flags, praise,
         if 1 <= cast_rank <= len(cast_offered) and cast_offered[cast_rank - 1] != voice:
             raise ValueError(f'cast_rank {cast_rank} requires cast_offered[{cast_rank - 1}] == {voice!r}')
         cast_json = json.dumps(list(cast_offered))
+    calibrated = _calibrated_voices(vault)
+    if voice != 'plain' and voice not in calibrated:
+        raise ValueError(f'Voice {voice!r} is not a calibrated persona in 90_Meta/Voices/')
+    uncalibrated = [s for s in (cast_offered or []) if s not in calibrated]
+    if uncalibrated:
+        raise ValueError(f'cast_offered holds voices that are not calibrated: {uncalibrated}')
     praise_val = 1 if praise else 0
     with store.writer(vault) as db:
         return db.execute(
@@ -416,9 +422,19 @@ def _read_cast(vault):
         else:
             cast_errors.append({'file': path.name, 'error': 'surfaces must be a list of strings'})
             continue
-        cast.append({'voice': voice, 'status': status, 'surfaces': surfaces_list})
+        fit = fm.get('fit')
+        if fit is not None and (not isinstance(fit, str) or '\n' in fit.strip()):
+            cast_errors.append({'file': path.name, 'error': 'fit must be a one-line string'})
+            continue
+        cast.append({'voice': voice, 'status': status, 'surfaces': surfaces_list,
+                     'fit': fit.strip() if isinstance(fit, str) else None})
     cast.sort(key=lambda entry: entry['voice'])
     return cast, cast_errors
+
+
+def _calibrated_voices(vault):
+    cast, _ = _read_cast(vault)
+    return {entry['voice'] for entry in cast if entry['status'] == 'calibrated'}
 
 
 def voice_summary(vault, min_sessions=VOICE_MIN_SESSIONS) -> dict:

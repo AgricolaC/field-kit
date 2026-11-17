@@ -3,6 +3,7 @@ import contextlib
 import datetime as dt
 import io
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +12,15 @@ import pulse_store as store
 import understory_cli
 
 DAY = '2026-11-12'
+
+
+def write_cast(vault, slugs, status='calibrated'):
+    voices_dir = Path(vault) / '90_Meta' / 'Voices'
+    voices_dir.mkdir(parents=True, exist_ok=True)
+    for slug in slugs:
+        (voices_dir / f'{slug}.md').write_text(
+            f'---\ntype: voice\nvoice: {slug}\nsurfaces: [wake]\nstatus: {status}\nfit: test fit\n---\n# {slug}\n'
+        )
 
 
 def ts(hour, day=DAY):
@@ -82,6 +92,7 @@ class VoiceSessionCliTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.v = Path(self.tmp.name)
+        write_cast(self.v, ['abi', 'biographer', 'narrator', 'future-berk'])
 
     def call(self, *args):
         output = io.StringIO()
@@ -90,6 +101,7 @@ class VoiceSessionCliTests(unittest.TestCase):
         return code, json.loads(output.getvalue())
 
     def test_voices_on_missing_store_does_not_create_db(self):
+        shutil.rmtree(self.v / '90_Meta')
         code, out = self.call('voices')
         self.assertEqual(code, 0, out)
         self.assertEqual(out['voices']['voices'], {})
@@ -307,10 +319,11 @@ class VoiceSessionCliTests(unittest.TestCase):
         self.assertLessEqual(abi['flag_rate'], 1.0)
 
     def test_voices_reads_cast_frontmatter_and_reports_malformed_in_cast_errors(self):
+        shutil.rmtree(self.v / '90_Meta')
         voices_dir = self.v / '90_Meta' / 'Voices'
         voices_dir.mkdir(parents=True)
         (voices_dir / 'Narrator.md').write_text(
-            '---\ntype: voice\nvoice: narrator\nsurfaces: [weekly]\nstatus: calibrated\n---\n# Narrator\nBody\n'
+            '---\ntype: voice\nvoice: narrator\nsurfaces: [weekly]\nstatus: calibrated\nfit: weekly patterns\n---\n# Narrator\nBody\n'
         )
         (voices_dir / 'Abi.md').write_text(
             '---\ntype: voice\nvoice: abi\nsurfaces: [wake, weekly, reentry]\nstatus: draft\n---\n# Abi\n'
@@ -324,9 +337,48 @@ class VoiceSessionCliTests(unittest.TestCase):
         code, out = self.call('voices')
         self.assertEqual(code, 0, out)
         self.assertEqual(out['voices']['cast'], [
-            {'voice': 'abi', 'status': 'draft', 'surfaces': ['wake', 'weekly', 'reentry']},
-            {'voice': 'narrator', 'status': 'calibrated', 'surfaces': ['weekly']},
+            {'voice': 'abi', 'status': 'draft', 'surfaces': ['wake', 'weekly', 'reentry'], 'fit': None},
+            {'voice': 'narrator', 'status': 'calibrated', 'surfaces': ['weekly'], 'fit': 'weekly patterns'},
         ])
         error_files = {e['file'] for e in out['voices']['cast_errors']}
         self.assertEqual(error_files, {'BrokenYaml.md', 'MissingVoice.md', 'NoFrontmatter.md'})
         self.assertFalse((self.v / '.understory').exists())
+
+
+class VoiceSessionCalibrationGateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.v = Path(self.tmp.name)
+        store.initialize(self.v)
+        write_cast(self.v, ['abi'])
+        write_cast(self.v, ['narrator'], status='draft')
+
+    def call(self, *args):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = understory_cli.main(['debrief', *args, '--vault', str(self.v), '--json'])
+        return code, json.loads(output.getvalue())
+
+    def test_draft_unknown_and_uncalibrated_cast_are_rejected_and_write_nothing(self):
+        bad_calls = [
+            ('--voice', 'narrator', '--peak-level', '1', '--cast-offered', 'narrator', '--cast-rank', '1'),
+            ('--voice', 'ghost', '--peak-level', '1', '--cast-offered', 'ghost', '--cast-rank', '1'),
+            ('--voice', 'abi', '--peak-level', '1', '--cast-offered', 'abi,narrator', '--cast-rank', '1'),
+            ('--voice', 'plain', '--peak-level', '0', '--cast-offered', 'narrator', '--cast-rank', '0'),
+        ]
+        for args in bad_calls:
+            with self.subTest(args=args):
+                code, out = self.call('voice-session', '--date', DAY, '--surface', 'wake', *args)
+                self.assertEqual(code, 1, out)
+                self.assertEqual(out['status'], 'fail')
+        self.assertEqual(store.snapshot(self.v)['voice_sessions'], [])
+
+    def test_calibrated_voice_and_uncast_plain_are_accepted(self):
+        code, out = self.call('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'abi',
+                              '--peak-level', '1', '--cast-offered', 'abi', '--cast-rank', '1')
+        self.assertEqual(code, 0, out)
+        code, out = self.call('voice-session', '--date', DAY, '--surface', 'weekly', '--voice', 'plain',
+                              '--peak-level', '0', '--fun', '3')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(store.snapshot(self.v)['voice_sessions']), 2)

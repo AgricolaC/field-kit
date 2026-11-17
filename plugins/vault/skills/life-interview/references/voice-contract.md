@@ -12,7 +12,7 @@ Draft voices are never offered in Turn 0 and speak only in calibration sessions.
 Summoning a voice by name from other chats is deferred; night capture keeps zero questions.
 
 1. Recommend up to 3 fitting `status: calibrated` voices for today's session.
-2. Any calibrated voice may be offered on any surface; `surfaces` raises its rank on the listed surfaces and never excludes it from others. Judge fit from today's evidence against each voice's register, then by recorded performance once past `min_sessions`.
+2. Any calibrated voice may be offered on any surface; `surfaces` raises its rank on the listed surfaces and never excludes it from others. Judge fit from today's evidence against each voice's one-line `fit` in `voices --json`, then by recorded performance once past `min_sessions`. A voice with no `fit` ranks on surfaces and performance only.
 3. For each offered voice, show in plain words (no vault jargon):
    - **Why now:** one line citing today's evidence.
    - **Expected performance:** sessions, average fun, average correction rounds before the note froze, and share of sessions with a flagged line, each with its `n` (`fun_n` and `passes_n`). When `reason` is `"too few sessions"`, show `"too few sessions"` and no averages.
@@ -46,7 +46,7 @@ Summoning a voice by name from other chats is deferred; night capture keeps zero
 - Level 3 unlocks through only two routes:
   1. The operator says `"go harder"` (that session only), or
   2. A confirmed Rationalization Ledger pattern matches the day under debrief (confirmed-pattern matches needed for level 3, default 1; uncalibrated, free parameter, spec §8).
-- Missed mornings, missed hard-problems-first starts, and other misses cap at level 2, however many repeat.
+- Without either route, misses (missed mornings, missed hard-problems-first starts) cap at level 2, however many repeat. `"go harder"` lifts that cap for the session, whatever the day's record.
 - Grief rule: when the topic is grief, a loss, or the chapter ending, cap that topic at level 1 and make no jokes about the loss itself. A reduced day inside the Operator Manual's "Respect endings" budget is not a miss.
 - Cite the evidence that earned a level-3 line whenever you deliver one.
 - Crisis rail: if the operator says he is in acute crisis, cap the level at 1 or below for that session and keep the topic open.
