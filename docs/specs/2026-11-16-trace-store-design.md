@@ -1,7 +1,7 @@
 # Tech Spec: Trace store
 
-**Status:** Draft for review, 2026-11-16.
-**Decision record:** ADR-0034 (pull request 4).
+**Status:** Slice 1 implemented (PR #5), 2026-11-17; Slice 2 pending.
+**Decision record:** ADR-0034 (open in pull request 4, not yet on this branch).
 **Spike:** GO on 2026-11-16. The plan and its result are in the main clone's `docs/plans/2026-11-16-trace-store-spike.md`, which git ignores.
 
 ## 1. Problem Statement
@@ -27,13 +27,13 @@ The gate's `post` half already runs after every matched spawn and already knows 
 
 The payload's top level adds `session_id`, `tool_use_id` and `effort`.
 
-**The payload does not carry total token use.** An earlier draft of this spec read `usage` as the spawn's spend. Measured on 2026-11-16 on the spike's probe agent: the payload said 9008 tokens, and the sub-agent's own transcript showed two requests of 7746 and 9008, 16754 together. The ledger stores the payload's numbers under names that say what they are, and reports total spend as null with a reason until a source for it is chosen: the sub-agent's transcript, or slice 2's telemetry.
+**The payload does not carry total token use.** An earlier draft of this spec read `usage` as the spawn's spend. Measured on 2026-11-16 on the spike's probe agent: the payload said 9008 tokens, and the sub-agent's own transcript showed two requests of 7746 and 9008, 16754 together. The ledger stores the payload's numbers under names that say what they are, and reports total spend as null with a reason in slice 1; total spend will come from slice 2's telemetry.
 
 **Seam.** The gate's `post` path calls one function, `record_spawn(plan, role, payload)`. Everything about the store sits behind it.
 
 **Store.** One SQLite file in the gate's state directory, beside `plans/`, `approvals/` and `counts/`. It is machine state and never enters the repository.
 
-**The spawn row** holds: plan id, plan digest, role, harness, session id, tool-use id, agent id, agent type, planned model, resolved model, planned effort, the last request's four token counts, the final context size, duration, tool-call count, status and a timestamp. Its key is session id plus tool-use id, so a hook delivered twice writes one row. A payload without those ids is keyed by plan, role and the role's spawn count, so its rows match the gate's own counts.
+**The spawn row** holds: plan id, plan digest, role, harness, session id, tool-use id, agent id, agent type, planned model, resolved model, planned effort, the last request's four token counts, the final context size, duration, tool-call count, status and a timestamp. Its key is session id plus tool-use id, so a hook delivered twice writes one row. A payload without those ids is keyed by plan digest, role and the role's spawn count, so its rows match the gate's own counts.
 
 **Invariants.**
 
@@ -43,7 +43,7 @@ The payload's top level adds `session_id`, `tool_use_id` and `effort`.
 
 **Reading.** One command, `bin/fk-trace`, reports a plan: per role, the spawns, models, tool calls, duration and the largest final context, and a total. It takes `--json`. It exits 0 when every spawn of the plan has the fields its payload should carry, 2 when some rows carry nulls, and 1 on an unknown plan or an unreadable store.
 
-**Token limit.** Once the ledger holds total spend, the gate can add up a plan's tokens before each spawn and ask once a plan's limit would be passed. It cannot do that from the payload's numbers. The limit is a field of the plan's `budget`. Its value is a free parameter until several real plans show what a plan spends. The check happens between spawns; it cannot stop a spawn that is already running.
+**Token limit.** Once slice 2's telemetry sink records total spend, the gate's pre-spawn check can read telemetry to add up a plan's tokens before each spawn and ask once a plan's limit would be passed. It cannot do that from the payload's numbers, and because telemetry is best-effort, the slice 2 design must specify whether a down sink fails closed (asks) or open. The limit is a field of the plan's `budget`. Its value is a free parameter until several real plans show what a plan spends. The check happens between spawns; it cannot stop a spawn that is already running.
 
 ### Slice 2: the telemetry sink
 
@@ -66,7 +66,7 @@ No package registry was searched for a ready-made "OTLP to SQLite" tool. That se
 
 - The store module is a pure library with two entry points: record a spawn, and read a plan. The gate and `bin/fk-trace` are its only callers.
 - The schema is created on first write and carries a version number. A store with a newer version than the code makes the reader exit 1 with a message; it is not migrated silently.
-- Slice 1 changes the gate's `post` path by one call. Another session has uncommitted work in `subagent_gate.py` in the main clone as of 2026-11-16, so slice 1 starts after that work lands.
+- Slice 1 changes the gate's `post` path by one call (integrated with the Antigravity T3 MCP gate changes in PR #5).
 - Slice 2 turns telemetry on through environment variables in `~/.claude/settings.json`. Claude Code ignores those variables in a repository's own settings. That edit changes every session on the machine and is made only with the owner's approval.
 
 ## 4. Testing Strategy
@@ -78,7 +78,7 @@ No package registry was searched for a ready-made "OTLP to SQLite" tool. That se
 
 ## 5. Out of Scope
 
-- **T3 `delegate_task` children.** They are separate sessions, and what their `PostToolUse` payload carries is not observed. Slice 1 writes their row with null tokens and a reason. They need their own probe.
+- **T3 `delegate_task`, `t3_thread_launch`, and `create_threads` children.** PR #5 gates them in both harnesses (including Antigravity `call_mcp_tool` wrappers), but what their `PostToolUse` payload carries is not yet observed. Slice 1 writes their rows with null tokens and a reason (recording Antigravity `call_mcp_tool` spawns under `call_mcp_tool:<tool>` and count-based keys because `_extract` reads only top-level `session_id`/`tool_use_id`). They need their own probe.
 - **Antigravity sub-agents.** They emit no Claude Code telemetry. They get a row with null tokens.
 - **Resumed agents.** A message to a running agent is not a spawn, so the gate never sees it. Slice 2's events cover them through `agent_id`.
 - **Background agents.** Their payload may arrive before the totals exist. Not observed.

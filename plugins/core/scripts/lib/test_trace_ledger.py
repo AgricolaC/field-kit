@@ -443,6 +443,68 @@ class GateLedgerContractTest(unittest.TestCase):
         err_lines = (self.state / "trace-errors.log").read_text().splitlines()
         self.assertEqual(len(err_lines), 1)
 
+    def test_antigravity_call_mcp_tool_records_unwrapped_tool_and_non_spawn_writes_nothing(self):
+        self.write_plan(
+            self.state,
+            {
+                "id": "mcp1",
+                "budget": {"spawns": 4},
+                "roles": [
+                    {
+                        "name": "rev",
+                        "agent": "reviewer",
+                        "model": "claude-opus-5-5",
+                        "effort": "high",
+                        "max": 2,
+                        "write_scope": [],
+                        "deliverable": "findings",
+                    }
+                ],
+            },
+        )
+        non_spawn = json.dumps(
+            {
+                "toolCall": {
+                    "name": "call_mcp_tool",
+                    "args": {
+                        "ServerName": "t3-code",
+                        "ToolName": "t3_thread_read",
+                        "Arguments": {"threadId": "t1"},
+                    },
+                }
+            }
+        )
+        res_non = self.run_post(self.state, non_spawn, "antigravity", "post")
+        self.assertEqual(res_non.returncode, 0, res_non.stderr)
+        self.assertEqual(res_non.stdout.strip(), "{}")
+        self.assertFalse(trace_store.store_path(self.state).exists())
+
+        spawn = json.dumps(
+            {
+                "toolCall": {
+                    "name": "call_mcp_tool",
+                    "args": {
+                        "ServerName": "t3-code",
+                        "ToolName": "delegate_task",
+                        "Arguments": {
+                            "task": "[plan:mcp1/rev]",
+                            "target": {"model": "claude-opus-5-5", "options": {"effort": "high"}},
+                        },
+                    },
+                }
+            }
+        )
+        res_spawn = self.run_post(self.state, spawn, "antigravity", "post")
+        self.assertEqual(res_spawn.returncode, 0, res_spawn.stderr)
+        self.assertEqual(res_spawn.stdout.strip(), "{}")
+
+        with sqlite3.connect(trace_store.store_path(self.state)) as conn:
+            rows = conn.execute("SELECT tool, null_reason FROM spawns WHERE plan_id = 'mcp1'").fetchall()
+        self.assertEqual(
+            rows,
+            [("call_mcp_tool:delegate_task", "call_mcp_tool:delegate_task: no tool_response in antigravity payload")],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -41,7 +41,7 @@ INVOKE_SUBAGENT = "invoke_subagent"
 T3_SERVER = "t3-code"
 T3_SPAWN_TOOLS = {"delegate_task", "t3_thread_launch", "create_threads"}
 T3_SPAWN_RE = re.compile(
-    r"^(?:.*__|mcp_t3-code_|t3-code[:./])?(delegate_task|t3_thread_launch|create_threads)$"
+    r"^(?:.*__|mcp_t3[-_]code_|t3[-_]code[:./])?(delegate_task|t3_thread_launch|create_threads)$"
 )
 
 
@@ -382,17 +382,17 @@ def approved(digest: str) -> bool:
         return False
 
 
-def is_spawn(harness: str, tool: str, args) -> bool | None:
-    """True for a spawn, False for a harmless call, None to ask anyway."""
+def is_spawn(harness: str, tool: str, args) -> bool | str | None:
+    """True for a spawn, False for allow, 'defer' to hand back ('ask'), None to force_ask."""
     if harness != "antigravity":
         return True
     if tool.strip().lower() == "call_mcp_tool":
         server, mcp_tool = _mcp_call(args)
         if not server or not mcp_tool:
             return None
-        if server != T3_SERVER:
-            return False
-        return mcp_tool in T3_SPAWN_TOOLS
+        if _t3_spawn_name(mcp_tool):
+            return True if server == T3_SERVER else None
+        return "defer"
     if _t3_spawn_name(tool):
         return True
     if INVOKE_SUBAGENT in tool.lower():
@@ -437,6 +437,9 @@ def pre(harness: str, raw: str) -> None:
         if kind is False:
             emit_pre(harness, "allow")
             return
+        if kind == "defer":
+            emit_pre(harness, "ask")
+            return
         if kind is None:
             raise Ask(f"Tool '{tool}' changes delegated work outside a plan spawn, so it needs the user.")
         plans, wanted = {}, {}
@@ -462,10 +465,15 @@ def pre(harness: str, raw: str) -> None:
 
 def post(harness: str, raw: str) -> None:
     tool = ""
+    ledger_tool = ""
     ledger_entries = []
     try:
         tool, args = parse(raw)
-        if is_spawn(harness, tool, args):
+        if is_spawn(harness, tool, args) is True:
+            ledger_tool = tool
+            if tool.strip().lower() == "call_mcp_tool":
+                _, mcp_tool = _mcp_call(args)
+                ledger_tool = f"call_mcp_tool:{_t3_spawn_name(mcp_tool) or mcp_tool}"
             # Every entry must match before anything is recorded.
             matched = [match(entry, tool) for entry in spawn_entries(tool, args)]
             for idx, (plan, digest, role) in enumerate(matched):
@@ -512,7 +520,7 @@ def post(harness: str, raw: str) -> None:
                 trace_store.record_spawns(
                     state_dir(),
                     harness=harness,
-                    tool=tool,
+                    tool=ledger_tool or tool,
                     raw=raw,
                     entries=ledger_entries,
                 )

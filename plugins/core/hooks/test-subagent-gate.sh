@@ -163,6 +163,7 @@ expected = [
     "delegate_task", "t3_thread_launch", "create_threads",
     "mcp__t3-code__delegate_task", "mcp__t3-code__t3_thread_launch", "mcp__t3-code__create_threads",
     "mcp_t3-code_delegate_task", "mcp_t3-code_t3_thread_launch", "mcp_t3-code_create_threads",
+    "mcp_t3_code_delegate_task", "mcp_t3_code_t3_thread_launch", "mcp_t3_code_create_threads",
     "t3-code:delegate_task", "t3-code:t3_thread_launch", "t3-code:create_threads",
 ]
 for phase in ("PreToolUse", "PostToolUse"):
@@ -173,11 +174,15 @@ for phase in ("PreToolUse", "PostToolUse"):
             sys.exit(1)
 PY
 
-# Non-spawn call_mcp_tool calls allow immediately without prompting
-agy_pre "call_mcp_tool t3_thread_read allowed" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"t3_thread_read","Arguments":{"threadId":"t1"}}}}' allow
-agy_pre "call_mcp_tool t3_project_list allowed" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"t3_project_list","Arguments":{}}}}' allow
-agy_pre "call_mcp_tool orchestrator_capabilities allowed" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"orchestrator_capabilities","Arguments":{}}}}' allow
-agy_pre "call_mcp_tool other MCP server allowed" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"github","ToolName":"delegate_task","Arguments":{}}}}' allow
+# Non-spawn call_mcp_tool calls hand back to Antigravity ("ask"), never "allow"
+agy_pre "call_mcp_tool t3_thread_read asks (never auto-allows)" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"t3_thread_read","Arguments":{"threadId":"t1"}}}}' ask
+agy_pre "call_mcp_tool t3_project_list asks" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"t3_project_list","Arguments":{}}}}' ask
+agy_pre "call_mcp_tool orchestrator_capabilities asks" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"orchestrator_capabilities","Arguments":{}}}}' ask
+agy_pre "call_mcp_tool schedule_task asks" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"schedule_task","Arguments":{}}}}' ask
+agy_pre "call_mcp_tool github create_pull_request asks" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"github","ToolName":"create_pull_request","Arguments":{}}}}' ask
+agy_pre "call_mcp_tool aliased server delegate_task force-asks" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3code","ToolName":"delegate_task","Arguments":{"task":"no tag"}}}}' force_ask
+agy_pre "call_mcp_tool other server delegate_task force-asks" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"github","ToolName":"delegate_task","Arguments":{}}}}' force_ask
+agy_pre "call_mcp_tool prefixed ToolName without plan force-asks" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"mcp__t3-code__delegate_task","Arguments":{"task":"no tag"}}}}' force_ask
 agy_pre "call_mcp_tool missing ToolName force-asks" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code"}}}' force_ask
 agy_pre "call_mcp_tool missing ServerName force-asks" '{"toolCall":{"name":"call_mcp_tool","args":{"ToolName":"t3_thread_read"}}}' force_ask
 
@@ -212,10 +217,12 @@ agy_pre "call_mcp_tool t3_thread_launch wrong modelSelection.model force-asks" "
 # Direct and prefixed T3 tool names in Antigravity
 T3_DIRECT='{"toolCall":{"name":"mcp__t3-code__delegate_task","args":{"task":"[plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}}}'
 T3_SINGLE_PREFIX='{"toolCall":{"name":"mcp_t3-code_delegate_task","args":{"task":"[plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}}}'
+T3_UNDERSCORE_PREFIX='{"toolCall":{"name":"mcp_t3_code_delegate_task","args":{"task":"[plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}}}'
 T3_COLON_PREFIX='{"toolCall":{"name":"t3-code:delegate_task","args":{"task":"[plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}}}'
 T3_BARE='{"toolCall":{"name":"delegate_task","args":{"task":"[plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}}}'
 agy_pre "Antigravity mcp__t3-code__delegate_task approved allowed" "$T3_DIRECT" allow
 agy_pre "Antigravity mcp_t3-code_delegate_task approved allowed" "$T3_SINGLE_PREFIX" allow
+agy_pre "Antigravity mcp_t3_code_delegate_task approved allowed" "$T3_UNDERSCORE_PREFIX" allow
 agy_pre "Antigravity t3-code:delegate_task approved allowed" "$T3_COLON_PREFIX" allow
 agy_pre "Antigravity bare delegate_task approved allowed" "$T3_BARE" allow
 agy_pre "Antigravity bare delegate_task without plan force-asks" '{"toolCall":{"name":"delegate_task","args":{"task":"no tag"}}}' force_ask
