@@ -13,6 +13,7 @@ Validates:
    The field-kit root shipped that for two weeks and nobody noticed, because
    the reference resolved on disk and the earlier checks only ask that.
 """
+import argparse
 import os
 import re
 import sys
@@ -144,7 +145,17 @@ def check_global_links() -> int:
     return bad
 
 
-def main():
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Verify repo instruction files, CLAUDE.md pointers, and global links."
+    )
+    parser.add_argument(
+        "--repo-only",
+        action="store_true",
+        help="skip global home link checks (for CI runners without ~/.claude or ~/.gemini)",
+    )
+    args = parser.parse_args(argv)
+
     total_bad = 0
     checked = 0
     for doc in INSTRUCTION_FILES:
@@ -153,7 +164,8 @@ def main():
             checked += 1
     for doc in POINTER_FILES:
         total_bad += check_pointer(doc)
-    total_bad += check_global_links()
+    if not args.repo_only:
+        total_bad += check_global_links()
 
     if total_bad:
         return 1

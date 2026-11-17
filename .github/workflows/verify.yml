@@ -28,8 +28,25 @@ jobs:
       - name: the core library suite passes
         run: bin/check-core
       - name: every instruction file resolves and every CLAUDE.md imports its AGENTS.md
-        run: bin/check-agent-rules
+        run: bin/check-agent-rules --repo-only
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: cache pip and fastembed model
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ${{ runner.temp }}/fastembed_cache
+          key: ${{ runner.os }}-vault-py312-${{ hashFiles('.github/workflows/verify.yml', 'plugins/vault/pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-vault-py312-
+      - name: install vault test dependencies
+        run: python -m pip install --upgrade pip && python -m pip install pyyaml numpy networkx fastembed pygments sympy pytest
       - name: the vault test suite passes
+        env:
+          FASTEMBED_CACHE_PATH: ${{ runner.temp }}/fastembed_cache
+          TZ: Europe/Berlin
         run: bin/check-vault
   stamp:
     runs-on: ubuntu-latest
@@ -48,7 +65,8 @@ jobs:
           cd "$RUNNER_TEMP/stamped"
           test -x .agent-guard/deny-dangerous.sh || {
             echo "stamped project has no executable guard staged" >&2; exit 1; }
-          echo '{"tool_input":{"command":"rm -rf /"}}' | .agent-guard/deny-dangerous.sh; rc=$?
+          rc=0
+          echo '{"tool_input":{"command":"rm -rf /"}}' | .agent-guard/deny-dangerous.sh || rc=$?
           if [ "$rc" -ne 2 ]; then
             echo "guard did not block rm -rf / (exit $rc, expected 2)" >&2; exit 1
           fi

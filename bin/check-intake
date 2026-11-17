@@ -24,7 +24,7 @@ LEDGER = Path("plugins/shelf/PROMOTED.md")
 SHELF = "plugins/shelf"
 MAX_SKILL_LINES = 150
 MAX_SKILL_BYTES = 512 * 1024
-DEFAULT_BASES = ("origin/master", "master")
+DEFAULT_BASES = ("origin/main", "main")
 
 SKILL_RE = re.compile(r"^(plugins/[^/]+/skills/[^/]+)/SKILL\.md$")
 PLUGIN_RE = re.compile(r"^(plugins/[^/]+)/\.claude-plugin/plugin\.json$")
@@ -124,7 +124,7 @@ def check(root: Path, base: str | None) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--base", help="git ref to compare against (default: origin/master, then master)")
+    parser.add_argument("--base", help="git ref to compare against (default: origin/main, then main)")
     args = parser.parse_args()
     errors = check(ROOT, args.base)
     for e in errors:

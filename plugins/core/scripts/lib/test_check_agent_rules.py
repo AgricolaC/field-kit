@@ -2,16 +2,22 @@
 imports bin/sync-vault-scripts, so the tests exercise the real script."""
 import importlib.machinery
 import importlib.util
+import io
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
+BIN_PATH = REPO_ROOT / "bin" / "check-agent-rules"
 
 
 def load_script():
-    bin_path = REPO_ROOT / "bin" / "check-agent-rules"
-    loader = importlib.machinery.SourceFileLoader("check_agent_rules", str(bin_path))
+    loader = importlib.machinery.SourceFileLoader("check_agent_rules", str(BIN_PATH))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
@@ -67,6 +73,52 @@ class PointerCheckTest(unittest.TestCase):
 
     def test_missing_claude_md_passes(self):
         self.assertEqual(self.mod.check_pointer(self.root / "CLAUDE.md"), 0)
+
+
+class RepoOnlyFlagTest(unittest.TestCase):
+    def setUp(self):
+        self.mod = load_script()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.empty_home = Path(self.tmp.name) / "home"
+        self.empty_home.mkdir()
+
+    def test_default_cli_fails_when_global_links_are_missing(self):
+        env = os.environ.copy()
+        env["FIELD_KIT_HOME"] = str(self.empty_home)
+        result = subprocess.run(
+            [sys.executable, str(BIN_PATH)],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("global link:", result.stderr)
+
+    def test_repo_only_cli_passes_without_global_links(self):
+        env = os.environ.copy()
+        env["FIELD_KIT_HOME"] = str(self.empty_home)
+        result = subprocess.run(
+            [sys.executable, str(BIN_PATH), "--repo-only"],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("verified clean", result.stdout)
+
+    def test_repo_only_still_fails_on_broken_pointer_and_skips_global_check(self):
+        bad_repo = Path(self.tmp.name) / "repo"
+        bad_repo.mkdir()
+        (bad_repo / "AGENTS.md").write_text("# repo\n")
+        (bad_repo / "CLAUDE.md").write_text("See AGENTS.md.\n")
+        with patch.object(self.mod, "INSTRUCTION_FILES", [bad_repo / "AGENTS.md", bad_repo / "CLAUDE.md"]), \
+             patch.object(self.mod, "POINTER_FILES", [bad_repo / "CLAUDE.md"]), \
+             patch.object(self.mod, "check_global_links", side_effect=AssertionError("must not check global links")), \
+             redirect_stdout(io.StringIO()), \
+             redirect_stderr(io.StringIO()):
+            rc = self.mod.main(["--repo-only"])
+        self.assertEqual(rc, 1)
 
 
 if __name__ == "__main__":

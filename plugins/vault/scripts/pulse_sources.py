@@ -226,8 +226,11 @@ def sample(config):
     """
     if threading.current_thread() is not threading.main_thread():
         raise RuntimeError('frontmost sampling must run on the main thread')
-    # AppKit is optional; no model/package installation happens in this adapter.
-    from AppKit import NSDate, NSRunLoop, NSWorkspace
+    # AppKit is optional (macOS-only); no model/package installation happens in this adapter.
+    try:
+        from AppKit import NSDate, NSRunLoop, NSWorkspace
+    except ImportError:
+        raise
     with _autorelease_pool():
         NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(RUN_LOOP_PUMP_SECONDS))
         app = NSWorkspace.sharedWorkspace().frontmostApplication()
