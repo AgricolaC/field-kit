@@ -31,7 +31,8 @@ MIN_SLEEP_SECONDS = 4 * 3600
 GAP_CLOSE_REASONS = ('idle', 'sleep')  # a daemon outage ('shutdown') is not operator sleep
 
 TABLES = ('heartbeat_spans', 'inferred_domains', 'power_events', 'point_events',
-          'voice_dumps', 'nudge_events', 'rationalization_ledger', 'question_bank', 'debrief_metrics')
+          'voice_dumps', 'nudge_events', 'rationalization_ledger', 'question_bank', 'debrief_metrics',
+          'voice_sessions')
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS heartbeat_spans (
  id INTEGER PRIMARY KEY, bundle_id TEXT NOT NULL, app_name TEXT NOT NULL,
@@ -74,6 +75,11 @@ CREATE TABLE IF NOT EXISTS question_bank (
 CREATE TABLE IF NOT EXISTS debrief_metrics (
  waking_day TEXT PRIMARY KEY, passes_to_freeze INTEGER NOT NULL, duration_seconds INTEGER,
  contradictions_surfaced INTEGER NOT NULL, frozen_ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS voice_sessions (
+ id INTEGER PRIMARY KEY, waking_day TEXT NOT NULL, surface TEXT NOT NULL,
+ voice TEXT NOT NULL, peak_level INTEGER NOT NULL, fun INTEGER,
+ flags INTEGER NOT NULL DEFAULT 0, praise INTEGER NOT NULL DEFAULT 0,
+ cast_offered TEXT, cast_rank INTEGER, created_ts INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS pulse_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
@@ -116,12 +122,12 @@ def initialize(vault):
     path.parent.mkdir(parents=True, exist_ok=True)
     with contextlib.closing(sqlite3.connect(path)) as db:
         version = db.execute('PRAGMA user_version').fetchone()[0]
-        if version > 1:
+        if version > 2:
             raise ValueError(f'Unsupported activity schema version: {version}')
         db.execute('PRAGMA journal_mode=WAL')
         db.execute('PRAGMA foreign_keys=ON')
         db.executescript(SCHEMA)
-        db.execute('PRAGMA user_version=1')
+        db.execute('PRAGMA user_version=2')
         db.commit()
     path.chmod(0o600)
 

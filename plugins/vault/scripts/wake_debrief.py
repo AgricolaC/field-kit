@@ -319,6 +319,174 @@ def freeze_metric(vault, day, passes, duration_seconds, contradictions, timestam
                    (day,passes,duration_seconds,contradictions,timestamp))
 
 
+VOICE_SURFACES = ('wake', 'weekly', 'reentry', 'summon')
+VOICE_SLUG = re.compile(r'^[a-z0-9]+(-[a-z0-9]+)*$')   # e.g. abi, future-berk, plain
+VOICE_MIN_SESSIONS = 5   # uncalibrated default; free parameter (spec §8)
+
+
+def _valid_slug(value):
+    return isinstance(value, str) and bool(VOICE_SLUG.fullmatch(value))
+
+
+def _is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def voice_session(vault, day, surface, voice, peak_level, fun, flags, praise,
+                  cast_offered, cast_rank, timestamp) -> int:
+    dt.date.fromisoformat(day)
+    if surface not in VOICE_SURFACES:
+        raise ValueError(f'Unknown voice surface: {surface}')
+    if not _valid_slug(voice):
+        raise ValueError(f'Invalid voice slug: {voice!r}')
+    if not _is_int(peak_level) or not (0 <= peak_level <= 3):
+        raise ValueError(f'peak_level must be in 0..3, got {peak_level!r}')
+    if voice == 'plain' and peak_level != 0:
+        raise ValueError('plain sessions require peak_level == 0')
+    if fun is not None and (not _is_int(fun) or not (1 <= fun <= 5)):
+        raise ValueError(f'fun must be None or in 1..5, got {fun!r}')
+    if not _is_int(flags) or flags < 0:
+        raise ValueError(f'flags must be >= 0, got {flags!r}')
+    if surface == 'summon':
+        if cast_offered is not None or cast_rank is not None:
+            raise ValueError('summon sessions require cast_offered and cast_rank to be None')
+        cast_json = None
+    elif voice == 'plain' and cast_offered is None and cast_rank is None:
+        cast_json = None
+    else:
+        if cast_offered is None or cast_rank is None:
+            raise ValueError(f'{surface} sessions require both cast_offered and cast_rank')
+        if (not isinstance(cast_offered, (list, tuple)) or not (1 <= len(cast_offered) <= 3)
+                or not all(_valid_slug(s) and s != 'plain' for s in cast_offered)
+                or len(set(cast_offered)) != len(cast_offered)):
+            raise ValueError('cast_offered must be 1 to 3 distinct voice slugs, never plain')
+        if not _is_int(cast_rank) or not (0 <= cast_rank <= len(cast_offered)):
+            raise ValueError(f'cast_rank must be in 0..{len(cast_offered)}, got {cast_rank!r}')
+        if cast_rank == 0 and voice in cast_offered:
+            raise ValueError('cast_rank 0 requires voice not in cast_offered')
+        if 1 <= cast_rank <= len(cast_offered) and cast_offered[cast_rank - 1] != voice:
+            raise ValueError(f'cast_rank {cast_rank} requires cast_offered[{cast_rank - 1}] == {voice!r}')
+        cast_json = json.dumps(list(cast_offered))
+    calibrated = _calibrated_voices(vault)
+    if voice != 'plain' and voice not in calibrated:
+        raise ValueError(f'Voice {voice!r} is not a calibrated persona in 90_Meta/Voices/')
+    uncalibrated = [s for s in (cast_offered or []) if s not in calibrated]
+    if uncalibrated:
+        raise ValueError(f'cast_offered holds voices that are not calibrated: {uncalibrated}')
+    praise_val = 1 if praise else 0
+    with store.writer(vault) as db:
+        return db.execute(
+            'INSERT INTO voice_sessions(waking_day,surface,voice,peak_level,fun,flags,praise,cast_offered,cast_rank,created_ts) '
+            'VALUES(?,?,?,?,?,?,?,?,?,?)',
+            (day, surface, voice, peak_level, fun, flags, praise_val, cast_json, cast_rank, timestamp),
+        ).lastrowid
+
+
+def _read_cast(vault):
+    from frontmatter import parse_note_header
+    voices_dir = Path(vault) / '90_Meta' / 'Voices'
+    if not voices_dir.is_dir():
+        return [], []
+    cast = []
+    cast_errors = []
+    for path in sorted(voices_dir.glob('*.md')):
+        try:
+            hdr = parse_note_header(path)
+        except OSError as exc:
+            cast_errors.append({'file': path.name, 'error': str(exc)})
+            continue
+        if hdr.body_offset == 0 or not hdr.raw_frontmatter.strip():
+            cast_errors.append({'file': path.name, 'error': 'missing or unclosed frontmatter'})
+            continue
+        try:
+            fm = yaml.safe_load(hdr.raw_frontmatter)
+        except yaml.YAMLError as exc:
+            cast_errors.append({'file': path.name, 'error': f'malformed YAML frontmatter: {exc}'})
+            continue
+        if not isinstance(fm, dict):
+            cast_errors.append({'file': path.name, 'error': 'frontmatter must be a mapping'})
+            continue
+        voice = fm.get('voice')
+        status = fm.get('status')
+        surfaces = fm.get('surfaces')
+        if not _valid_slug(voice) or voice == 'plain':
+            cast_errors.append({'file': path.name, 'error': f'invalid or missing voice slug: {voice!r}'})
+            continue
+        if not isinstance(status, str) or not status.strip():
+            cast_errors.append({'file': path.name, 'error': f'invalid or missing status: {status!r}'})
+            continue
+        if surfaces is None:
+            surfaces_list = []
+        elif isinstance(surfaces, list) and all(isinstance(s, str) for s in surfaces):
+            surfaces_list = surfaces
+        else:
+            cast_errors.append({'file': path.name, 'error': 'surfaces must be a list of strings'})
+            continue
+        fit = fm.get('fit')
+        if fit is not None and (not isinstance(fit, str) or '\n' in fit.strip()):
+            cast_errors.append({'file': path.name, 'error': 'fit must be a one-line string'})
+            continue
+        cast.append({'voice': voice, 'status': status, 'surfaces': surfaces_list,
+                     'fit': fit.strip() if isinstance(fit, str) else None})
+    cast.sort(key=lambda entry: entry['voice'])
+    return cast, cast_errors
+
+
+def _calibrated_voices(vault):
+    cast, _ = _read_cast(vault)
+    return {entry['voice'] for entry in cast if entry['status'] == 'calibrated'}
+
+
+def voice_summary(vault, min_sessions=VOICE_MIN_SESSIONS) -> dict:
+    if not _is_int(min_sessions) or min_sessions < 1:
+        raise ValueError(f'min_sessions must be >= 1, got {min_sessions!r}')
+    data = store.snapshot(vault)
+    rows = data['voice_sessions']
+    passes_by_day = {r['waking_day']: r['passes_to_freeze'] for r in data['debrief_metrics']}
+    cast_rank = {str(i): 0 for i in range(4)}
+    grouped = {}
+    for r in rows:
+        if r['cast_rank'] is not None:
+            key = str(r['cast_rank'])
+            if key in cast_rank:
+                cast_rank[key] += 1
+        grouped.setdefault(r['voice'], []).append(r)
+    voices = {}
+    for voice in sorted(grouped):
+        vrows = grouped[voice]
+        sessions = len(vrows)
+        funs = [r['fun'] for r in vrows if r['fun'] is not None]
+        passes = [passes_by_day[r['waking_day']] for r in vrows
+                  if r['surface'] == 'wake' and r['waking_day'] in passes_by_day]
+        flags_total = sum(r['flags'] for r in vrows)
+        flagged_sessions = sum(1 for r in vrows if r['flags'] > 0)
+        if sessions < min_sessions:
+            voices[voice] = {
+                'sessions': sessions,
+                'fun_n': len(funs),
+                'mean_fun': None,
+                'passes_n': len(passes),
+                'mean_passes_to_freeze': None,
+                'flags': flags_total,
+                'flag_rate': None,
+                'reason': 'too few sessions',
+            }
+        else:
+            voices[voice] = {
+                'sessions': sessions,
+                'fun_n': len(funs),
+                'mean_fun': round(sum(funs) / len(funs), 2) if funs else None,
+                'passes_n': len(passes),
+                'mean_passes_to_freeze': round(sum(passes) / len(passes), 2) if passes else None,
+                'flags': flags_total,
+                'flag_rate': round(flagged_sessions / sessions, 2),
+                'reason': None,
+            }
+    cast, cast_errors = _read_cast(vault)
+    return {'min_sessions': min_sessions, 'voices': voices, 'cast_rank': cast_rank,
+            'cast': cast, 'cast_errors': cast_errors}
+
+
 VOICE_ISSUE_KINDS = ('quarantined_update', 'voice_failed', 'voice_empty', 'transcription_unavailable')
 
 
@@ -340,7 +508,7 @@ def ack_voice_issues(vault, timestamp, kind=None, issue_id=None):
 
 
 def add_arguments(parser):
-    parser.add_argument('action',choices=('prefill','prefill-write','rest','confirm-voice','rationalize','confirm-rationalization','question','resolve-question','freeze-metric','memory','ack-voice-issues'))
+    parser.add_argument('action',choices=('prefill','prefill-write','rest','confirm-voice','rationalize','confirm-rationalization','question','resolve-question','freeze-metric','memory','ack-voice-issues','voice-session','voices'))
     parser.add_argument('--date',default=dt.date.today().isoformat())
     parser.add_argument('--at',type=int,help='Unix timestamp, default now')
     parser.add_argument('--id',type=int)
@@ -355,6 +523,15 @@ def add_arguments(parser):
     parser.add_argument('--duration-seconds',type=int)
     parser.add_argument('--contradictions',type=int,default=0)
     parser.add_argument('--phase',choices=('wake','midday'),default='wake')
+    parser.add_argument('--surface',help='Voice surface: '+', '.join(VOICE_SURFACES))
+    parser.add_argument('--voice')
+    parser.add_argument('--peak-level',type=int)
+    parser.add_argument('--fun',type=int)
+    parser.add_argument('--flags',type=int,default=0)
+    parser.add_argument('--praise',action='store_true')
+    parser.add_argument('--cast-offered',help='Comma-separated list of 1 to 3 offered voice slugs')
+    parser.add_argument('--cast-rank',type=int)
+    parser.add_argument('--min-sessions',type=int,default=VOICE_MIN_SESSIONS)
 
 
 def command(vault, args):
@@ -391,7 +568,14 @@ def command(vault, args):
         if args.passes is None:
             raise ValueError('Passes to freeze required')
         freeze_metric(vault,day,args.passes,args.duration_seconds,args.contradictions,timestamp)
+    elif action == 'voice-session':
+        if args.surface is None or args.voice is None or args.peak_level is None:
+            raise ValueError('voice-session requires --surface, --voice and --peak-level')
+        cast_offered = None if args.cast_offered is None else [s.strip() for s in args.cast_offered.split(',')]
+        result['id'] = voice_session(vault,day,args.surface,args.voice,args.peak_level,args.fun,args.flags,args.praise,cast_offered,args.cast_rank,timestamp)
+    elif action == 'voices':
+        result['voices'] = voice_summary(vault,min_sessions=args.min_sessions)
     else:
         data = store.snapshot(vault)
-        result['memory'] = {key:data[key] for key in ('rationalization_ledger','question_bank','debrief_metrics')}
+        result['memory'] = {key:data[key] for key in ('rationalization_ledger','question_bank','debrief_metrics','voice_sessions')}
     return result
