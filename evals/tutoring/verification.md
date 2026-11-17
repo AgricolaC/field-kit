@@ -25,3 +25,7 @@
 ## Not established
 
 No independent model runs, controlled baseline/candidate comparison, learner-outcome study, or measured improvement. No claim that this constitutes a comprehensive state-of-the-art literature review. The snapshot diff was reviewed; field-kit has no Git metadata, so no commit/PR was created. The full vault engine suite was not run for this documentation-only change.
+
+## Candidate run — 2026-11-17
+
+The 8 cases were run once under the current policy. Responses came from gemini-4-hydrogen (high); claude-opus-5.5 scored them. Result: 6 pass, 1 fail (novice-orientation: spatial prediction is not contrasted with forecasting), 1 with multi-turn follow-through unscored (productive-attempt). Details and limits are in `runs/2026-11-17-candidate/scores.md`. There was no baseline (the pre-edit snapshot is gone), so no improvement is established.

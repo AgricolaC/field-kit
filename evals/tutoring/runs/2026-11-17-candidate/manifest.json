@@ -1,0 +1,22 @@
+{
+  "corpus_sha256": "c2af5ee54aedc583807835397211429154082b7423505d2b44d85c5a437bc556",
+  "model": "gemini-4-hydrogen",
+  "thinking_level": "high",
+  "policy_sha256": {
+    "/Users/berkcalisir/dev/field-kit/plugins/vault/skills/learn/SKILL.md": "e3f0d73a1435e91eb3126040b14d23e5a4a4bf7c87e974d5a150fd5c5d695c73",
+    "/Users/berkcalisir/dev/field-kit/plugins/vault/skills/learn/playbooks/tutor.md": "fba3e3b02699c842e23e3b42cf29483c8069903d0acf00ae5b24faa41f462417",
+    "/Users/berkcalisir/Vaults/Obsidian Vault/90_Meta/Study Policy.md": "513410583143faf90470e21ff9d1ef4a9c23fc59aafa72ab79fbbdf319fb5b17"
+  },
+  "date": "2026-11-17",
+  "cases": [
+    "novice-orientation",
+    "strict-repair",
+    "example-bridge",
+    "batch-independent",
+    "deadline-override",
+    "assistance-vs-retention",
+    "productive-attempt",
+    "universal-method"
+  ],
+  "notes": "Generated all 8 independent first-turn tutor responses without reading required/forbidden criteria in cases.json, without running vault scripts, and without modifying any policy or corpus files. Each response includes the one-line model-tier mismatch note required by SKILL.md \u00a73.7."
+}
