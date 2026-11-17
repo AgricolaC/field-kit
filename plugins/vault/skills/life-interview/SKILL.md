@@ -12,7 +12,7 @@ The operator supplies lived context and sovereign effort scores. Code supplies m
 
 ## Routing and evidence
 
-A greeting starts the wake flow. “Let's debrief” starts the substantive debrief when the operator is awake and clear. At bedtime, capture a short voice/text dump, with zero follow-up questions; leave yesterday's note active until the next wake interview. Do not start a fatigued night interrogation.
+A greeting starts the wake flow. "Let's debrief" starts the substantive debrief when the operator is awake and clear. At bedtime, capture a short voice/text dump, with zero follow-up questions; leave yesterday's note active until the next wake interview. Do not start a fatigued night interrogation.
 
 Before Turn 1, silently:
 
@@ -25,9 +25,13 @@ If the session's model or effort differs from the `vault:life-interview` row in 
 
 Compiler output stays bounded; inspect cited local records for detail. Fetch T3 threads only on demand; read any thread you cite. Never infer a thread's work from its title.
 
+## Turn 0: Casting Prompt
+
+For wake, weekly, and reentry sessions, skip this step entirely when `90_Meta/Voices/` is absent. Otherwise run `understory_cli.py debrief voices --json`, then follow [references/voice-contract.md](references/voice-contract.md). Night capture keeps zero questions. A voice summoned by name in another chat skips Turn 0.
+
 ## Turn 1: Contradiction-first opening
 
-Open directly with the highest-ranked **Contradiction**, its concrete evidence and the missing context that could explain it. No greeting or generic “how are you?” preamble. For example: “{observed_build_span} preceded {first_study_evidence}. Your rule puts problems first. What happened between {wake} and {first_work}?”
+Open directly with the highest-ranked **Contradiction**, its concrete evidence and the missing context that could explain it, delivered in the chosen voice under [references/voice-contract.md](references/voice-contract.md). A generic "how are you?" opener stays banned. For example: "{observed_build_span} preceded {first_study_evidence}. Your rule puts problems first. What happened between {wake} and {first_work}?"
 
 If no contradiction is supported, state the specific evidence gap and present the draft. Do not invent a mismatch. Challenge recurring excuses against confirmed counter-evidence, without moral scores or flattery. Distinguish an intended `study-output` from a claimed completed output; record completion only after the operator says it happened.
 
@@ -38,10 +42,10 @@ Present one compact draft of yesterday's record for correction, targeting **pass
 - Deterministic prefill: `wake-time`, `sleep-time`, `sleep-duration-hours`, `study-minutes`, `deep-focus`, `sleep-anchor`, `cannabis-doses`. Unobserved values are `null`. Wake and sleep come only from Awake/Sleep taps or Berk's statement; a Mac sleep, wake or idle gap never sets them. When Berk states a time ("I slept at 02:40, woke at 10:15"), record it with `understory_cli.py point --kind sleep --at …` and `--kind awake --at …` before prefill, then prefill. `cannabis-doses` is the count of Joint taps, written only when at least one exists; ask when none was tapped.
 - Span-derived `actuals: {deep, build, retrieval, maintenance}` with citations. Retrieval uses `effective_minutes`, preserves raw review latency, and exposes `capped_reviews_count`. Deep/Build/Maintenance are drafts based on Heartbeat Spans, folder edits, explicitly inferred domains, and paired off-PC Point Events. Merge overlapping intervals per container. Unsupported time stays unsourced. Ask who generated the key step before treating agent-assisted time as Deep work.
 - Habit Tetrad and care flags: ask only for facts missing from the draft. Unknown is not false.
-- Six effort dimensions from `90_Meta/Catholic Effort Telemetry Rubric.md`: a proposed baseline with one-sentence evidence only where supported; otherwise ask. Final scores (1–10) and proofs are **100% operator-sovereign**. Sensors never clamp, calculate, or override them.
+- Six effort dimensions from `90_Meta/Catholic Effort Telemetry Rubric.md`: a proposed baseline with one-sentence evidence only where supported; otherwise ask. Final scores (1-10) and proofs are **100% operator-sovereign**. Sensors never clamp, calculate, or override them.
 - Accomplishments, friction, unexpected encounters, and tomorrow's single result. Keep an encounter as a linked journal line; source extraction and concept formation are separate work.
 
-Apply the operator's correction once, retain source citations, then set that reviewed note's `status: frozen`. Do not freeze without a human pass. Record machine metrics with `understory_cli.py debrief freeze-metric --date YYYY-MM-DD --passes N --duration-seconds N --contradictions N --json`; passes and timestamps stay only in `.understory/activity.sqlite`, never in note markdown.
+Apply the operator's correction once, retain source citations, ask for one skippable fun score (1-5) when `90_Meta/Voices/` exists, then set that reviewed note's `status: frozen`. Do not freeze without a human pass. Record machine metrics with `understory_cli.py debrief freeze-metric --date YYYY-MM-DD --passes N --duration-seconds N --contradictions N --json`, and when `90_Meta/Voices/` exists record `understory_cli.py debrief voice-session --date D --surface wake --voice V --peak-level N [--fun N] [--flags N] [--praise] --cast-offered a,b,c --cast-rank N --json` (weekly and reentry record at session end with their own `--surface`); passes, fun scores, and timestamps stay only in `.understory/activity.sqlite`, never in note markdown.
 
 Capture today's one `study-output:` and Retrieval `study-budget:`. Retire morning capacity arithmetic and planned/actual ratios. Existing historical capacity fields remain readable. Use the study planner for Retrieval intent rather than forecasting the whole day: `study-budget:` is a ceiling, and the plan's minutes come from the median size of recent sessions, delivered as value-first blocks of about 20 items that the operator may stop after at any block boundary. Read yesterday's study numbers (reviews, items by kind, minutes) from `study_cli.py day --date D --json`; a note never holds a review count (the daily-note `fsrs-cards` field is retired).
 
@@ -74,4 +78,4 @@ Load one lens only when its question is live:
 - [Little](references/lenses/little-personal-projects/index.md): active pursuit cap and cross-impact.
 - [Newport](references/lenses/newport-slow-productivity/index.md): fewer commitments and a sustainable pace.
 - [Meadows](references/lenses/meadows-systems-dynamics/index.md): stocks, delays and feedback.
-- [Deci–Ryan](references/lenses/deci-ryan-self-determination/index.md): autonomy, competence and relatedness.
+- [Deci-Ryan](references/lenses/deci-ryan-self-determination/index.md): autonomy, competence and relatedness.
