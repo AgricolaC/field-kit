@@ -325,7 +325,7 @@ VOICE_MIN_SESSIONS = 5   # uncalibrated default; free parameter (spec §8)
 
 
 def _valid_slug(value):
-    return isinstance(value, str) and '\n' not in value and bool(VOICE_SLUG.fullmatch(value))
+    return isinstance(value, str) and bool(VOICE_SLUG.fullmatch(value))
 
 
 def _is_int(value):
@@ -341,6 +341,8 @@ def voice_session(vault, day, surface, voice, peak_level, fun, flags, praise,
         raise ValueError(f'Invalid voice slug: {voice!r}')
     if not _is_int(peak_level) or not (0 <= peak_level <= 3):
         raise ValueError(f'peak_level must be in 0..3, got {peak_level!r}')
+    if voice == 'plain' and peak_level != 0:
+        raise ValueError('plain sessions require peak_level == 0')
     if fun is not None and (not _is_int(fun) or not (1 <= fun <= 5)):
         raise ValueError(f'fun must be None or in 1..5, got {fun!r}')
     if not _is_int(flags) or flags < 0:
@@ -349,17 +351,20 @@ def voice_session(vault, day, surface, voice, peak_level, fun, flags, praise,
         if cast_offered is not None or cast_rank is not None:
             raise ValueError('summon sessions require cast_offered and cast_rank to be None')
         cast_json = None
+    elif voice == 'plain' and cast_offered is None and cast_rank is None:
+        cast_json = None
     else:
         if cast_offered is None or cast_rank is None:
             raise ValueError(f'{surface} sessions require both cast_offered and cast_rank')
-        if (not isinstance(cast_offered, (list, tuple)) or len(cast_offered) != 3
-                or not all(_valid_slug(s) for s in cast_offered) or len(set(cast_offered)) != 3):
-            raise ValueError('cast_offered must be 3 distinct voice slugs')
-        if not _is_int(cast_rank) or not (0 <= cast_rank <= 3):
-            raise ValueError(f'cast_rank must be in 0..3, got {cast_rank!r}')
+        if (not isinstance(cast_offered, (list, tuple)) or not (1 <= len(cast_offered) <= 3)
+                or not all(_valid_slug(s) and s != 'plain' for s in cast_offered)
+                or len(set(cast_offered)) != len(cast_offered)):
+            raise ValueError('cast_offered must be 1 to 3 distinct voice slugs, never plain')
+        if not _is_int(cast_rank) or not (0 <= cast_rank <= len(cast_offered)):
+            raise ValueError(f'cast_rank must be in 0..{len(cast_offered)}, got {cast_rank!r}')
         if cast_rank == 0 and voice in cast_offered:
             raise ValueError('cast_rank 0 requires voice not in cast_offered')
-        if 1 <= cast_rank <= 3 and cast_offered[cast_rank - 1] != voice:
+        if 1 <= cast_rank <= len(cast_offered) and cast_offered[cast_rank - 1] != voice:
             raise ValueError(f'cast_rank {cast_rank} requires cast_offered[{cast_rank - 1}] == {voice!r}')
         cast_json = json.dumps(list(cast_offered))
     praise_val = 1 if praise else 0
@@ -369,6 +374,51 @@ def voice_session(vault, day, surface, voice, peak_level, fun, flags, praise,
             'VALUES(?,?,?,?,?,?,?,?,?,?)',
             (day, surface, voice, peak_level, fun, flags, praise_val, cast_json, cast_rank, timestamp),
         ).lastrowid
+
+
+def _read_cast(vault):
+    from frontmatter import parse_note_header
+    voices_dir = Path(vault) / '90_Meta' / 'Voices'
+    if not voices_dir.is_dir():
+        return [], []
+    cast = []
+    cast_errors = []
+    for path in sorted(voices_dir.glob('*.md')):
+        try:
+            hdr = parse_note_header(path)
+        except OSError as exc:
+            cast_errors.append({'file': path.name, 'error': str(exc)})
+            continue
+        if hdr.body_offset == 0 or not hdr.raw_frontmatter.strip():
+            cast_errors.append({'file': path.name, 'error': 'missing or unclosed frontmatter'})
+            continue
+        try:
+            fm = yaml.safe_load(hdr.raw_frontmatter)
+        except yaml.YAMLError as exc:
+            cast_errors.append({'file': path.name, 'error': f'malformed YAML frontmatter: {exc}'})
+            continue
+        if not isinstance(fm, dict):
+            cast_errors.append({'file': path.name, 'error': 'frontmatter must be a mapping'})
+            continue
+        voice = fm.get('voice')
+        status = fm.get('status')
+        surfaces = fm.get('surfaces')
+        if not _valid_slug(voice) or voice == 'plain':
+            cast_errors.append({'file': path.name, 'error': f'invalid or missing voice slug: {voice!r}'})
+            continue
+        if not isinstance(status, str) or not status.strip():
+            cast_errors.append({'file': path.name, 'error': f'invalid or missing status: {status!r}'})
+            continue
+        if surfaces is None:
+            surfaces_list = []
+        elif isinstance(surfaces, list) and all(isinstance(s, str) for s in surfaces):
+            surfaces_list = surfaces
+        else:
+            cast_errors.append({'file': path.name, 'error': 'surfaces must be a list of strings'})
+            continue
+        cast.append({'voice': voice, 'status': status, 'surfaces': surfaces_list})
+    cast.sort(key=lambda entry: entry['voice'])
+    return cast, cast_errors
 
 
 def voice_summary(vault, min_sessions=VOICE_MIN_SESSIONS) -> dict:
@@ -393,6 +443,7 @@ def voice_summary(vault, min_sessions=VOICE_MIN_SESSIONS) -> dict:
         passes = [passes_by_day[r['waking_day']] for r in vrows
                   if r['surface'] == 'wake' and r['waking_day'] in passes_by_day]
         flags_total = sum(r['flags'] for r in vrows)
+        flagged_sessions = sum(1 for r in vrows if r['flags'] > 0)
         if sessions < min_sessions:
             voices[voice] = {
                 'sessions': sessions,
@@ -412,10 +463,12 @@ def voice_summary(vault, min_sessions=VOICE_MIN_SESSIONS) -> dict:
                 'passes_n': len(passes),
                 'mean_passes_to_freeze': round(sum(passes) / len(passes), 2) if passes else None,
                 'flags': flags_total,
-                'flag_rate': round(flags_total / sessions, 2),
+                'flag_rate': round(flagged_sessions / sessions, 2),
                 'reason': None,
             }
-    return {'min_sessions': min_sessions, 'voices': voices, 'cast_rank': cast_rank}
+    cast, cast_errors = _read_cast(vault)
+    return {'min_sessions': min_sessions, 'voices': voices, 'cast_rank': cast_rank,
+            'cast': cast, 'cast_errors': cast_errors}
 
 
 VOICE_ISSUE_KINDS = ('quarantined_update', 'voice_failed', 'voice_empty', 'transcription_unavailable')
@@ -460,7 +513,7 @@ def add_arguments(parser):
     parser.add_argument('--fun',type=int)
     parser.add_argument('--flags',type=int,default=0)
     parser.add_argument('--praise',action='store_true')
-    parser.add_argument('--cast-offered',help='Comma-separated list of 3 offered voice slugs')
+    parser.add_argument('--cast-offered',help='Comma-separated list of 1 to 3 offered voice slugs')
     parser.add_argument('--cast-rank',type=int)
     parser.add_argument('--min-sessions',type=int,default=VOICE_MIN_SESSIONS)
 

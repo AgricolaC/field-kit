@@ -94,6 +94,8 @@ class VoiceSessionCliTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(out['voices']['voices'], {})
         self.assertEqual(out['voices']['cast_rank'], {'0': 0, '1': 0, '2': 0, '3': 0})
+        self.assertEqual(out['voices']['cast'], [])
+        self.assertEqual(out['voices']['cast_errors'], [])
         self.assertFalse((self.v / '.understory').exists())
 
     def test_voice_session_round_trips_through_voices_and_memory(self):
@@ -215,3 +217,116 @@ class VoiceSessionCliTests(unittest.TestCase):
         code, out = self.call('voices')
         self.assertEqual(code, 0, out)
         self.assertEqual(out['voices']['cast_rank'], {'0': 1, '1': 2, '2': 0, '3': 0})
+
+
+    def test_cast_offered_accepts_1_to_3_distinct_slugs_and_rejects_invalid(self):
+        store.initialize(self.v)
+        # 1 slug, rank 1
+        code, out = self.call(
+            'voice-session', '--date', '2026-11-12', '--surface', 'wake', '--voice', 'abi',
+            '--peak-level', '1', '--cast-offered', 'abi', '--cast-rank', '1',
+        )
+        self.assertEqual(code, 0, out)
+        # 2 slugs, rank 2
+        code, out = self.call(
+            'voice-session', '--date', '2026-11-13', '--surface', 'wake', '--voice', 'narrator',
+            '--peak-level', '1', '--cast-offered', 'abi,narrator', '--cast-rank', '2',
+        )
+        self.assertEqual(code, 0, out)
+        # rank 0 with write-in voice not in cast_offered
+        code, out = self.call(
+            'voice-session', '--date', '2026-11-14', '--surface', 'weekly', '--voice', 'future-berk',
+            '--peak-level', '2', '--cast-offered', 'abi,narrator', '--cast-rank', '0',
+        )
+        self.assertEqual(code, 0, out)
+        # rank 0 with plain and 1 offered voice
+        code, out = self.call(
+            'voice-session', '--date', '2026-11-15', '--surface', 'reentry', '--voice', 'plain',
+            '--peak-level', '0', '--cast-offered', 'abi', '--cast-rank', '0',
+        )
+        self.assertEqual(code, 0, out)
+
+        before_count = len(store.snapshot(self.v)['voice_sessions'])
+        invalid_casts = [
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'abi', '--peak-level', '1', '--cast-offered', '', '--cast-rank', '0'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'abi', '--peak-level', '1', '--cast-offered', 'abi,biographer,future-berk,narrator', '--cast-rank', '1'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'abi', '--peak-level', '1', '--cast-offered', 'abi,abi', '--cast-rank', '1'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'plain', '--peak-level', '0', '--cast-offered', 'abi,plain', '--cast-rank', '2'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'plain', '--peak-level', '0', '--cast-offered', 'plain', '--cast-rank', '0'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'abi', '--peak-level', '1', '--cast-offered', 'abi', '--cast-rank', '2'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'narrator', '--peak-level', '1', '--cast-offered', 'abi,narrator', '--cast-rank', '3'),
+        ]
+        for args in invalid_casts:
+            with self.subTest(args=args):
+                code, out = self.call(*args)
+                self.assertEqual(code, 1, out)
+                self.assertEqual(out['status'], 'fail')
+        self.assertEqual(len(store.snapshot(self.v)['voice_sessions']), before_count)
+
+    def test_plain_requires_level_zero_and_allows_uncast_on_non_summon(self):
+        store.initialize(self.v)
+        for surface, day in (('wake', '2026-11-12'), ('weekly', '2026-11-13'), ('reentry', '2026-11-14')):
+            code, out = self.call(
+                'voice-session', '--date', day, '--surface', surface,
+                '--voice', 'plain', '--peak-level', '0', '--fun', '3',
+            )
+            self.assertEqual(code, 0, out)
+        rows = store.snapshot(self.v)['voice_sessions']
+        self.assertEqual(len(rows), 3)
+        self.assertTrue(all(r['cast_offered'] is None and r['cast_rank'] is None for r in rows))
+
+        bad_plain = [
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'plain', '--peak-level', '1'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'plain', '--peak-level', '2', '--cast-offered', 'abi', '--cast-rank', '0'),
+            ('voice-session', '--date', DAY, '--surface', 'summon', '--voice', 'plain', '--peak-level', '1'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'plain', '--peak-level', '0', '--cast-offered', 'abi'),
+            ('voice-session', '--date', DAY, '--surface', 'wake', '--voice', 'plain', '--peak-level', '0', '--cast-rank', '0'),
+        ]
+        for args in bad_plain:
+            with self.subTest(args=args):
+                code, out = self.call(*args)
+                self.assertEqual(code, 1, out)
+                self.assertEqual(out['status'], 'fail')
+        self.assertEqual(len(store.snapshot(self.v)['voice_sessions']), 3)
+
+    def test_flag_rate_is_share_of_sessions_with_at_least_one_flag(self):
+        store.initialize(self.v)
+        self.assertEqual(self.call(
+            'voice-session', '--date', '2026-11-12', '--surface', 'wake', '--voice', 'abi',
+            '--peak-level', '1', '--flags', '3', '--cast-offered', 'abi', '--cast-rank', '1',
+        )[0], 0)
+        self.assertEqual(self.call(
+            'voice-session', '--date', '2026-11-13', '--surface', 'wake', '--voice', 'abi',
+            '--peak-level', '1', '--flags', '0', '--cast-offered', 'abi', '--cast-rank', '1',
+        )[0], 0)
+        code, out = self.call('voices', '--min-sessions', '1')
+        self.assertEqual(code, 0, out)
+        abi = out['voices']['voices']['abi']
+        self.assertEqual(abi['flags'], 3)
+        self.assertEqual(abi['flag_rate'], 0.5)
+        self.assertLessEqual(abi['flag_rate'], 1.0)
+
+    def test_voices_reads_cast_frontmatter_and_reports_malformed_in_cast_errors(self):
+        voices_dir = self.v / '90_Meta' / 'Voices'
+        voices_dir.mkdir(parents=True)
+        (voices_dir / 'Narrator.md').write_text(
+            '---\ntype: voice\nvoice: narrator\nsurfaces: [weekly]\nstatus: calibrated\n---\n# Narrator\nBody\n'
+        )
+        (voices_dir / 'Abi.md').write_text(
+            '---\ntype: voice\nvoice: abi\nsurfaces: [wake, weekly, reentry]\nstatus: draft\n---\n# Abi\n'
+        )
+        (voices_dir / 'BrokenYaml.md').write_text(
+            '---\nvoice: broken\nsurfaces: [wake\nstatus: draft\n---\n# Broken\n'
+        )
+        (voices_dir / 'NoFrontmatter.md').write_text('# Missing delimiters\n')
+        (voices_dir / 'MissingVoice.md').write_text('---\nstatus: draft\nsurfaces: [wake]\n---\n')
+
+        code, out = self.call('voices')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out['voices']['cast'], [
+            {'voice': 'abi', 'status': 'draft', 'surfaces': ['wake', 'weekly', 'reentry']},
+            {'voice': 'narrator', 'status': 'calibrated', 'surfaces': ['weekly']},
+        ])
+        error_files = {e['file'] for e in out['voices']['cast_errors']}
+        self.assertEqual(error_files, {'BrokenYaml.md', 'MissingVoice.md', 'NoFrontmatter.md'})
+        self.assertFalse((self.v / '.understory').exists())
