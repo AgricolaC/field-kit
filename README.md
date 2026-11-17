@@ -6,13 +6,13 @@ field-kit provides a zero-bloat agent cognition substrate, fail-closed safety gu
 
 ## Harnesses
 
-Capabilities and skills map across three active environments without runtime divergence:
+field-kit runs across two active harnesses from one clone:
 
-- **Claude Code**: Enabled via local directory marketplace (`plugins/<name>`).
-- **Codex**: Discovered via symlinked skill directories (`bin/setup-codex`) and `agents/openai.yaml`.
-- **Google Antigravity**: Discovered via global configuration injection and native skill discovery.
+- **Claude Code**: Loads the local marketplace plugins in `plugins/<name>` and the global rules from `~/.claude/CLAUDE.md`.
+- **Google Antigravity** (including T3 Code Antigravity homes): Loads field-kit as a global plugin in `~/.gemini/config/plugins/field-kit` (and `<T3 Antigravity home>/config/plugins/field-kit`), with global rules and `hooks.json` at the plugin root; agents read skills by path.
+- **Codex** (frozen): Not maintained (`bin/setup-codex` remains for reference; `bin/check-agent-rules` flags it for removal once `~/.codex/sessions` has no session newer than 30 days).
 
-All harnesses share the machine-wide fail-closed command guard (`plugins/core/hooks/deny-dangerous.sh`), blocking destructive shell commands, git bypasses (`--no-verify`), and runaway processes before they execute.
+`bin/setup-global` links the global rules and Antigravity plugin from the main clone. Both active harnesses share the machine-wide fail-closed command guard (`plugins/core/hooks/deny-dangerous.sh`) and sub-agent plan gate (`plugins/core/hooks/ask-subagent.sh`).
 
 ## Capability Domains (16 Plugins)
 
@@ -25,18 +25,18 @@ Skills compete for model attention on every turn. To preserve the context window
    - `meta` (ON): Agent skill authoring, harness auditing, and zero-dependency mechanism harvesting (`meta:cannibalize`).
 
 2. **Production Craft**:
-   - `web`: Modern web architecture, TypeScript, React, Next.js, and Web Security craft.
-   - `mobile`: Cross-platform mobile and desktop application craft (Tauri v2, touch, sleek UI).
+   - `web` (ON): Modern web architecture, TypeScript, React, Next.js, and Web Security craft.
+   - `mobile` (ON): Cross-platform mobile and desktop application craft (Tauri v2, touch, sleek UI).
    - `design` (ON): High-end aesthetics, Emil spring physics, and CSS animations.
-   - `seo`: Local entity SEO, Schema.org `@graph` engineering, and Next.js technical SEO audits.
-   - `studio`: Multimodal creative direction, cinematography pipelines, and production deck generation.
+   - `seo` (ON): Local entity SEO, Schema.org `@graph` engineering, and Next.js technical SEO audits.
+   - `studio` (ON): Multimodal creative direction, cinematography pipelines, and production deck generation.
 
 3. **Research & Computation**:
    - `research` (ON): Literature discovery (18 scholarly APIs), citation management, hypothesis tracking, and peer review.
-   - `science-math`: Symbolic algebra (`sympy`), Bayesian MCMC (`pymc`), time-series forecasting, and statistical modeling.
-   - `science-sim`: Network topology (`networkx`), discrete-event simulation (`simpy`), and PDE physics (`fluidsim`).
-   - `science-viz`: Publication figures (`matplotlib`, `seaborn`), LaTeX posters, schematics, and journal templates.
-   - `science-data`: Arrow dataframes (`polars`), out-of-core computing (`dask`), and chunked arrays (`zarr-python`).
+   - `science-math` (ON): Symbolic algebra (`sympy`), Bayesian MCMC (`pymc`), time-series forecasting, and statistical modeling.
+   - `science-sim` (ON): Network topology (`networkx`), discrete-event simulation (`simpy`), and PDE physics (`fluidsim`).
+   - `science-viz` (ON): Publication figures (`matplotlib`, `seaborn`), LaTeX posters, schematics, and journal templates.
+   - `science-data` (ON): Arrow dataframes (`polars`), out-of-core computing (`dask`), and chunked arrays (`zarr-python`).
 
 4. **Personal Knowledge**:
    - `vault` (ON): Unified Obsidian Knowledge Management & Agent Operations Toolkit: knowledge ingest, note taxonomy, and graph analysis.
@@ -54,7 +54,7 @@ When starting a new project from scratch, field-kit can interview a human and st
 
     bin/stamp.sh ../my-project
 
-A stamped project is completely standalone—it forks from the template at the moment of creation, never depends on field-kit, and never calls back.
+A stamped project is completely standalone: it forks from the template at the moment of creation, never depends on field-kit, and never calls back.
 
 ## Philosophy & Invariants
 
