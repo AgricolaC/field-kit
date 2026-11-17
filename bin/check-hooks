@@ -8,11 +8,13 @@ hole and nothing else.
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 REQUIRED_GUARDS = ("deny-dangerous.sh", "ask-subagent.sh")
+T3_SPAWN_TOOLS = ("delegate_task", "t3_thread_launch", "create_threads")
 
 
 def fail(msg):
@@ -30,6 +32,33 @@ def commands(node):
     elif isinstance(node, list):
         for item in node:
             yield from commands(item)
+
+
+def matchers_for(entries) -> list[str]:
+    return [entry["matcher"] for entry in entries if isinstance(entry, dict) and isinstance(entry.get("matcher"), str)]
+
+
+def check_subagent_parity(claude: dict, antigravity: dict) -> int:
+    """Both harnesses must gate T3 Code spawns on PreToolUse and PostToolUse."""
+    bad = 0
+    claude_hooks = claude.get("hooks", {})
+    agy_gate = antigravity.get("subagent-gate", {})
+    for phase in ("PreToolUse", "PostToolUse"):
+        claude_matchers = matchers_for(claude_hooks.get(phase, []))
+        for name in T3_SPAWN_TOOLS:
+            tool = f"mcp__t3-code__{name}"
+            if not any(re.fullmatch(m, tool) for m in claude_matchers):
+                bad += fail(f"Claude Code {phase} subagent-gate misses {tool}")
+        agy_matchers = matchers_for(agy_gate.get(phase, []))
+        agy_expected = ["call_mcp_tool"] + [
+            form
+            for name in T3_SPAWN_TOOLS
+            for form in (name, f"mcp__t3-code__{name}", f"mcp_t3-code_{name}", f"t3-code:{name}")
+        ]
+        for tool in agy_expected:
+            if not any(re.fullmatch(m, tool) for m in agy_matchers):
+                bad += fail(f"Antigravity {phase} subagent-gate misses {tool}")
+    return bad
 
 
 def main():
@@ -83,6 +112,7 @@ def main():
         for guard in REQUIRED_GUARDS:
             if guard not in text:
                 bad += fail(f"{harness} does not run {guard}; AGENTS.md promises it in every harness")
+    bad += check_subagent_parity(claude, antigravity)
 
     if bad:
         return 1

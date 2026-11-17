@@ -34,13 +34,18 @@ claude_pre() {
 
 claude_post() { printf '%s' "$1" | "$GATE" post >/dev/null 2>&1; }
 
-# Antigravity pre: expect the decision in $3.
+# Antigravity pre: expect the decision in $3 (and optional reason substring in $4).
 agy_pre() {
-  local label="$1" stdin_data="$2" expected="$3" rc=0 out decision
+  local label="$1" stdin_data="$2" expected="$3" needle="${4:-}" rc=0 out decision reason
   out=$(printf '%s' "$stdin_data" | "$GATE" antigravity 2>&1) || rc=$?
   [ "$rc" -eq 0 ] || { bad "$label" "rc=$rc out=$out"; return; }
   decision=$(printf '%s' "$out" | jq -r '.decision // empty' 2>/dev/null)
-  [ "$decision" = "$expected" ] && ok || bad "$label" "expected $expected, got: $out"
+  [ "$decision" = "$expected" ] || { bad "$label" "expected $expected, got: $out"; return; }
+  if [ -n "$needle" ]; then
+    reason=$(printf '%s' "$out" | jq -r '.reason // empty' 2>/dev/null)
+    [[ "$reason" == *"$needle"* ]] || { bad "$label" "reason lacks '$needle': $reason"; return; }
+  fi
+  ok
 }
 
 agy_post() { printf '%s' "$1" | "$GATE" antigravity post 2>/dev/null; }
@@ -147,6 +152,84 @@ agy_pre "define_subagent force-asks" '{"toolCall":{"name":"define_subagent","arg
 agy_pre "manage_subagents force-asks" '{"toolCall":{"name":"manage_subagents","args":{"Action":"kill"}}}' force_ask
 agy_pre "run_workflow force-asks" '{"toolCall":{"name":"run_workflow","args":{"Workflow":"x"}}}' force_ask
 grep -q 'run_workflow' "$(dirname "$GATE")/../../../harness/antigravity/hooks.json" && ok || bad "hooks.json matches run_workflow" "matcher misses it"
+
+# --- Antigravity + T3 Code: hooks.json matcher parity & call_mcp_tool / direct spawns ---
+AGY_HOOKS="$(dirname "$GATE")/../../../harness/antigravity/hooks.json"
+python3 - "$AGY_HOOKS" <<'PY' && ok || bad "antigravity hooks.json matches all T3 spawn forms" "matcher missing T3 spawn tools"
+import json, re, sys
+data = json.load(open(sys.argv[1]))
+expected = [
+    "swarm", "invoke_subagent", "run_workflow", "call_mcp_tool",
+    "delegate_task", "t3_thread_launch", "create_threads",
+    "mcp__t3-code__delegate_task", "mcp__t3-code__t3_thread_launch", "mcp__t3-code__create_threads",
+    "mcp_t3-code_delegate_task", "mcp_t3-code_t3_thread_launch", "mcp_t3-code_create_threads",
+    "t3-code:delegate_task", "t3-code:t3_thread_launch", "t3-code:create_threads",
+]
+for phase in ("PreToolUse", "PostToolUse"):
+    matchers = [e["matcher"] for e in data["subagent-gate"][phase]]
+    for tool in expected:
+        if not any(re.fullmatch(m, tool) for m in matchers):
+            print(f"{phase} misses {tool}", file=sys.stderr)
+            sys.exit(1)
+PY
+
+# Non-spawn call_mcp_tool calls allow immediately without prompting
+agy_pre "call_mcp_tool t3_thread_read allowed" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"t3_thread_read","Arguments":{"threadId":"t1"}}}}' allow
+agy_pre "call_mcp_tool t3_project_list allowed" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"t3_project_list","Arguments":{}}}}' allow
+agy_pre "call_mcp_tool orchestrator_capabilities allowed" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"orchestrator_capabilities","Arguments":{}}}}' allow
+agy_pre "call_mcp_tool other MCP server allowed" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"github","ToolName":"delegate_task","Arguments":{}}}}' allow
+agy_pre "call_mcp_tool missing ToolName force-asks" '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code"}}}' force_ask
+agy_pre "call_mcp_tool missing ServerName force-asks" '{"toolCall":{"name":"call_mcp_tool","args":{"ToolName":"t3_thread_read"}}}' force_ask
+
+# Planned T3 spawns via call_mcp_tool and direct/prefixed tool names
+write_plan t3agy <<'EOF2'
+{"id": "t3agy", "budget": {"spawns": 4}, "roles": [
+  {"name": "rev", "agent": "reviewer", "model": "gemini-4-argon", "effort": "high", "max": 2, "write_scope": [], "deliverable": "findings"},
+  {"name": "impl", "agent": "implementer", "model": "gemini-4-argon", "effort": "high", "max": 2, "write_scope": ["README.md"], "deliverable": "diff"}]}
+EOF2
+T3_MCP_REV='{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"delegate_task","Arguments":{"task":"Review [plan:t3agy/rev]","target":{"providerInstanceId":"antigravity","model":"gemini-4-argon","options":{"thinking_level":"high"}}}}}}'
+T3_MCP_REV_STR='{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"delegate_task","Arguments":"{\"task\":\"Review [plan:t3agy/rev]\",\"target\":{\"model\":\"gemini-4-argon\",\"options\":[{\"id\":\"thinking_level\",\"value\":\"high\"}]}}"}}}'
+T3_MCP_BAD_MODEL='{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"delegate_task","Arguments":{"task":"Review [plan:t3agy/rev]","target":{"model":"claude-opus","options":{"thinking_level":"high"}}}}}}'
+T3_MCP_BAD_EFFORT='{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"delegate_task","Arguments":{"task":"Review [plan:t3agy/rev]","target":{"model":"gemini-4-argon","options":{"thinking_level":"low"}}}}}}'
+T3_MCP_NO_PLAN='{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"delegate_task","Arguments":{"task":"Review without tag","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}}}}'
+T3_MCP_BAD_ARGS='{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"delegate_task","Arguments":"{not-json"}}}'
+
+agy_pre "call_mcp_tool delegate_task no plan force-asks" "$T3_MCP_NO_PLAN" force_ask "names no plan"
+agy_pre "call_mcp_tool delegate_task malformed Arguments force-asks" "$T3_MCP_BAD_ARGS" force_ask
+agy_pre "call_mcp_tool delegate_task unapproved plan force-asks with summary" "$T3_MCP_REV" force_ask "Approving this spawn approves plan 't3agy'"
+agy_pre "call_mcp_tool delegate_task wrong model force-asks" "$T3_MCP_BAD_MODEL" force_ask "planned on gemini-4-argon"
+agy_pre "call_mcp_tool delegate_task wrong thinking_level force-asks" "$T3_MCP_BAD_EFFORT" force_ask "planned at effort high"
+agy_post "$T3_MCP_REV" >/dev/null
+agy_pre "call_mcp_tool delegate_task approved allowed" "$T3_MCP_REV" allow
+agy_pre "call_mcp_tool delegate_task string Arguments + list options allowed" "$T3_MCP_REV_STR" allow
+
+# t3_thread_launch via call_mcp_tool (uses modelSelection) and direct/prefixed tool names
+T3_LAUNCH_OK='{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"t3_thread_launch","Arguments":{"title":"Review","message":"[plan:t3agy/rev]","modelSelection":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}}}}'
+T3_LAUNCH_WRONG='{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"t3_thread_launch","Arguments":{"title":"Review","message":"[plan:t3agy/rev]","modelSelection":{"model":"flash","options":{"thinking_level":"high"}}}}}}'
+agy_pre "call_mcp_tool t3_thread_launch approved allowed" "$T3_LAUNCH_OK" allow
+agy_pre "call_mcp_tool t3_thread_launch wrong modelSelection.model force-asks" "$T3_LAUNCH_WRONG" force_ask "planned on gemini-4-argon"
+
+# Direct and prefixed T3 tool names in Antigravity
+T3_DIRECT='{"toolCall":{"name":"mcp__t3-code__delegate_task","args":{"task":"[plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}}}'
+T3_SINGLE_PREFIX='{"toolCall":{"name":"mcp_t3-code_delegate_task","args":{"task":"[plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}}}'
+T3_COLON_PREFIX='{"toolCall":{"name":"t3-code:delegate_task","args":{"task":"[plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}}}'
+T3_BARE='{"toolCall":{"name":"delegate_task","args":{"task":"[plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}}}'
+agy_pre "Antigravity mcp__t3-code__delegate_task approved allowed" "$T3_DIRECT" allow
+agy_pre "Antigravity mcp_t3-code_delegate_task approved allowed" "$T3_SINGLE_PREFIX" allow
+agy_pre "Antigravity t3-code:delegate_task approved allowed" "$T3_COLON_PREFIX" allow
+agy_pre "Antigravity bare delegate_task approved allowed" "$T3_BARE" allow
+agy_pre "Antigravity bare delegate_task without plan force-asks" '{"toolCall":{"name":"delegate_task","args":{"task":"no tag"}}}' force_ask
+
+# create_threads via call_mcp_tool and Claude Code checks each entry and counts against role/plan budget
+claude_pre "Claude mcp__t3-code__create_threads checks list entries" '{"tool_name":"mcp__t3-code__create_threads","tool_input":{"threads":[{"prompt":"[plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}},{"prompt":"[plan:t3agy/impl]","target":{"model":"claude-opus","options":{"thinking_level":"high"}}}]}}' ask "planned on gemini-4-argon"
+T3_THREADS_EMPTY='{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"create_threads","Arguments":{"threads":[]}}}}'
+T3_THREADS_UNTAGGED='{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"create_threads","Arguments":{"threads":[{"prompt":"[plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}},{"prompt":"untagged","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}]}}}}'
+T3_THREADS_TWO='{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"t3-code","ToolName":"create_threads","Arguments":{"threads":[{"prompt":"a [plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}},{"prompt":"b [plan:t3agy/impl]","target":{"model":"gemini-4-argon","options":{"thinking_level":"high"}}}]}}}}'
+agy_pre "call_mcp_tool create_threads empty force-asks" "$T3_THREADS_EMPTY" force_ask
+agy_pre "call_mcp_tool create_threads untagged entry force-asks" "$T3_THREADS_UNTAGGED" force_ask
+agy_pre "call_mcp_tool create_threads two impls within max=2 allowed" "$T3_THREADS_TWO" allow
+agy_post "$T3_THREADS_TWO" >/dev/null
+agy_pre "call_mcp_tool delegate_task over role max force-asks" "$T3_DIRECT" force_ask "used 2 of its 2"
 
 # --- budgets: max per role, a plan-wide spawn budget, closed plans ---
 write_plan cap <<'EOF2'
