@@ -10,6 +10,8 @@ For a Turkish portable vault (`90_Meta/Operator Profile.md` with `language: tr`)
 
 The operator supplies lived context and sovereign effort scores. Code supplies measured scalar fields. Missing evidence stays unknown. Never turn app usage, a browser domain, or an intended output into proof of comprehension or effort.
 
+Say vault terms (`Waking Day`, `Habit Tetrad`, `passes-to-freeze`, `Contradiction`, `sovereign`) to Berk in plain words in every debrief, voiced or not; keep them in commands and the record.
+
 ## Routing and evidence
 
 A greeting starts the wake flow. "Let's debrief" starts the substantive debrief when the operator is awake and clear. At bedtime, capture a short voice/text dump, with zero follow-up questions; leave yesterday's note active until the next wake interview. Do not start a fatigued night interrogation.
@@ -27,11 +29,11 @@ Compiler output stays bounded; inspect cited local records for detail. Fetch T3 
 
 ## Turn 0: Casting Prompt
 
-For wake, weekly, and reentry sessions, skip this step entirely when `90_Meta/Voices/` is absent. Otherwise run `understory_cli.py debrief voices --json`, then follow [references/voice-contract.md](references/voice-contract.md). Night capture keeps zero questions. A voice summoned by name in another chat skips Turn 0.
+When `90_Meta/Voices/` is absent, skip Turn 0, ask no fun score, and record no `voice-session`. When `90_Meta/Voices/` exists, run `understory_cli.py debrief voices --json` for wake, weekly, and reentry sessions, then follow [references/voice-contract.md](references/voice-contract.md): run the Casting Prompt only when `cast` contains at least one `status: calibrated` voice; otherwise run plain (`--voice plain --peak-level 0`, no cast). Night capture keeps zero questions. Summoning voices from other chats is deferred.
 
 ## Turn 1: Contradiction-first opening
 
-Open directly with the highest-ranked **Contradiction**, its concrete evidence and the missing context that could explain it, delivered in the chosen voice under [references/voice-contract.md](references/voice-contract.md). A generic "how are you?" opener stays banned. For example: "{observed_build_span} preceded {first_study_evidence}. Your rule puts problems first. What happened between {wake} and {first_work}?"
+Open directly with the highest-ranked **Contradiction**, its concrete evidence and the missing context that could explain it. When `90_Meta/Voices/` is absent: No greeting or generic "how are you?" preamble. When `90_Meta/Voices/` exists, deliver the opening under [references/voice-contract.md](references/voice-contract.md); a generic "how are you?" opener stays banned. For example: "{observed_build_span} preceded {first_study_evidence}. Your rule puts problems first. What happened between {wake} and {first_work}?"
 
 If no contradiction is supported, state the specific evidence gap and present the draft. Do not invent a mismatch. Challenge recurring excuses against confirmed counter-evidence, without moral scores or flattery. Distinguish an intended `study-output` from a claimed completed output; record completion only after the operator says it happened.
 
@@ -45,7 +47,7 @@ Present one compact draft of yesterday's record for correction, targeting **pass
 - Six effort dimensions from `90_Meta/Catholic Effort Telemetry Rubric.md`: a proposed baseline with one-sentence evidence only where supported; otherwise ask. Final scores (1-10) and proofs are **100% operator-sovereign**. Sensors never clamp, calculate, or override them.
 - Accomplishments, friction, unexpected encounters, and tomorrow's single result. Keep an encounter as a linked journal line; source extraction and concept formation are separate work.
 
-Apply the operator's correction once, retain source citations, ask for one skippable fun score (1-5) when `90_Meta/Voices/` exists, then set that reviewed note's `status: frozen`. Do not freeze without a human pass. Record machine metrics with `understory_cli.py debrief freeze-metric --date YYYY-MM-DD --passes N --duration-seconds N --contradictions N --json`, and when `90_Meta/Voices/` exists record `understory_cli.py debrief voice-session --date D --surface wake --voice V --peak-level N [--fun N] [--flags N] [--praise] --cast-offered a,b,c --cast-rank N --json` (weekly and reentry record at session end with their own `--surface`); passes, fun scores, and timestamps stay only in `.understory/activity.sqlite`, never in note markdown.
+Apply the operator's correction once, retain source citations, ask for one skippable fun score (1-5) when `90_Meta/Voices/` exists (voiced or plain), then set that reviewed note's `status: frozen`. Do not freeze without a human pass. Record machine metrics with `understory_cli.py debrief freeze-metric --date YYYY-MM-DD --passes N --duration-seconds N --contradictions N --json`, and when `90_Meta/Voices/` exists record `understory_cli.py debrief voice-session --date D --surface wake --voice V --peak-level N [--fun N] [--flags N] [--praise] [--cast-offered a[,b[,c]] --cast-rank N] --json` using the debriefed day for `--date D` (the same date `freeze-metric` uses; omit `--cast-offered` and `--cast-rank` for uncast plain sessions). Passes, fun scores, and timestamps stay only in `.understory/activity.sqlite`, never in note markdown.
 
 Capture today's one `study-output:` and Retrieval `study-budget:`. Retire morning capacity arithmetic and planned/actual ratios. Existing historical capacity fields remain readable. Use the study planner for Retrieval intent rather than forecasting the whole day: `study-budget:` is a ceiling, and the plan's minutes come from the median size of recent sessions, delivered as value-first blocks of about 20 items that the operator may stop after at any block boundary. Read yesterday's study numbers (reviews, items by kind, minutes) from `study_cli.py day --date D --json`; a note never holds a review count (the daily-note `fsrs-cards` field is retired).
 
@@ -71,7 +73,7 @@ When the operator volunteers material context the packet missed, save it with `d
 
 ## Weekly alignment and reentry
 
-Use the compiler's weekly or reentry window before speaking. Inspect longest breaks and pattern counts while respecting missing coverage. Reentry begins after the last frozen note and ends yesterday; do not fabricate retrospective daily records. Review active pursuit movement, non-aspirational deadlines, relationships, recovery and finances only where relevant to current evidence. Update `00_Life_Atlas.md` from the operator's decisions.
+Use the compiler's weekly or reentry window before speaking. Inspect longest breaks and pattern counts while respecting missing coverage. Reentry begins after the last frozen note and ends yesterday; do not fabricate retrospective daily records. Review active pursuit movement, non-aspirational deadlines, relationships, recovery and finances only where relevant to current evidence. Update `00_Life_Atlas.md` from the operator's decisions. When `90_Meta/Voices/` exists (voiced or plain), ask for one skippable fun score (1-5) at session end and record `understory_cli.py debrief voice-session` with `--surface weekly` or `--surface reentry` and today's date for `--date D`.
 
 Load one lens only when its question is live:
 
