@@ -5,7 +5,7 @@ description: "When splitting work across sub-agents: plan the team, brief the wo
 
 # Delegate
 
-You are the coordinator. Workers return evidence and diffs; you decide, integrate and verify. Every spawn runs from a plan the user approved once (`rules/global.md`); the sub-agent gate enforces it.
+You are the coordinator. Execution and extraction workers return evidence and diffs; you decide, integrate and verify. Adversarial reviewers and reasoning roles bring independent judgment over the whole problem. Every spawn runs from a plan the user approved once (`rules/global.md`); the sub-agent gate enforces it.
 
 ## 1. Decide what to delegate
 
@@ -15,7 +15,7 @@ Spawning costs a fresh context: the brief, the skills and the files, read again 
 |---|---|
 | Very short, any risk | A script if it is mechanical, else you, inline. Never its own spawn. |
 | Critical and short | You, or you write its interface and failing tests and a worker fills them in. |
-| Critical and long | A strong worker, then a reviewer on exactly that diff. |
+| Critical and long | A strong worker, then an independent reviewer over the problem and diff. |
 | Easy and long | One cheaper worker for all of them; tests and scripts check them. |
 | Tasks touching the same files | The same worker, whatever their risk. |
 
@@ -42,7 +42,9 @@ Then run `scripts/plan-file docs/plans/<slug>.md`. It validates the block with t
 
 ## 3. Brief and spawn
 
-Fill [brief-template.md](brief-template.md) for each spawn: goal, write scope, files to read first, skills to load, the Done command, the report file. Put the role's tag in the spawn input and pass its agent type, model and effort exactly as planned. The first spawn shows the user the whole plan; approving it covers the rest until a role reaches its `max`, the budget runs out, or 24 hours pass.
+Pick the matching brief in [brief-template.md](brief-template.md): execution brief for implementers, ingesters and source-mappers; judgment brief for reviewers and reasoning roles. Put the role's tag in the spawn input and pass its agent type, model and effort exactly as planned. The first spawn shows the user the whole plan; approving it covers the rest until a role reaches its `max`, the budget runs out, or 24 hours pass.
+
+For judgment roles, pass the unedited user goal and raw artifacts (diff, specs, ADRs, plan). Do not write a narrowed review rubric or list of suspected flaws; when the coordinator is a lighter model than the sub-agent, pre-filtering what to inspect traps the stronger model inside the coordinator's blind spots.
 
 Workers and you post findings, questions and handoffs to the plan's board: `scripts/board docs/plans/<slug>.md <role> <message>`. Read it before each checkpoint.
 
@@ -76,7 +78,7 @@ A host rule can override this: T3 starts every new review or re-check as a new t
 - **Task reviewer**: fresh context for each diff, never the implementer itself.
 - **Project reviewer**: persists through its own review log and runs a blind pass over files before reading any chat.
 
-Either way the reviewer is a different model from the author.
+Authorize every reviewer to inspect surrounding code and challenge the brief, plan, or problem framing, not only diff mechanics. Either way the reviewer is a different model from the author.
 
 ## 6. Verify and close
 
