@@ -38,6 +38,11 @@ SWARM_HARMLESS = {"status", "models", "title"}
 # Antigravity's invoke_subagent spawns a list of sub-agents in one call, each
 # with its own Model and Prompt. Its schema is not documented; read it loosely.
 INVOKE_SUBAGENT = "invoke_subagent"
+T3_SERVER = "t3-code"
+T3_SPAWN_TOOLS = {"delegate_task", "t3_thread_launch", "create_threads"}
+T3_SPAWN_RE = re.compile(
+    r"^(?:.*__|mcp_t3[-_]code_|t3[-_]code[:./])?(delegate_task|t3_thread_launch|create_threads)$"
+)
 
 
 class Ask(Exception):
@@ -92,31 +97,77 @@ def _get(node: dict, key: str):
     return None
 
 
+def _t3_spawn_name(tool: str) -> str | None:
+    m = T3_SPAWN_RE.fullmatch(tool.strip().lower())
+    return m.group(1) if m else None
+
+
+def _mcp_call(args) -> tuple[str, str]:
+    if not isinstance(args, dict):
+        return "", ""
+    server = str(_get(args, "servername") or _get(args, "server_name") or "").strip().lower()
+    mcp_tool = str(_get(args, "toolname") or _get(args, "tool_name") or "").strip().lower()
+    return server, mcp_tool
+
+
+def _target_obj(args: dict) -> dict | None:
+    target = _get(args, "target") or _get(args, "modelselection")
+    if isinstance(target, str):
+        try:
+            target = json.loads(target)
+        except json.JSONDecodeError:
+            target = None
+    return target if isinstance(target, dict) else None
+
+
 def requested_model(args) -> str:
     if not isinstance(args, dict):
         return ""
     model = _get(args, "model")
-    target = _get(args, "target")
-    if not model and isinstance(target, dict):
+    target = _target_obj(args)
+    if not model and target is not None:
         model = _get(target, "model")
     model = str(model or "").strip()
     return "" if model.lower() == "inherit" else model
 
 
 def spawn_entries(tool: str, args) -> list:
-    """One entry per sub-agent the call starts. invoke_subagent carries a
-    list; every other spawn tool starts one."""
-    if INVOKE_SUBAGENT not in tool.lower():
-        return [args]
-    entries = _get(args, "subagents") if isinstance(args, dict) else None
-    if isinstance(entries, str):
-        try:
-            entries = json.loads(entries)
-        except json.JSONDecodeError:
-            entries = None
-    if not isinstance(entries, list) or not entries or not all(isinstance(e, dict) for e in entries):
-        raise Ask(f"Tool '{tool}' has no readable list of sub-agents, so it needs the user.")
-    return entries
+    """One entry per sub-agent the call starts. invoke_subagent and T3's
+    create_threads carry a list; every other spawn tool starts one."""
+    if tool.strip().lower() == "call_mcp_tool":
+        server, mcp_tool = _mcp_call(args)
+        if not server or not mcp_tool:
+            raise Ask(f"Tool '{tool}' has no readable ServerName/ToolName, so it needs the user. " + how_to())
+        inner = _get(args, "arguments")
+        if isinstance(inner, str):
+            try:
+                inner = json.loads(inner)
+            except json.JSONDecodeError:
+                raise Ask(f"Tool '{tool}' ({mcp_tool}) has unreadable Arguments, so it needs the user. " + how_to())
+        if not isinstance(inner, dict):
+            raise Ask(f"Tool '{tool}' ({mcp_tool}) has no Arguments object, so it needs the user. " + how_to())
+        tool, args = mcp_tool, inner
+    if INVOKE_SUBAGENT in tool.lower():
+        entries = _get(args, "subagents") if isinstance(args, dict) else None
+        if isinstance(entries, str):
+            try:
+                entries = json.loads(entries)
+            except json.JSONDecodeError:
+                entries = None
+        if not isinstance(entries, list) or not entries or not all(isinstance(e, dict) for e in entries):
+            raise Ask(f"Tool '{tool}' has no readable list of sub-agents, so it needs the user.")
+        return entries
+    if _t3_spawn_name(tool) == "create_threads":
+        entries = _get(args, "threads") if isinstance(args, dict) else None
+        if isinstance(entries, str):
+            try:
+                entries = json.loads(entries)
+            except json.JSONDecodeError:
+                entries = None
+        if not isinstance(entries, list) or not entries or not all(isinstance(e, dict) for e in entries):
+            raise Ask(f"Tool '{tool}' has no readable list of threads, so it needs the user. " + how_to())
+        return entries
+    return [args]
 
 
 AGENT_TYPES = {"implementer", "reviewer", "researcher", "ingester", "scribe"}
@@ -206,14 +257,19 @@ def requested_effort(args) -> str:
     if not isinstance(args, dict):
         return ""
     effort = _get(args, "effort") or _get(args, "reasoning_effort") or _get(args, "thinking_level")
-    target = _get(args, "target")
-    if not effort and isinstance(target, dict):
+    target = _target_obj(args)
+    if not effort and target is not None:
         options = _get(target, "options")
+        if isinstance(options, str):
+            try:
+                options = json.loads(options)
+            except json.JSONDecodeError:
+                options = None
         if isinstance(options, dict):
-            effort = _get(options, "effort") or _get(options, "thinking_level")
+            effort = _get(options, "effort") or _get(options, "thinking_level") or _get(options, "reasoning_effort")
         elif isinstance(options, list):
             effort = next((o.get("value") for o in options if isinstance(o, dict)
-                           and str(o.get("id", "")).lower() in ("effort", "thinking_level")), None)
+                           and str(o.get("id", "")).lower() in ("effort", "thinking_level", "reasoning_effort")), None)
     return str(effort or "").strip().lower()
 
 
@@ -326,9 +382,18 @@ def approved(digest: str) -> bool:
         return False
 
 
-def is_spawn(harness: str, tool: str, args) -> bool | None:
-    """True for a spawn, False for a harmless call, None to ask anyway."""
+def is_spawn(harness: str, tool: str, args) -> bool | str | None:
+    """True for a spawn, False for allow, 'defer' to hand back ('ask'), None to force_ask."""
     if harness != "antigravity":
+        return True
+    if tool.strip().lower() == "call_mcp_tool":
+        server, mcp_tool = _mcp_call(args)
+        if not server or not mcp_tool:
+            return None
+        if _t3_spawn_name(mcp_tool):
+            return True if server == T3_SERVER else None
+        return "defer"
+    if _t3_spawn_name(tool):
         return True
     if INVOKE_SUBAGENT in tool.lower():
         return True
@@ -372,6 +437,9 @@ def pre(harness: str, raw: str) -> None:
         if kind is False:
             emit_pre(harness, "allow")
             return
+        if kind == "defer":
+            emit_pre(harness, "ask")
+            return
         if kind is None:
             raise Ask(f"Tool '{tool}' changes delegated work outside a plan spawn, so it needs the user.")
         plans, wanted = {}, {}
@@ -396,12 +464,19 @@ def pre(harness: str, raw: str) -> None:
 
 
 def post(harness: str, raw: str) -> None:
+    tool = ""
+    ledger_tool = ""
+    ledger_entries = []
     try:
         tool, args = parse(raw)
-        if is_spawn(harness, tool, args):
+        if is_spawn(harness, tool, args) is True:
+            ledger_tool = tool
+            if tool.strip().lower() == "call_mcp_tool":
+                _, mcp_tool = _mcp_call(args)
+                ledger_tool = f"call_mcp_tool:{_t3_spawn_name(mcp_tool) or mcp_tool}"
             # Every entry must match before anything is recorded.
             matched = [match(entry, tool) for entry in spawn_entries(tool, args)]
-            for _, digest, role in matched:
+            for idx, (plan, digest, role) in enumerate(matched):
                 path = approval(digest)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 if not approved(digest):
@@ -411,12 +486,46 @@ def post(harness: str, raw: str) -> None:
                 with open(counts_path(digest).with_suffix(".lock"), "w") as lock:
                     fcntl.flock(lock, fcntl.LOCK_EX)
                     counts = spawn_counts(digest)
-                    counts[role["name"]] = counts.get(role["name"], 0) + 1
+                    new_count = counts.get(role["name"], 0) + 1
+                    counts[role["name"]] = new_count
                     counts_path(digest).write_text(json.dumps(counts))
+                ledger_entries.append({
+                    "plan_id": plan["id"],
+                    "digest": digest,
+                    "role": role,
+                    "entry_index": idx,
+                    "role_count": new_count,
+                })
     except Exception:
         pass  # never record an approval from input we could not read
     if harness == "antigravity":
-        print("{}")
+        print("{}", flush=True)
+    if ledger_entries:
+        try:
+            hooks_dir = str(Path(__file__).resolve().parent)
+            if hooks_dir not in sys.path:
+                sys.path.insert(0, hooks_dir)
+            import trace_store
+        except Exception as exc:
+            try:
+                state = state_dir()
+                state.mkdir(parents=True, exist_ok=True)
+                with (state / "trace-errors.log").open("a", encoding="utf-8") as fh:
+                    clean = " ".join(str(exc).splitlines()).strip()
+                    fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} trace_store import failed: {clean}\n")
+            except Exception:
+                pass
+        else:
+            try:
+                trace_store.record_spawns(
+                    state_dir(),
+                    harness=harness,
+                    tool=ledger_tool or tool,
+                    raw=raw,
+                    entries=ledger_entries,
+                )
+            except Exception as exc:
+                trace_store.log_error(state_dir(), f"record_spawns failed: {exc}")
 
 
 def main(argv: list[str]) -> int:

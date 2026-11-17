@@ -16,7 +16,7 @@
   "subagent-gate": {
     "PreToolUse": [
       {
-        "matcher": "swarm|.*subagent.*|run_workflow",
+        "matcher": "swarm|.*subagent.*|run_workflow|call_mcp_tool|(.*[_:./])?(delegate_task|t3_thread_launch|create_threads)",
         "hooks": [
           {
             "type": "command",
@@ -28,7 +28,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "swarm|.*subagent.*|run_workflow",
+        "matcher": "swarm|.*subagent.*|run_workflow|call_mcp_tool|(.*[_:./])?(delegate_task|t3_thread_launch|create_threads)",
         "hooks": [
           {
             "type": "command",

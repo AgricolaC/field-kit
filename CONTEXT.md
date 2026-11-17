@@ -50,3 +50,6 @@ _Avoid_: A plan stated only in chat.
 
 **Blind pass**: The first half of a review, over files only, before the reviewer reads any coordination chat.
 _Avoid_: Reading the chat first and calling the review independent.
+
+**Spawn ledger**: The SQLite table in `$STATE/trace.sqlite` holding one deduplicated row per matched sub-agent spawn with its role, resolved model, last-request token counts, final context size, duration, tool-call count, status, and any null reason, reported per role by `bin/fk-trace`. The ledger does not hold a spawn's total token use, because the hook payload carries only the sub-agent's last API request.
+_Avoid_: Treating a ledger row as total token spend or cost, or treating a null field as zero.

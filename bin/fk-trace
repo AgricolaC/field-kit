@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Report a plan's recorded sub-agent spawns per role."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+HOOKS_DIR = Path(__file__).resolve().parent.parent / "plugins" / "core" / "hooks"
+if str(HOOKS_DIR) not in sys.path:
+    sys.path.insert(0, str(HOOKS_DIR))
+
+import trace_store  # noqa: E402
+
+
+def default_state_dir() -> Path:
+    if os.environ.get("FIELD_KIT_STATE"):
+        return Path(os.environ["FIELD_KIT_STATE"])
+    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(base) / "field-kit"
+
+
+def _fmt_num(val: int | None) -> str:
+    return "-" if val is None else str(val)
+
+
+def _fmt_line(label: str, row: dict) -> str:
+    models = ",".join(row["resolved_models"]) or "-"
+    dur = "-" if row["duration_ms"] is None else f"{row['duration_ms']}ms"
+    return (
+        f"{label}  spawns={row['spawns']}  models={models}"
+        f"  duration={dur}"
+        f"  tool_calls={_fmt_num(row['tool_calls'])}"
+        f"  final_context_max={_fmt_num(row['final_context_tokens_max'])}"
+        f"  spend={_fmt_num(row['spend_tokens'])}"
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="fk-trace",
+        description="Report the sub-agent spawns recorded for a plan. Total spend is not recorded.",
+    )
+    parser.add_argument("plan_id", metavar="PLAN_ID", help="Plan identifier")
+    parser.add_argument("--json", action="store_true", help="Output JSON matching trace_store.read_plan")
+    parser.add_argument("--state", type=Path, default=None, help="State directory override")
+    args = parser.parse_args(argv)
+
+    state = args.state if args.state is not None else default_state_dir()
+    db_path = trace_store.store_path(state)
+    if not db_path.is_file():
+        print(f"fk-trace: missing trace store at {db_path}", file=sys.stderr)
+        return 1
+
+    try:
+        report = trace_store.read_plan(state, args.plan_id)
+    except trace_store.StoreVersionError as exc:
+        print(f"fk-trace: {exc}", file=sys.stderr)
+        return 1
+    except (sqlite3.Error, OSError) as exc:
+        print(f"fk-trace: cannot read trace store at {db_path}: {exc}", file=sys.stderr)
+        return 1
+
+    if report["total"]["spawns"] == 0:
+        print(f"fk-trace: no spawns recorded for plan '{args.plan_id}'", file=sys.stderr)
+        return 1
+
+    if args.json:
+        print(json.dumps(report))
+    else:
+        for role_row in report["roles"]:
+            print(_fmt_line(role_row["role"], role_row))
+        print(_fmt_line("total", report["total"]))
+        print(f"spend: {report['total']['spend_reason']}")
+        if report["incomplete"] > 0 or report["errors"] > 0:
+            print(f"incomplete={report['incomplete']}  errors={report['errors']}")
+
+    return 2 if report["incomplete"] > 0 else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
