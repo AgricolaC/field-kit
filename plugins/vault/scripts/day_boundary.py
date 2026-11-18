@@ -410,7 +410,7 @@ habits:
   deep-focus: false         # >= 3h uninterrupted theoretical / quant sprint
   physical-movement: false  # Run, conditioning, or campus foot transit
   concept-synthesis: false  # Permanent concept card created/refined in 20_Concepts/
-  oral-hygiene: false       # Morning & evening dental care
+  oral-hygiene: null        # true from 2 Brush taps >= 4 h apart (2 min, iO3); TePe is not required
 
 # ⚡ Tier 2: Active Pursuit Sprints (From 00_Life_Atlas.md)
 pursuit-sprints:

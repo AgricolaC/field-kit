@@ -531,7 +531,20 @@ def body_day(all_points, points, day):
     night = operator_sleep(all_points, day)
     clock = lambda ts: dt.datetime.fromtimestamp(ts).strftime('%H:%M') if ts is not None else None
     joints = [clock(p['event_ts']) for p in sorted(points, key=lambda p: p['event_ts']) if p['event_kind'] == 'joint' and p['waking_day'] == day]
-    return {'wake':clock(night['wake']),'sleep':clock(night['sleep']),'sleep_hours':night['sleep_hours'],'joints':joints}
+    counts = {}
+    for p in points:
+        if p['event_kind'] in store.COUNT_KINDS and p['waking_day'] == day:
+            counts[p['event_kind']] = counts.get(p['event_kind'], 0) + 1
+    return {'wake':clock(night['wake']),'sleep':clock(night['sleep']),'sleep_hours':night['sleep_hours'],'joints':joints,
+            'counts':dict(sorted(counts.items()))}
+
+
+TWICE_GAP_SECONDS = 4 * 3600
+
+
+def done_twice(stamps, gap=TWICE_GAP_SECONDS):
+    """Two taps at least `gap` apart: a morning and a night routine, not a double tap."""
+    return bool(stamps) and max(stamps) - min(stamps) >= gap
 
 
 def compile_evidence(vault, start=None, end=None, *, mode='wake', today=None, as_of=None):

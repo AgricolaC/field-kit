@@ -312,8 +312,8 @@ class TelegramControlsTests(unittest.TestCase):
         self.assertEqual(len(self.transport.sent), 2)
         self.transport.sent.clear()
 
-        updated_buttons = {**telegram.BUTTONS, 'Nap': 'nap'}
-        with patch.object(telegram, 'BUTTONS', updated_buttons):
+        updated_keyboard = (*telegram.KEYBOARD, ('Nap',))
+        with patch.object(telegram, 'KEYBOARD', updated_keyboard):
             self.bot.controls()
             self.assertEqual(len(self.transport.sent), 2)
             for _, payload in self.transport.sent:

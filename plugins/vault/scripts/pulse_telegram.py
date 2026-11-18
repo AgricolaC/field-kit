@@ -48,14 +48,20 @@ class TranscriptionUnavailable(RuntimeError):
     """Local Whisper tooling is not installed; retried only after a restart."""
 
 
-# Insertion order is the keyboard order, two buttons per row.
-BUTTONS = {'Awake':'awake', 'Sleep':'sleep', 'Hard work start':'hard_work_start', 'Done':'done',
-           'Off the rails':'off_the_rails', 'Joint':'joint'}
+# Keyboard rows: day boundaries and work first, then the count taps.
+KEYBOARD = (('Awake', 'Sleep'), ('Hard work start', 'Done'), ('Off the rails', 'Joint'),
+            ('Water', 'Supplements', 'Brush'), ('Skin care', 'Push-ups', 'Squats'))
 KIND_LABELS = {'awake': 'Awake', 'sleep': 'Sleep', 'hard_work_start': 'Hard work start', 'off_the_rails': 'Off the rails',
-               'done': 'Done', 'joint': 'Joint'}
+               'done': 'Done', 'joint': 'Joint', 'water': 'Water', 'supplements': 'Supplements', 'brush': 'Brush',
+               'skin_care': 'Skin care', 'pushup_set': 'Push-ups', 'squat_set': 'Squats'}
+BUTTONS = {label: kind for kind, label in KIND_LABELS.items()}
+assert sorted(BUTTONS) == sorted(label for row in KEYBOARD for label in row)
 HELP_TEXT = (
-    "Buttons: Awake, Sleep, Hard work start, Done, Off the rails, Joint\n"
+    "Buttons: Awake, Sleep, Hard work start, Done, Off the rails, Joint,\n"
+    "Water, Supplements, Brush, Skin care, Push-ups, Squats\n"
     "Sleep means phone down, lights out. Awake means out of bed.\n"
+    "One tap: Water = 500 mL, Brush = 2 min, Skin care = one AM or PM routine,\n"
+    "Supplements = the full daily stack, Push-ups = 10 reps, Squats = 15 reps.\n"
     "Retroactive commands (HH:MM or YYYY-MM-DD HH:MM):\n"
     "• slept 02:40 woke 10:15 (the night in one message)\n"
     "• sleep 23:50 | slept 02:40 (a time later than now means last night)\n"
@@ -64,6 +70,7 @@ HELP_TEXT = (
     "• done 11:30 | /done 11:30\n"
     "• off the rails 14:00 | /off_the_rails 14:00\n"
     "• joint 22:15 | /joint 22:15\n"
+    "• water 14:00 | brush 23:10 | skin care 08:40 | supplements 13:00 | push-ups 18:00 | squats 18:05\n"
     "• work 09:00-11:30 | /work 2026-11-13 09:00-11:30 | hard work 09:00 to 11:30\n"
     "• /undo removes the last event you logged here"
 )
@@ -78,6 +85,12 @@ _SINGLE_CMDS = (
     (re.compile(r'^(?:sleep|slept|asleep)(?:\s+(.*))?$', re.IGNORECASE), 'sleep'),
     (re.compile(r'^done(?:\s+(.*))?$', re.IGNORECASE), 'done'),
     (re.compile(r'^joint(?:\s+(.*))?$', re.IGNORECASE), 'joint'),
+    (re.compile(r'^water(?:\s+(.*))?$', re.IGNORECASE), 'water'),
+    (re.compile(r'^supplements?(?:\s+(.*))?$', re.IGNORECASE), 'supplements'),
+    (re.compile(r'^brush(?:ed)?(?:\s+(.*))?$', re.IGNORECASE), 'brush'),
+    (re.compile(r'^skin[\s_-]*care(?:\s+(.*))?$', re.IGNORECASE), 'skin_care'),
+    (re.compile(r'^push[\s_-]*ups?(?:\s+(.*))?$', re.IGNORECASE), 'pushup_set'),
+    (re.compile(r'^squats?(?:\s+(.*))?$', re.IGNORECASE), 'squat_set'),
 )
 _SPAN_CMD = re.compile(r'^(?:hard[\s_-]+work|work)(?:\s+(.*))?$', re.IGNORECASE)
 _SPAN_ARG = re.compile(rf'^({_TS_RE})\s*(?:[-–—]|\s+to\s+|\s+)\s*({_TS_RE})$', re.IGNORECASE)
@@ -283,12 +296,11 @@ def log(message):
 
 
 def _controls_signature():
-    return ','.join(BUTTONS)
+    return '|'.join(','.join(row) for row in KEYBOARD)
 
 
 def keyboard_rows():
-    labels = list(BUTTONS)
-    return [[{'text': label} for label in labels[i:i + 2]] for i in range(0, len(labels), 2)]
+    return [[{'text': label} for label in row] for row in KEYBOARD]
 
 
 def _controls_markup():

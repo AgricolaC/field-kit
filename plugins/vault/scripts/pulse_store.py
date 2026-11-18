@@ -426,6 +426,9 @@ def update_note(vault, path, transform, attempts=4):
 
 
 POINT_KINDS = ('awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'voice_dump', 'rest_declared')
+# Count taps: one tap is one fixed unit (pulse_telegram HELP_TEXT); no tap is unknown, never zero.
+COUNT_KINDS = ('water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set')
+POINT_KINDS += COUNT_KINDS
 # Sources /undo may remove. Voice receipts and CLI/debrief writes are never undone from Telegram.
 UNDOABLE_SOURCES = ('telegram_button', 'telegram_backfill')
 
