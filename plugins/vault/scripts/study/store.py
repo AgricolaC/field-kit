@@ -73,6 +73,23 @@ def ensure_study_schema(store: SpacedRepetitionStore) -> None:
         """)
 
         conn.execute("CREATE INDEX IF NOT EXISTS idx_study_grades_session ON study_grades(session_id);")
+        # Timed practice windows for Retrieval minutes. `review_latency_ms` stays the
+        # recall latency (prompt to reveal); a window runs from the prompt to the
+        # rating, or covers one relearn pass, which never reaches FSRS.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS study_activity (
+                activity_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                card_id TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK(kind IN ('review', 'relearn')),
+                review_id INTEGER UNIQUE,
+                ended_ts INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL CHECK(duration_ms >= 0),
+                outcome TEXT CHECK(outcome IS NULL OR outcome IN ('got', 'again')),
+                CHECK((kind = 'review') = (review_id IS NOT NULL))
+            );
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_study_activity_ended ON study_activity(ended_ts);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_item_concepts_concept ON study_item_concepts(concept_path);")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS study_radar_log (

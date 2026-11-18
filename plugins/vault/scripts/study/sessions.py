@@ -138,6 +138,36 @@ def record_grade(
         return grade_id
 
 
+def record_activity(
+    store: SpacedRepetitionStore,
+    *,
+    session_id: str,
+    card_id: str,
+    kind: str,
+    ended_ts: int,
+    duration_ms: int,
+    grade_id: Optional[int] = None,
+    outcome: Optional[str] = None,
+) -> int:
+    """Log one timed practice window. A `review` window names the committed
+    grade it timed; a `relearn` window stands alone and touches no FSRS state."""
+    ensure_study_schema(store)
+    with store.get_connection() as conn:
+        review_id = None
+        if kind == "review":
+            row = conn.execute("SELECT review_id FROM study_grades WHERE grade_id = ? AND status = 'committed'",
+                               (grade_id,)).fetchone()
+            if row is None or row["review_id"] is None:
+                raise ValueError(f"grade #{grade_id} has no committed review to time")
+            review_id = row["review_id"]
+        cursor = conn.execute("""
+            INSERT INTO study_activity (session_id, card_id, kind, review_id, ended_ts, duration_ms, outcome)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (session_id, card_id, kind, review_id, ended_ts, max(int(duration_ms), 0), outcome))
+        conn.commit()
+        return cursor.lastrowid
+
+
 def override_grade(
     store: SpacedRepetitionStore,
     grade_id: int,
