@@ -57,6 +57,8 @@ class ButtonsAndCommandsTests(Base):
             [{'text': 'Awake'}, {'text': 'Sleep'}],
             [{'text': 'Hard work start'}, {'text': 'Done'}],
             [{'text': 'Off the rails'}, {'text': 'Joint'}],
+            [{'text': 'Water'}, {'text': 'Supplements'}, {'text': 'Brush'}],
+            [{'text': 'Skin care'}, {'text': 'Push-ups'}, {'text': 'Squats'}],
         ])
 
     def test_clock_only_sleep_later_than_now_means_last_night(self):
@@ -167,7 +169,7 @@ class TapOnlySleepTests(Base):
         self.assertIn('sleep-duration-hours: 7.5', text)
         self.assertIn('cannabis-doses: 2', text)
         body = day_evidence.compile_evidence(self.v, DAY, DAY, as_of=ts(10, day=NEXT))['body'][DAY]
-        self.assertEqual(body, {'wake': '08:30', 'sleep': '00:40', 'sleep_hours': 7.5, 'joints': ['21:00', '22:00']})
+        self.assertEqual(body, {'wake': '08:30', 'sleep': '00:40', 'sleep_hours': 7.5, 'joints': ['21:00', '22:00'], 'counts': {}})
 
     def test_no_joint_tap_is_not_zero_joints_and_awake_between_blocks_duration(self):
         store.point(self.v, ts(1), 'sleep')
@@ -193,6 +195,66 @@ class TapOnlySleepTests(Base):
         store.point(self.v, ts(23, 30), 'done')
         points = store.snapshot(self.v)['point_events']
         self.assertEqual(day_evidence.off_pc_spans(points), [])
+
+
+
+class CareAndCountTapTests(Base):
+    def note(self, body):
+        path = self.v / f'40_Journal/{DAY}.md'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f'---\n{body}---\n\n# Day\n', encoding='utf-8')
+        return path
+
+    def test_count_buttons_and_commands_record_points(self):
+        store.point(self.v, ts(8), 'awake')
+        for label, hour in (('Water', 9), ('Supplements', 10), ('Brush', 11), ('Skin care', 12), ('Push-ups', 13), ('Squats', 14)):
+            self.send(label, ts(hour))
+        self.assertIn('Logged Water at 15:00', self.send('water 15:00', ts(16)))
+        self.send('skin care 22:30', ts(23))
+        self.send('push-ups 17:00', ts(23))
+        self.send('brushed my teeth', ts(23))  # prose without a time stays prose
+        kinds = [k for k, _ in self.kinds()]
+        self.assertEqual(kinds, ['awake', 'water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set',
+                                 'water', 'pushup_set', 'skin_care'])
+        body = day_evidence.compile_evidence(self.v, DAY, DAY, as_of=ts(23, 30))['body'][DAY]
+        self.assertEqual(body['counts'], {'brush': 1, 'pushup_set': 2, 'skin_care': 2, 'squat_set': 1,
+                                          'supplements': 1, 'water': 2})
+
+    def test_prefill_writes_counts_and_true_care_flags_only(self):
+        store.point(self.v, ts(8), 'awake')
+        for hour in (9, 12, 15):
+            store.point(self.v, ts(hour), 'water')
+        store.point(self.v, ts(9), 'brush')
+        store.point(self.v, ts(23), 'brush')
+        store.point(self.v, ts(9), 'skin_care')
+        store.point(self.v, ts(9, 5), 'skin_care')  # double tap, not a PM routine
+        store.point(self.v, ts(18), 'pushup_set')
+        values = wake_debrief.prefill(self.v, DAY)
+        self.assertEqual(values['water-ml'], 1500)
+        self.assertEqual(values['brushings'], 2)
+        self.assertIs(values['oral-hygiene'], True)
+        self.assertIsNone(values['skin-care'])      # two taps 5 min apart are one routine
+        self.assertIsNone(values['supplements'])    # no tap is unknown, not false
+        self.assertEqual(values['pushup-sets'], 1)
+        self.assertIsNone(values['squat-sets'])
+        path = self.note('habits:\n  oral-hygiene: null   # >= 2 Brush taps\n  skin-care: false\n'
+                         'gear-5:\n  cannabis-doses: null\n')
+        wake_debrief.write_prefill(self.v, DAY)
+        text = path.read_text(encoding='utf-8')
+        self.assertIn('oral-hygiene: true   # >= 2 Brush taps', text)
+        self.assertIn('skin-care: false', text)     # an authored value is never overwritten
+        self.assertIn('water-ml: 1500', text)
+        self.assertIn('brushings: 2', text)
+        self.assertNotIn('squat-sets', text)
+
+    def test_supplements_tap_and_spaced_skin_care_set_flags(self):
+        store.point(self.v, ts(8), 'awake')
+        store.point(self.v, ts(13), 'supplements')
+        store.point(self.v, ts(8, 30), 'skin_care')
+        store.point(self.v, ts(1, 30, NEXT), 'skin_care')  # PM routine after midnight, same waking day
+        values = wake_debrief.prefill(self.v, DAY)
+        self.assertIs(values['supplements'], True)
+        self.assertIs(values['skin-care'], True)
 
 
 if __name__ == '__main__':

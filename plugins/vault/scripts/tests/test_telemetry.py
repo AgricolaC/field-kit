@@ -505,7 +505,7 @@ class TestDayBoundaryCadence(unittest.TestCase):
         self.assertIn("## 2. Mid-Day Pulse Calibration", content)
         self.assertIn("## 3. Daily Narrative & Operational Recall", content)
         self.assertIn("## 4. Catholic Effort Telemetry", content)
-        self.assertIn("oral-hygiene: false", content)
+        self.assertIn("oral-hygiene: null", content)
         self.assertIn("07:45", content)
         self.assertIn("Clean eggs, sourdough, and espresso", content)
 

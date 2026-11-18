@@ -30,7 +30,7 @@ def main(argv=None):
             from wake_debrief import add_arguments
             add_arguments(command)
         if name == 'point':
-            command.add_argument('--kind', choices=['awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint'])
+            command.add_argument('--kind', choices=['awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set'])
             command.add_argument('--at', help='Timestamp (HH:MM, YYYY-MM-DD HH:MM, YYYY-MM-DDTHH:MM, or Unix seconds)')
             command.add_argument('--span', nargs=2, metavar=('START', 'END'), help='Paired off-PC work span (records hard_work_start then done)')
         if name == 'decisions':

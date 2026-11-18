@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from day_evidence import compile_evidence, note_data, off_pc_spans, operator_sleep, union_seconds
+from day_evidence import compile_evidence, done_twice, note_data, off_pc_spans, operator_sleep, union_seconds
 import pulse_store as store
 
 # (frontmatter path, prefill key). Elapsed study telemetry lives in `gear-5:`
@@ -22,7 +22,15 @@ PREFILL_SLOTS = (
     (('gear-5', 'study-minutes'), 'study-minutes'),
     (('gear-5', 'fsrs-cards'), 'fsrs-cards'),
     (('gear-5', 'cannabis-doses'), 'cannabis-doses'),
+    (('habits', 'oral-hygiene'), 'oral-hygiene'),
+    (('habits', 'supplements'), 'supplements'),
+    (('habits', 'skin-care'), 'skin-care'),
+    (('gear-5', 'water-ml'), 'water-ml'),
+    (('gear-5', 'brushings'), 'brushings'),
+    (('gear-5', 'pushup-sets'), 'pushup-sets'),
+    (('gear-5', 'squat-sets'), 'squat-sets'),
 )
+WATER_ML_PER_TAP = 500
 _ENTRY = re.compile(r'^(?P<lead> *)(?P<key>[^\s:#][^:#\r\n]*?):(?P<gap>[ \t]*)'
                     r'(?P<val>"(?:[^"\\\r\n]|\\.)*"|\'[^\'\r\n]*\'|[^#\s][^#\r\n]*?)?'
                     r'(?P<tail>[ \t]*(?:#[^\r\n]*)?)(?P<nl>\r?\n?)$')
@@ -42,6 +50,7 @@ def prefill(vault, day, deep_threshold_minutes=180):
     wake, sleep = night['wake'], night['sleep']
     points = [p for p in data['point_events'] if p['waking_day'] == day]
     joints = sum(p['event_kind'] == 'joint' for p in points)
+    taps = lambda kind: [p['event_ts'] for p in points if p['event_kind'] == kind]
     deep = union_seconds([(s['start'],s['end']) for s in off_pc_spans(points)])/60
     fm,_ = note_data(Path(vault)/f'40_Journal/{day}.md')
     confirmed = fm.get('actuals') or {}
@@ -75,6 +84,15 @@ def prefill(vault, day, deep_threshold_minutes=180):
             'sleep-duration-hours':night['sleep_hours'],
             # No tap is not proof of zero joints: only a tapped count is written.
             'cannabis-doses':joints or None,
+            # Care flags are written only as true: two Brush or Skin care taps
+            # >= 4 h apart, one Supplements tap. Fewer taps leave the flag for the debrief.
+            'oral-hygiene':True if done_twice(taps('brush')) else None,
+            'supplements':True if taps('supplements') else None,
+            'skin-care':True if done_twice(taps('skin_care')) else None,
+            'water-ml':len(taps('water'))*WATER_ML_PER_TAP or None,
+            'brushings':len(taps('brush')) or None,
+            'pushup-sets':len(taps('pushup_set')) or None,
+            'squat-sets':len(taps('squat_set')) or None,
             'study-minutes':study, 'fsrs-cards':evidence['retrieval']['reviews'] if retrieval is not None else None,
             'deep-focus':deep>=deep_threshold_minutes if observed_deep else None,
             'sleep-anchor':sleep_anchor}
