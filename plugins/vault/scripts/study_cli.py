@@ -679,14 +679,22 @@ def cmd_review(args) -> Dict[str, Any]:
         if key == "q":
             quit_early = True
             break
+        # Recall latency ends at reveal; practice time runs on to the rating.
+        active_ms = int((time.monotonic() - started) * 1000)
         rating = int(key)
         if rating == 1:
             missed.append(cid)
-        ss.record_grade(ctx.store, session_id=sid, card_id=cid, grader="self", rating=rating,
-                        rationale="terminal review", rubric="review", latency_ms=latency_ms,
-                        now_ts=ctx.now_ts if args.now else int(time.time()), commit=True)
+        answered_ts = ctx.now_ts if args.now else int(time.time())
+        grade_id = ss.record_grade(ctx.store, session_id=sid, card_id=cid, grader="self", rating=rating,
+                                   rationale="terminal review", rubric="review", latency_ms=latency_ms,
+                                   now_ts=answered_ts, commit=True)
+        ss.record_activity(ctx.store, session_id=sid, card_id=cid, kind="review", ended_ts=answered_ts,
+                           duration_ms=active_ms, grade_id=grade_id)
         tally[RATING_NAMES[rating]] += 1
-    relearned = 0 if quit_early else _relearn(rows, missed, out)
+    log_relearn = lambda cid, ms, outcome: ss.record_activity(
+        ctx.store, session_id=sid, card_id=cid, kind="relearn", ended_ts=ctx.now_ts if args.now else int(time.time()),
+        duration_ms=ms, outcome=outcome)
+    relearned = 0 if quit_early else _relearn(rows, missed, out, log_relearn)
     graded = ss.graded_card_ids(ctx.store, sid)
     cards_left = sum(1 for b in card_bundles for s in b["slots"] if s["card_id"] not in graded)
     finished = cards_left == 0 and for_agent == 0
@@ -708,10 +716,11 @@ def cmd_review(args) -> Dict[str, Any]:
             "cards_left": cards_left, "bundles_for_agent": for_agent, "ended": finished}
 
 
-def _relearn(rows: Dict[str, Dict[str, Any]], missed: List[str], out, max_passes: int = 3) -> int:
+def _relearn(rows: Dict[str, Dict[str, Any]], missed: List[str], out, log=None, max_passes: int = 3) -> int:
     """Successive relearning: each missed card comes back until the operator
     gets it (y) or after max_passes. Nothing here reaches FSRS; the first
-    rating, the miss, is what gets committed."""
+    rating, the miss, is what gets committed. `log(card_id, ms, outcome)`
+    records each finished pass as practice time."""
     if not missed:
         return 0
     print(f"\nRelearning {len(missed)} missed card(s). After the answer: y = got it, n = again.", file=out)
@@ -721,6 +730,7 @@ def _relearn(rows: Dict[str, Dict[str, Any]], missed: List[str], out, max_passes
         cid, attempt = queue.pop(0)
         row = rows[cid]
         print(f"\n[relearn] {_excerpt(row['question'])}", file=out, flush=True)
+        started = time.monotonic()
         key = _read_key()
         while key not in REVEAL_KEYS + ("q",):
             key = _read_key()
@@ -732,6 +742,8 @@ def _relearn(rows: Dict[str, Dict[str, Any]], missed: List[str], out, max_passes
             key = _read_key()
         if key == "q":
             break
+        if log is not None:
+            log(cid, int((time.monotonic() - started) * 1000), "got" if key == "y" else "again")
         if key == "y":
             done += 1
         elif attempt < max_passes:

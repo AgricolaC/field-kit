@@ -10,7 +10,7 @@ from pathlib import Path
 import study_cli
 from srs.db import SpacedRepetitionStore
 from study import ledger
-from study.sessions import commit_session, override_grade, record_grade, save_session
+from study.sessions import commit_session, override_grade, record_activity, record_grade, save_session
 from study.store import ensure_study_schema
 from study.types import Bundle, SessionPlan, Slot
 
@@ -93,6 +93,46 @@ class LatencyMeanTests(ReviewTimeBase):
         result = ledger.retrieval_actuals(self.store, T0 - 1, T0 + 1)
         self.assertAlmostEqual(result['mean_latency_s'], (5 + 7 + 60) / 3, places=2)
         self.assertEqual(result['median_latency_s'], 7.0)
+
+
+class PracticeWindowTests(ReviewTimeBase):
+    def timed_review(self):
+        save_session(self.store, plan('s1', 'c1', 'c2'))
+        grade = record_grade(self.store, session_id='s1', card_id='c1', grader='self', rating=1,
+                             latency_ms=10_000, now_ts=T0 + 60, commit=True)
+        record_activity(self.store, session_id='s1', card_id='c1', kind='review', ended_ts=T0 + 60,
+                        duration_ms=60_000, grade_id=grade)
+        record_activity(self.store, session_id='s1', card_id='c1', kind='relearn', ended_ts=T0 + 90,
+                        duration_ms=30_000, outcome='got')
+        self.store.record_review('c2', 3, latency_ms=20_000, now_ts=T0 + 200)  # untimed: latency is all it has
+
+    def test_windows_replace_latency_add_relearn_and_keep_recall_latency(self):
+        self.timed_review()
+        result = ledger.retrieval_actuals(self.store, T0 - 1, T0 + 1000)
+        self.assertEqual(result['effective_minutes'], 1.8)  # 60 + 30 + 20 s
+        self.assertEqual((result['reviews'], result['relearn_passes']), (2, 1))
+        self.assertEqual(result['median_latency_s'], 15.0)  # recall latency 10 s and 20 s, not the windows
+
+    def test_idle_is_subtracted_from_the_whole_prompt_to_rating_window(self):
+        self.timed_review()
+        # Idle sits after reveal (T0+10) and before the rating: only the window sees it.
+        result = ledger.retrieval_actuals(self.store, T0 - 1, T0 + 1000, idle_intervals=[(T0 + 20, T0 + 50)])
+        self.assertEqual(result['idle_subtracted_seconds'], 30)
+        self.assertEqual(result['effective_minutes'], 1.3)  # 30 + 30 + 20 s
+
+    def test_waking_day_study_counts_the_same_windows_read_only(self):
+        import datetime
+        self.timed_review()
+        day = datetime.date.fromtimestamp(T0)
+        out = ledger.waking_day_study(self.vault, day)
+        self.assertEqual((out['reviews'], out['relearn_passes'], out['minutes']), (2, 1, 1.8))
+
+    def test_a_review_window_needs_a_committed_review(self):
+        save_session(self.store, plan('s1', 'c1'))
+        grade = record_grade(self.store, session_id='s1', card_id='c1', grader='self', rating=3, now_ts=T0)
+        with self.assertRaises(ValueError):
+            record_activity(self.store, session_id='s1', card_id='c1', kind='review', ended_ts=T0,
+                            duration_ms=1000, grade_id=grade)
 
 
 class RepairTests(ReviewTimeBase):

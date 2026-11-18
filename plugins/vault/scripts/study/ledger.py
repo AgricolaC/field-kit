@@ -281,68 +281,84 @@ def _overlap(merged, a, b):
     return sum(max(0, min(b, y) - max(a, x)) for x, y in merged if x < b and y > a)
 
 
+def practice_windows(conn, low: int, high: int) -> List[Dict[str, Any]]:
+    """Timed practice windows ending in [low, high), oldest first.
+
+    One window per FSRS review: its `study_activity` duration (prompt to rating)
+    when the terminal review logged one, else its recall latency (prompt to
+    reveal), the only time older reviews and agent grades carry. Relearn passes
+    add windows of their own and never count as reviews. `latency_ms` is the
+    recall latency, None for a relearn pass. Read-only on any schema version.
+    """
+    timed = _has_table(conn, "study_activity")
+    duration = "COALESCE(a.duration_ms, MAX(COALESCE(r.review_latency_ms, 0), 0))" if timed else "MAX(COALESCE(r.review_latency_ms, 0), 0)"
+    join = "LEFT JOIN study_activity a ON a.review_id = r.review_id" if timed else ""
+    windows = [{"source": "review", "card_id": r[0], "kind": r[1], "deck": r[2], "ts": r[3], "latency_ms": r[4], "ms": r[5]}
+               for r in conn.execute(f"""
+        SELECT r.card_id, c.kind, c.deck, r.review_timestamp, MAX(COALESCE(r.review_latency_ms, 0), 0), {duration}
+        FROM srs_reviews r JOIN srs_cards c USING(card_id) {join}
+        WHERE r.review_timestamp >= ? AND r.review_timestamp < ?
+    """, (low, high))]
+    if timed:
+        windows += [{"source": "relearn", "card_id": r[0], "kind": r[1], "deck": r[2], "ts": r[3], "latency_ms": None, "ms": r[4]}
+                    for r in conn.execute("""
+            SELECT a.card_id, c.kind, c.deck, a.ended_ts, a.duration_ms
+            FROM study_activity a JOIN srs_cards c USING(card_id)
+            WHERE a.kind = 'relearn' AND a.ended_ts >= ? AND a.ended_ts < ?
+        """, (low, high))]
+    return sorted(windows, key=lambda w: w["ts"])
+
+
 def retrieval_actuals(store: SpacedRepetitionStore, start_ts: int, end_ts: int,
                       max_active_card_seconds: int = MAX_ACTIVE_CARD_SECONDS,
                       idle_intervals=None) -> Dict[str, Any]:
-    """Retrieval minutes in [start_ts, end_ts) from logged review latencies,
-    with the sources a debrief should cite.
+    """Retrieval minutes in [start_ts, end_ts) from timed practice windows
+    (`practice_windows`), with the sources a debrief should cite.
 
     `idle_intervals` ((start_ts, end_ts) pairs of recorded HID idle/sleep, ADR-0037)
-    are subtracted from each review's [graded - latency, graded] window BEFORE the
-    per-card cap. Without them the cap alone bounds an abandoned card.
+    are subtracted from each window [end - duration, end] BEFORE the per-window
+    cap. Without them the cap alone bounds an abandoned card.
     """
-    cap_ms = max_active_card_seconds * 1000
+    merged = _merge_intervals(idle_intervals) if idle_intervals else []
+    groups: Dict[Any, List[float]] = {}
+    subtracted = 0.0
+    capped = relearn = 0
     with store.get_connection() as conn:
-        if idle_intervals:
-            merged = _merge_intervals(idle_intervals)
-            groups: Dict[Any, List[float]] = {}
-            subtracted = capped = reviews = 0
-            for r in conn.execute("""
-                SELECT c.kind, c.deck, r.review_timestamp AS ts, MAX(COALESCE(r.review_latency_ms, 0), 0) AS ms
-                FROM srs_reviews r JOIN srs_cards c USING(card_id)
-                WHERE r.review_timestamp >= ? AND r.review_timestamp < ?
-            """, (start_ts, end_ts)).fetchall():
-                latency = r["ms"] / 1000.0
-                idle = min(latency, _overlap(merged, r["ts"] - latency, r["ts"]))
-                active = latency - idle
-                subtracted += idle
-                capped += active > max_active_card_seconds
-                reviews += 1
-                entry = groups.setdefault((r["kind"], r["deck"]), [0, 0.0])
-                entry[0] += 1
-                entry[1] += min(active, max_active_card_seconds)
-            rows = sorted(({"kind": k, "deck": d, "n": v[0], "ms": v[1] * 1000.0} for (k, d), v in groups.items()),
-                          key=lambda row: -row["n"])
-            capped_total = capped
-        else:
-            rows = conn.execute("""
-                SELECT c.kind, c.deck, COUNT(*) AS n, COALESCE(SUM(MIN(MAX(COALESCE(r.review_latency_ms, 0), 0), ?)), 0) AS ms,
-                       SUM(CASE WHEN r.review_latency_ms > ? THEN 1 ELSE 0 END) AS capped
-                FROM srs_reviews r JOIN srs_cards c USING(card_id)
-                WHERE r.review_timestamp >= ? AND r.review_timestamp < ?
-                GROUP BY c.kind, c.deck ORDER BY n DESC
-            """, (cap_ms, cap_ms, start_ts, end_ts)).fetchall()
-            subtracted = 0
-            capped_total = sum(r["capped"] for r in rows)
+        windows = practice_windows(conn, start_ts, end_ts)
         sessions = [r[0] for r in conn.execute("""
             SELECT DISTINCT session_id FROM study_grades
             WHERE status = 'committed' AND created_ts >= ? AND created_ts < ?
             ORDER BY session_id
         """, (start_ts, end_ts)).fetchall()] if _has_table(conn, "study_grades") else []
-        latencies = [r[0] for r in conn.execute(
-            "SELECT review_latency_ms FROM srs_reviews WHERE review_timestamp >= ? AND review_timestamp < ?",
-            (start_ts, end_ts))]
+    for w in windows:
+        seconds = w["ms"] / 1000.0
+        idle = min(seconds, _overlap(merged, w["ts"] - seconds, w["ts"])) if merged else 0.0
+        active = seconds - idle
+        subtracted += idle
+        capped += active > max_active_card_seconds
+        entry = groups.setdefault((w["kind"], w["deck"]), [0, 0.0])
+        if w["source"] == "review":
+            entry[0] += 1
+        else:
+            relearn += 1
+        entry[1] += min(active, max_active_card_seconds)
+    rows = sorted(({"kind": k, "deck": d, "n": v[0], "ms": v[1] * 1000.0} for (k, d), v in groups.items()),
+                  key=lambda row: -row["n"])
+    latencies = [w["latency_ms"] for w in windows if w["source"] == "review"]
     minutes = sum(r["ms"] for r in rows) / 60000.0
+    window = (f"per-window practice time (prompt to rating from study_activity, else review_latency_ms; "
+              f"relearn passes included)")
     return {**latency_summary(latencies),
             "minutes": round(minutes, 1), "effective_minutes": round(minutes, 1),
-            "capped_reviews_count": int(capped_total), "reviews": int(sum(r["n"] for r in rows)),
+            "capped_reviews_count": int(capped), "reviews": int(sum(r["n"] for r in rows)),
+            "relearn_passes": relearn,
             "idle_subtracted_seconds": int(round(subtracted)),
             "by_deck": [{"kind": r["kind"], "deck": r["deck"], "reviews": r["n"],
                          "minutes": round(r["ms"] / 60000.0, 1)} for r in rows],
             "sessions": sessions,
-            "basis": ("per-review latency minus recorded idle/sleep intervals, then capped at 300s; raw latency preserved"
+            "basis": (f"{window} minus recorded idle/sleep intervals, then capped at {max_active_card_seconds}s; raw latency preserved"
                       if idle_intervals else
-                      "per-review capped srs_reviews.review_latency_ms (300s default; raw latency preserved; idle time unknown when unsampled)")}
+                      f"{window}, capped at {max_active_card_seconds}s; raw latency preserved; idle time unknown when unsampled")}
 
 
 def waking_day_study(vault_root: Path, day: datetime.date,
@@ -359,9 +375,10 @@ def waking_day_study(vault_root: Path, day: datetime.date,
     out: Dict[str, Any] = {
         "date": day.isoformat(), "reviews": 0, "items": {k: 0 for k in kinds},
         "reviews_by_kind": {k: 0 for k in kinds}, "minutes": 0.0, "capped_reviews": 0,
-        "grades": {"committed": 0, "pending": 0}, "sessions": [], **latency_summary([]),
-        "basis": (f"srs_reviews attributed by review_timestamp to its Waking Day; minutes sum "
-                  f"review_latency_ms capped at {max_active_card_seconds}s per review; mean and median latency cap each review at "
+        "grades": {"committed": 0, "pending": 0}, "sessions": [], "relearn_passes": 0, **latency_summary([]),
+        "basis": (f"srs_reviews and relearn passes attributed by timestamp to their Waking Day; minutes sum each practice "
+                  f"window (prompt to rating from study_activity, else review_latency_ms) capped at {max_active_card_seconds}s; "
+                  f"mean and median recall latency cap each review at "
                   f"{MAX_AVERAGED_LATENCY_SECONDS}s and skip unmeasured (0) latencies; "
                   "grades from study_grades by created_ts"),
     }
@@ -380,19 +397,18 @@ def waking_day_study(vault_root: Path, day: datetime.date,
             seen: Dict[str, set] = {k: set() for k in kinds}
             milliseconds = 0
             latencies: List[float] = []
-            for r in db.execute("""
-                SELECT r.card_id, r.review_timestamp AS ts, MAX(COALESCE(r.review_latency_ms, 0), 0) AS ms, c.kind
-                FROM srs_reviews r JOIN srs_cards c USING(card_id)
-                WHERE r.review_timestamp >= ? AND r.review_timestamp < ? ORDER BY r.review_timestamp
-            """, (low, high)):
-                if owner(r["ts"]) != today or r["kind"] not in kinds:
+            for w in practice_windows(db, low, high):
+                if owner(w["ts"]) != today or w["kind"] not in kinds:
+                    continue
+                milliseconds += min(w["ms"], cap_ms)
+                out["capped_reviews"] += w["ms"] > cap_ms
+                if w["source"] == "relearn":
+                    out["relearn_passes"] += 1
                     continue
                 out["reviews"] += 1
-                out["reviews_by_kind"][r["kind"]] += 1
-                seen[r["kind"]].add(r["card_id"])
-                milliseconds += min(r["ms"], cap_ms)
-                latencies.append(r["ms"])
-                out["capped_reviews"] += r["ms"] > cap_ms
+                out["reviews_by_kind"][w["kind"]] += 1
+                seen[w["kind"]].add(w["card_id"])
+                latencies.append(w["latency_ms"])
             out["items"] = {k: len(v) for k, v in seen.items()}
             out["minutes"] = round(milliseconds / 60000.0, 1)
             out.update(latency_summary(latencies))

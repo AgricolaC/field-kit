@@ -395,10 +395,32 @@ class StudyCliTest(unittest.TestCase):
             ratings = sorted(r[0] for r in conn.execute("SELECT rating FROM srs_reviews"))
         self.assertEqual(ratings, [1, 3, 3, 3])  # the miss is committed once; relearning adds nothing
 
+    def test_review_minutes_count_reading_the_answer_and_relearn_passes(self):
+        from unittest.mock import patch
+        self.run_cli("sync")
+        # Each card reads the clock at prompt, reveal and rating; a relearn pass at prompt and y/n.
+        clock = [0, 10, 40,  40, 45, 70,  70, 75, 100,  100, 105, 130,   # four cards, the first missed
+                 130, 160,  160, 190]                                    # relearn: n, then y
+        with patch("time.monotonic", side_effect=clock):
+            code, out = self.run_cli("review", stdin="\n1\n\n3\n\n3\n\n3\n\nn\n\ny\n")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["relearned"], 1)
+        self.assertEqual(out["effective_minutes"], 3.2)  # 190 s of practice, not 25 s of recall latency
+        with contextlib.closing(self.db()) as db:
+            latencies = sorted(r[0] for r in db.execute("SELECT review_latency_ms FROM srs_reviews"))
+            ratings = sorted(r[0] for r in db.execute("SELECT rating FROM srs_reviews"))
+            windows = [tuple(r) for r in db.execute(
+                "SELECT kind, duration_ms, outcome, review_id IS NOT NULL FROM study_activity ORDER BY activity_id")]
+        self.assertEqual(latencies, [5000, 5000, 5000, 10000])  # recall latency still ends at reveal
+        self.assertEqual(ratings, [1, 3, 3, 3])                  # relearning adds no FSRS review
+        self.assertEqual(windows, [("review", 40000, None, 1), ("review", 30000, None, 1),
+                                   ("review", 30000, None, 1), ("review", 30000, None, 1),
+                                   ("relearn", 30000, "again", 0), ("relearn", 30000, "got", 0)])
+
     def test_abandoned_terminal_card_reports_capped_minutes_preserving_raw_review(self):
         from unittest.mock import patch
         self.run_cli("sync")
-        with patch("time.monotonic",side_effect=[0,5040,5041]):
+        with patch("time.monotonic",side_effect=[0,5040,5041,5042]):
             code,out=self.run_cli("review",stdin="\n3\nq\n")
         self.assertEqual(code,0,out)
         self.assertEqual(out["effective_minutes"],5.0)
