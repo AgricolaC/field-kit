@@ -35,7 +35,12 @@ def main(argv=None):
             except telemetry_port.TelemetryUnavailable:
                 debrief_flags_unknown = True  # running `debrief` reports the missing module
         if name == 'point':
-            command.add_argument('--kind', choices=['awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set'])
+            try:
+                # The kinds an operator logs by hand; voice dumps and declared rest arrive by other paths.
+                kinds = [k for k in telemetry_port.require('pulse_store').POINT_KINDS if k not in ('voice_dump', 'rest_declared')]
+            except telemetry_port.TelemetryUnavailable:
+                kinds = None  # running `point` reports the missing module
+            command.add_argument('--kind', choices=kinds)
             command.add_argument('--at', help='Timestamp (HH:MM, YYYY-MM-DD HH:MM, YYYY-MM-DDTHH:MM, or Unix seconds)')
             command.add_argument('--span', nargs=2, metavar=('START', 'END'), help='Paired off-PC work span (records hard_work_start then done)')
         if name == 'decisions':

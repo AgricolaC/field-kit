@@ -18,7 +18,8 @@ try:
 except ImportError:  # the vault copy has no manifest; the source tree is what is checked
     CORE_SYNC_FILES = None
 else:
-    from projection import CORE_SYNC_FILES, EXPECTED_SYNC_FILES, TELEMETRY_SYNC_FILES
+    from projection import CORE_SYNC_FILES, EXPECTED_SYNC_FILES, GRE_SYNC_FILES, TELEMETRY_SYNC_FILES
+    OPTIONAL_SYNC_FILES = TELEMETRY_SYNC_FILES | GRE_SYNC_FILES
 
 from test_projection_imports import imports_of
 
@@ -36,9 +37,10 @@ def module_file(dotted, manifest, folder=''):
 
 
 def telemetry_imports(rel):
+    """Imports of an optional module (telemetry or GRE) from `rel`."""
     folder = rel.rsplit('/', 1)[0] if '/' in rel else ''
     return [f'{rel}:{line} imports {dotted}' for line, dotted, _ in imports_of(rel)
-            if module_file(dotted, TELEMETRY_SYNC_FILES, folder)]
+            if module_file(dotted, OPTIONAL_SYNC_FILES, folder)]
 
 
 def core_modules():
@@ -48,9 +50,15 @@ def core_modules():
 
 @unittest.skipIf(CORE_SYNC_FILES is None, 'projection manifest lives in field-kit')
 class ManifestSplitTests(unittest.TestCase):
-    def test_core_and_telemetry_partition_the_manifest(self):
+    def test_core_telemetry_and_gre_partition_the_manifest(self):
         self.assertFalse(CORE_SYNC_FILES & TELEMETRY_SYNC_FILES)
-        self.assertEqual(CORE_SYNC_FILES | TELEMETRY_SYNC_FILES, EXPECTED_SYNC_FILES)
+        self.assertFalse(CORE_SYNC_FILES & GRE_SYNC_FILES)
+        self.assertFalse(TELEMETRY_SYNC_FILES & GRE_SYNC_FILES)
+        self.assertEqual(CORE_SYNC_FILES | TELEMETRY_SYNC_FILES | GRE_SYNC_FILES, EXPECTED_SYNC_FILES)
+
+    def test_the_gre_engine_is_not_core(self):
+        self.assertEqual(sorted(r for r in CORE_SYNC_FILES if r.startswith('gre/') or r.startswith('gre_')), [])
+        self.assertIn('gre_engine.py', GRE_SYNC_FILES)
 
     def test_a_module_only_telemetry_imports_is_telemetry(self):
         importers = {}
@@ -63,8 +71,8 @@ class ManifestSplitTests(unittest.TestCase):
                 if target and target != rel:
                     importers.setdefault(target, set()).add(rel)
         stranded = sorted(rel for rel, users in importers.items()
-                          if rel in CORE_SYNC_FILES and users <= TELEMETRY_SYNC_FILES)
-        self.assertEqual(stranded, [], 'imported only by telemetry modules; move to TELEMETRY_SYNC_FILES')
+                          if rel in CORE_SYNC_FILES and users <= OPTIONAL_SYNC_FILES)
+        self.assertEqual(stranded, [], 'imported only by optional modules; move it to their set')
 
 
 @unittest.skipIf(CORE_SYNC_FILES is None, 'projection manifest lives in field-kit')
@@ -75,6 +83,10 @@ class CoreIndependenceTests(unittest.TestCase):
 
     def test_a_telemetry_import_is_reported(self):
         self.assertTrue(any('pulse_store' in p for p in telemetry_imports('pulse_daemon.py')))
+
+    def test_a_gre_import_is_reported(self):
+        self.assertTrue(any(p.endswith('imports gre.store') or 'imports gre' in p
+                            for p in telemetry_imports('gre_engine.py')))
 
 
 if __name__ == '__main__':

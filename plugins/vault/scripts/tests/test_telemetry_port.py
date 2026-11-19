@@ -261,6 +261,26 @@ class FullTreeTests(unittest.TestCase):
         self.assertEqual(telemetry_port.compile_evidence(self.vault, '2026-11-13', '2026-11-13'),
                          day_evidence.compile_evidence(self.vault, '2026-11-13', '2026-11-13'))
 
+    def test_point_kinds_are_unchanged_with_telemetry(self):
+        import argparse
+        import understory_cli
+        captured = {}
+        real = argparse.ArgumentParser.parse_known_args
+
+        def spy(parser, args=None, namespace=None):
+            captured.setdefault('root', parser)
+            raise SystemExit(0)
+        argparse.ArgumentParser.parse_known_args = spy
+        try:
+            with self.assertRaises(SystemExit):
+                understory_cli.main(['doctor'])
+        finally:
+            argparse.ArgumentParser.parse_known_args = real
+        point = captured['root']._subparsers._group_actions[0].choices['point']
+        kind = next(a for a in point._actions if a.dest == 'kind')
+        self.assertEqual(kind.choices, ['awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'water',
+                                        'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set'])
+
     def test_require_returns_the_module(self):
         import telemetry_port
         self.assertIs(telemetry_port.require('pulse_store'), self.pulse_store)

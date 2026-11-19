@@ -30,6 +30,7 @@ if str(CURRENT_DIR) not in sys.path:
     sys.path.insert(0, str(CURRENT_DIR))
 
 import telemetry_port
+import vault_config
 import vault_root
 from srs.db import SpacedRepetitionStore
 from study import agenda as ag
@@ -44,7 +45,6 @@ from study import value as vl
 from study.params import DEFAULT_PARAMS, StudyParams
 from study.types import MODES, SessionPlan, to_jsonable
 
-GROUPS_NOTE = Path("30_Academic Operations") / "GRE" / "GRE_Meaning_Groups.md"
 RATING_NAMES = {1: "Again", 2: "Hard", 3: "Good", 4: "Easy"}
 SORT_KEYS = {"k": 4, "j": 1}
 WEIGHTS_KEY = "study.weights_confirmed_at"
@@ -119,6 +119,8 @@ class DayBudget:
 class Context:
     def __init__(self, args: argparse.Namespace, params: StudyParams = DEFAULT_PARAMS):
         self.vault = resolve_vault(getattr(args, "vault", None))
+        self.config = vault_config.load(self.vault)
+        params = vault_config.study_params(self.config, params)
         self.now_ts = parse_now(getattr(args, "now", None))
         self.today = operational_date(self.vault, self.now_ts)
         self.shape = ledger.day_shape(self.vault, self.today, params)
@@ -136,10 +138,17 @@ class Context:
         return items, agenda, vl.score_items(items, agenda, self.now_ts, self.params)
 
     def groups(self) -> Dict[str, str]:
-        path = self.vault / GROUPS_NOTE
-        if not path.is_file():
+        note = self.config["study"]["groups-note"]
+        path = self.vault / note if note else None
+        if path is None or not path.is_file():
             return {}
         return cp.parse_meaning_groups(path.read_text(encoding="utf-8"))
+
+    def sort_deck(self, requested: Optional[str]) -> str:
+        deck = requested or self.config["study"]["sort-deck"]
+        if not deck:
+            raise CommandError("pass --deck <deck prefix>, or set study.sort-deck in .understory/vault_config.json")
+        return deck
 
     def new_today(self) -> Dict[str, int]:
         start, end = waking_day_bounds(self.today, self.now_ts)
@@ -443,7 +452,7 @@ def cmd_compose(args) -> Dict[str, Any]:
         plan = cp.compose_exam(scored, scope, sized, ctx.now_ts, args.seed, ctx.params)
         plan = dataclasses.replace(plan, sizing=dict(sizing, floor_items=0))  # a timed exam keeps its clock
     else:
-        plan = cp.compose_sort(items, args.deck, args.limit, ctx.now_ts, args.seed, ctx.params,
+        plan = cp.compose_sort(items, ctx.sort_deck(args.deck), args.limit, ctx.now_ts, args.seed, ctx.params,
                                minutes=sized, sizing=sizing)
     if not plan.bundles:
         raise CommandError("nothing to study for this request")
@@ -1009,10 +1018,11 @@ def cmd_sort(args) -> Dict[str, Any]:
     ctx = Context(args)
     items = st.load_items(ctx.store)
     sized, sizing = ctx.sized(None)
-    plan = cp.compose_sort(items, args.deck, args.limit, ctx.now_ts, args.seed, ctx.params,
+    deck = ctx.sort_deck(args.deck)
+    plan = cp.compose_sort(items, deck, args.limit, ctx.now_ts, args.seed, ctx.params,
                            minutes=None if args.limit is not None else sized, sizing=sizing)
     if not plan.bundles:
-        raise CommandError(f"no new cards in decks starting with {args.deck!r}")
+        raise CommandError(f"no new cards in decks starting with {deck!r}")
     ss.save_session(ctx.store, plan)
     rows = ctx.rows(plan.card_ids())
     total = len(plan.bundles)
@@ -1091,11 +1101,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action=argparse.BooleanOptionalAction, default=None,
                    help="bypass evidence sizing cap and use full budget (default from StudyParams.force_budget)")
     p.add_argument("--anchor", help="request mode: card id, note name, or note path")
-    p.add_argument("--slots", help="request mode: comma list, e.g. gre-quant,gre-verbal,pursuit:ECAI")
+    p.add_argument("--slots", help="request mode: comma list of slots, e.g. concept,<slot>,pursuit:<pursuit>")
     p.add_argument("--per-slot", type=int, default=1)
     p.add_argument("--rounds", type=int, default=1)
     p.add_argument("--pursuit", help="exam mode: pursuit id, alias, or folder name")
-    p.add_argument("--deck", default="Theory::GRE-Vocab", help="sort mode: deck prefix")
+    p.add_argument("--deck", help="sort mode: deck prefix (default: study.sort-deck in vault config)")
     p.add_argument("--limit", type=int)
 
     p = sub.add_parser("grade", parents=[common], help="record a pending grade")
@@ -1129,7 +1139,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--to", dest="date_to")
 
     p = sub.add_parser("sort", parents=[common], help="interactive sorting pass over new cards")
-    p.add_argument("--deck", default="Theory::GRE-Vocab")
+    p.add_argument("--deck", help="deck prefix (default: study.sort-deck in vault config)")
     p.add_argument("--limit", type=int)
 
     p = sub.add_parser("cockpit", parents=[common], help="one markdown line for the daily note")

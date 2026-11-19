@@ -29,6 +29,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import horizon
 import telemetry_port
+import vault_config
 
 try:
     telemetry_sync = telemetry_port.require("telemetry_sync")
@@ -384,6 +385,12 @@ class DayBoundaryEngine:
         transit_val = transit_whereabouts or "Home desk focus block."
         target_val = midday_target or "Morning core focus sprint."
 
+        cockpit = vault_config.load(vault_path)["cockpit"]
+        sprint_keys = cockpit["pursuit-sprints"]
+        sprints_block = "pursuit-sprints:" + ("".join(f"\n  {k}: false" for k in sprint_keys) if sprint_keys else " {}")
+        oral_note = cockpit["oral-hygiene-note"]
+        effort_heading = cockpit["effort-heading"]
+
         content = f"""---
 type: daily-cockpit
 date: {date_str}
@@ -405,15 +412,12 @@ habits:
   deep-focus: false         # >= 3h uninterrupted theoretical / quant sprint
   physical-movement: false  # Run, conditioning, or campus foot transit
   concept-synthesis: false  # Permanent concept card created/refined in 20_Concepts/
-  oral-hygiene: null        # true from 2 Brush taps >= 4 h apart (2 min, iO3); TePe is not required
+  oral-hygiene: null        # {oral_note}
 
 # ⚡ Tier 2: Active Pursuit Sprints (From 00_Life_Atlas.md)
-pursuit-sprints:
-  polito-drills: false
-  gre-quant-set: false
-  phd-faculty-action: false
+{sprints_block}
 
-# Catholic Effort Telemetry (1 to 10 scale + qualitative proof)
+# {effort_heading} (1 to 10 scale + qualitative proof)
 effort-telemetry:
   vitality:
     score: 
@@ -464,7 +468,7 @@ effort-telemetry:
 <!-- Conversational recall: study accomplishments, exercise, nutrition, relational presence, and operational friction. -->
 - 
 
-## 4. Catholic Effort Telemetry
+## 4. {effort_heading}
 <!-- Sovereign 1-10 scores and qualitative proof lines calibrated with agent baseline inference. -->
 - **Vitality**: 
 - **Intellectual Depth**: 
@@ -667,9 +671,10 @@ effort-telemetry:
                     pattern = rf'({re.escape(dim)}:\s*\n(?:[ \t]{{4,}}[^\n]+\n)*?[ \t]+proof:)[^\n]*'
                     new_content = re.sub(pattern, lambda m, p=clean_p: f'{m.group(1)} "{p}"', new_content)
 
-            # Update Section 4 Catholic Effort Telemetry in body
+            # Update Section 4 (the vault's effort heading) in body
+            effort_heading = vault_config.load(vault_path)["cockpit"]["effort-heading"]
             telemetry_lines = [
-                "## 4. Catholic Effort Telemetry",
+                f"## 4. {effort_heading}",
                 f"- **Vitality**: {scores_map.get('vitality', '')} — {proofs_map.get('vitality', '')}",
                 f"- **Intellectual Depth**: {scores_map.get('intellectual-depth', '')} — {proofs_map.get('intellectual-depth', '')}",
                 f"- **Strategic Agency**: {scores_map.get('strategic-agency', '')} — {proofs_map.get('strategic-agency', '')}",
@@ -683,8 +688,8 @@ effort-telemetry:
                 )
 
             body_telemetry_block = "\n".join(telemetry_lines) + "\n"
-            if "## 4. Catholic Effort Telemetry" in new_content:
-                pattern = r"##\s+4\.\s+Catholic Effort Telemetry[^\n]*\n.*?(?=\n##|\Z)"
+            if f"## 4. {effort_heading}" in new_content:
+                pattern = r"##\s+4\.\s+" + re.escape(effort_heading) + r"[^\n]*\n.*?(?=\n##|\Z)"
                 new_content = re.sub(pattern, lambda m, b=body_telemetry_block.rstrip(): b, new_content, flags=re.DOTALL)
 
         # 3. Update Section 7 Evening Debrief
@@ -890,7 +895,8 @@ def main() -> None:
                     content_preview += f"\n\n## 3. Daily Narrative & Operational Recall\n{full_recall}\n"
                 inferred = telemetry_sync.infer_baselines_from_content(content_preview, target_date=target_d)
 
-                print("\n─── Suggested Catholic Effort Baselines ───")
+                effort = vault_config.load(vault_p)["cockpit"]["effort-heading"].removesuffix(" Telemetry")
+                print(f"\n─── Suggested {effort} Baselines ───")
                 for dim, item in inferred.items():
                     print(f"• {dim.replace('-', ' ').title():<20} Suggested: {item['score']}/10 | \"{item['proof']}\"")
                     user_s = input(f"  Confirm/tweak score [{item['score']}]: ").strip()

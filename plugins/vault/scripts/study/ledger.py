@@ -221,7 +221,7 @@ def load_config(vault_root: Path, params: StudyParams = DEFAULT_PARAMS) -> Dict[
 
 
 def normalize_counts(raw: Any) -> Dict[str, Optional[str]]:
-    """`{deep: ECAI}`, `{presence}` (YAML: presence -> None), `[maintenance, presence]`,
+    """`{deep: <pursuit>}`, `{presence}` (YAML: presence -> None), `[maintenance, presence]`,
     or `"deep"` -> {container: pursuit or None}."""
     if raw is None:
         return {}

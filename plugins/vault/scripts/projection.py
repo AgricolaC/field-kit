@@ -2,7 +2,8 @@
 
 CORE_SYNC_FILES is the engine a template vault ships. TELEMETRY_SYNC_FILES is
 the personal pulse and biometrics engine; core modules reach it only through
-telemetry_port.py, so a vault without it still runs (tests/test_core_independence.py).
+telemetry_port.py, so a vault without it still runs. GRE_SYNC_FILES is the
+optional GRE engine, which core never imports (tests/test_core_independence.py).
 """
 
 CORE_SYNC_FILES = frozenset([
@@ -21,6 +22,7 @@ CORE_SYNC_FILES = frozenset([
     "semantic_engine.py",
     "vault_root.py",
     "telemetry_port.py",
+    "vault_config.py",
     "understory_maintenance.py",
     "understory_cli.py",
     "decision_memory.py",
@@ -36,14 +38,6 @@ CORE_SYNC_FILES = frozenset([
     "srs/db.py",
     "srs/fsrs.py",
     "srs/latex_render.py",
-    "gre/__init__.py",
-    "gre/rasch.py",
-    "gre/equating.py",
-    "gre/rating.py",
-    "gre/scheduling.py",
-    "gre/store.py",
-    "gre/seed.py",
-    "gre_engine.py",
     "study_cli.py",
     "modern_python.py",
     "study/__init__.py",
@@ -79,4 +73,17 @@ TELEMETRY_SYNC_FILES = frozenset([
     "templates/com.berkcalisir.fieldkit.pulse.plist",
 ])
 
-EXPECTED_SYNC_FILES = CORE_SYNC_FILES | TELEMETRY_SYNC_FILES
+# The GRE engine (IRT ability, equating, scheduling): an optional study engine
+# for one exam. Nothing in core imports it (tests/test_core_independence.py).
+GRE_SYNC_FILES = frozenset([
+    "gre/__init__.py",
+    "gre/rasch.py",
+    "gre/equating.py",
+    "gre/rating.py",
+    "gre/scheduling.py",
+    "gre/store.py",
+    "gre/seed.py",
+    "gre_engine.py",
+])
+
+EXPECTED_SYNC_FILES = CORE_SYNC_FILES | TELEMETRY_SYNC_FILES | GRE_SYNC_FILES
