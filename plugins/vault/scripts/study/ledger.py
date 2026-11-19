@@ -52,9 +52,12 @@ def _num(value: Any) -> Optional[float]:
 
 
 def load_config(vault_root: Path, params: StudyParams = DEFAULT_PARAMS) -> Dict[str, Any]:
-    """Day kinds, weekday defaults, and commitments: params defaults overridden
-    by `day-kinds:`, `weekday-kinds:`, and `commitments:` in the Life Atlas."""
+    """Day profiles/loads, legacy day kinds, weekday defaults, and commitments:
+    params defaults overridden by `day-profiles:`, `day-loads:`, `weekday-profiles:`,
+    `weekday-loads:`, `day-kinds:`, `weekday-kinds:`, and `commitments:` in the Life Atlas."""
     fm = _fm(Path(vault_root) / ATLAS)
+    warnings: List[str] = []
+
     kinds = {k: dict(v) for k, v in params.day_kind_defaults.items()}
     for name, mins in (fm.get("day-kinds") or {}).items():
         if isinstance(mins, dict):
@@ -66,8 +69,102 @@ def load_config(vault_root: Path, params: StudyParams = DEFAULT_PARAMS) -> Dict[
     for day, kind in (fm.get("weekday-kinds") or {}).items():
         if str(day).lower()[:3] in WEEKDAYS and str(kind) in kinds:
             weekday[str(day).lower()[:3]] = str(kind)
+
+    profiles: Dict[str, Dict[str, Any]] = {
+        name: {
+            "shares": dict(spec["shares"]),
+            "no_new_items": bool(spec.get("no_new_items", False)),
+            "mode_target": dict(spec["mode_target"]) if isinstance(spec.get("mode_target"), dict) else None,
+        }
+        for name, spec in params.day_profiles.items()
+    }
+    raw_profiles = fm.get("day-profiles")
+    if isinstance(raw_profiles, dict):
+        for name, raw in raw_profiles.items():
+            pname = str(name).strip().lower()
+            if not isinstance(raw, dict):
+                warnings.append(f"ignored day-profiles.{pname}: expected mapping")
+                continue
+            if "shares" in raw:
+                raw_shares = raw.get("shares")
+                if not isinstance(raw_shares, dict):
+                    warnings.append(f"ignored day-profiles.{pname}: invalid shares")
+                    continue
+                extra_keys = set(raw_shares) - set(CONTAINERS)
+            else:
+                raw_shares = {k: v for k, v in raw.items() if k not in ("no_new_items", "mode_target")}
+                extra_keys = set(raw_shares) - set(CONTAINERS)
+            if extra_keys or not raw_shares:
+                warnings.append(f"ignored day-profiles.{pname}: unknown or empty container shares")
+                continue
+            parsed_shares: Dict[str, float] = {}
+            bad_val = False
+            for c in CONTAINERS:
+                if c in raw_shares:
+                    v = _num(raw_shares[c])
+                    if v is None:
+                        bad_val = True
+                        break
+                    parsed_shares[c] = v
+                else:
+                    parsed_shares[c] = 0.0
+            if bad_val or abs(sum(parsed_shares.values()) - 1.0) > 1e-4:
+                warnings.append(f"ignored day-profiles.{pname}: shares do not sum to 1.0")
+                continue
+            existing = profiles.get(pname, {})
+            no_new = bool(raw["no_new_items"]) if "no_new_items" in raw else bool(existing.get("no_new_items", False))
+            mode_target = raw["mode_target"] if "mode_target" in raw else existing.get("mode_target")
+            profiles[pname] = {
+                "shares": parsed_shares,
+                "no_new_items": no_new,
+                "mode_target": dict(mode_target) if isinstance(mode_target, dict) else None,
+            }
+
+    loads: Dict[str, float] = {str(k).lower(): float(v) for k, v in params.day_loads.items()}
+    raw_loads = fm.get("day-loads")
+    if isinstance(raw_loads, dict):
+        for name, raw_val in raw_loads.items():
+            lname = str(name).strip().lower()
+            val = _num(raw_val)
+            if val is None or val <= 0:
+                warnings.append(f"ignored day-loads.{lname}: must be > 0")
+                continue
+            loads[lname] = val
+
+    weekday_profile = {wd: params.default_profile for wd in WEEKDAYS}
+    raw_wd_profiles = fm.get("weekday-profiles")
+    if isinstance(raw_wd_profiles, dict):
+        for d, prof in raw_wd_profiles.items():
+            wd = str(d).strip().lower()[:3]
+            p = str(prof).strip().lower()
+            if wd in WEEKDAYS and p in profiles:
+                weekday_profile[wd] = p
+            else:
+                warnings.append(f"ignored weekday-profiles.{d}: unknown day or profile {prof!r}")
+
+    weekday_load = {wd: params.default_load for wd in WEEKDAYS}
+    raw_wd_loads = fm.get("weekday-loads")
+    if isinstance(raw_wd_loads, dict):
+        for d, ld in raw_wd_loads.items():
+            wd = str(d).strip().lower()[:3]
+            l_name = str(ld).strip().lower()
+            if wd in WEEKDAYS and l_name in loads:
+                weekday_load[wd] = l_name
+            else:
+                warnings.append(f"ignored weekday-loads.{d}: unknown day or load {ld!r}")
+
     commitments = [c for c in (fm.get("commitments") or []) if isinstance(c, dict)]
-    return {"day_kinds": kinds, "weekday_kind": weekday, "commitments": commitments}
+    return {
+        "day_kinds": kinds,
+        "weekday_kind": weekday,
+        "day_profiles": profiles,
+        "day_loads": loads,
+        "weekday_profile": weekday_profile,
+        "weekday_load": weekday_load,
+        "study_floor_minutes": float(params.study_floor_minutes),
+        "commitments": commitments,
+        "warnings": warnings,
+    }
 
 
 def normalize_counts(raw: Any) -> Dict[str, Optional[str]]:
@@ -94,7 +191,7 @@ def _skipped(entry: Dict[str, Any], skip: Sequence[str]) -> bool:
 
 def commitments_on(config: Dict[str, Any], day: datetime.date,
                    daily_fm: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Recurring commitments for this weekday plus the daily note's `events:`.
+    """Recurring commitments for this weekday plus the daily note's `events:`
     Soft entries named in the daily note's `skip:` (or `skip: [soft]`) are
     returned with `skipped: True` and contribute nothing."""
     wd = WEEKDAYS[day.weekday()]
@@ -145,9 +242,127 @@ def maintenance_blocks_on(vault_root: Path, day: datetime.date) -> List[Dict[str
     return out
 
 
-def day_kind(config: Dict[str, Any], day: datetime.date, daily_fm: Dict[str, Any]) -> str:
+def shape_minutes(config: Dict[str, Any], profile: str, load: str) -> Dict[str, float]:
+    """Compute container minutes from profile shares * load W, enforcing the study
+    minimum floor proportionally on deep + retrieval and deducting from build
+    first, then maintenance. Rounds to 0.1 and reconciles rounding delta."""
+    W = float(config["day_loads"][load])
+    shares = config["day_profiles"][profile]["shares"]
+    mins = {c: float(shares.get(c, 0.0)) * W for c in CONTAINERS}
+    floor = min(W, float(config.get("study_floor_minutes", 120.0)))
+    study_total = mins["deep"] + mins["retrieval"]
+    if study_total < floor - 1e-9:
+        need = floor - study_total
+        if study_total > 0:
+            mins["deep"] += need * (mins["deep"] / study_total)
+            mins["retrieval"] += need * (mins["retrieval"] / study_total)
+        else:
+            mins["deep"] += need
+        deduct_build = min(mins["build"], need)
+        mins["build"] -= deduct_build
+        rem = need - deduct_build
+        deduct_maint = min(mins["maintenance"], rem)
+        mins["maintenance"] -= deduct_maint
+    rounded = {c: round(mins[c], 1) for c in CONTAINERS}
+    delta = round(W - sum(rounded.values()), 1)
+    if delta != 0.0:
+        target = max((c for c in CONTAINERS if rounded[c] > 0), key=lambda c: rounded[c], default="deep")
+        rounded[target] = round(rounded[target] + delta, 1)
+    return rounded
+
+
+def _day_kind(config: Dict[str, Any], daily_fm: Dict[str, Any]) -> Optional[str]:
     kind = str(daily_fm.get("day-kind") or "").strip().lower()
-    return kind if kind in config["day_kinds"] else config["weekday_kind"][WEEKDAYS[day.weekday()]]
+    return kind if kind in config["day_kinds"] else None
+
+
+def day_shape(
+    vault_root: Path,
+    day: datetime.date,
+    params: StudyParams = DEFAULT_PARAMS,
+    *,
+    config: Optional[Dict[str, Any]] = None,
+    daily_fm: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Resolve `day`'s container shape:
+      (a) daily note `day-profile:` and/or `day-load:` (missing/unknown field falls back to weekday default),
+      (b) else legacy `day-kind:` if it names a configured day kind,
+      (c) else weekday `weekday-profiles:` / `weekday-loads:` (defaulting to study / cruise).
+    """
+    config = config or load_config(vault_root, params)
+    daily = daily_fm if daily_fm is not None else daily_frontmatter(vault_root, day)
+    wd = WEEKDAYS[day.weekday()]
+    raw_profile = daily.get("day-profile")
+    raw_load = daily.get("day-load")
+    has_profile = raw_profile not in (None, "")
+    has_load = raw_load not in (None, "")
+    cfg_warnings = config.get("warnings") or []
+    warn_suffix = f" ({'; '.join(cfg_warnings)})" if cfg_warnings else ""
+
+    if has_profile or has_load:
+        wd_prof = config["weekday_profile"][wd]
+        wd_load = config["weekday_load"][wd]
+        if has_profile:
+            p_cand = str(raw_profile).strip().lower()
+            if p_cand in config["day_profiles"]:
+                profile = p_cand
+                p_note = f"daily day-profile '{profile}'"
+            else:
+                profile = wd_prof
+                p_note = f"unknown day-profile '{p_cand}' -> fallback '{profile}'"
+        else:
+            profile = wd_prof
+            p_note = f"weekday default profile '{profile}'"
+
+        if has_load:
+            l_cand = str(raw_load).strip().lower()
+            if l_cand in config["day_loads"]:
+                load = l_cand
+                l_note = f"daily day-load '{load}'"
+            else:
+                load = wd_load
+                l_note = f"unknown day-load '{l_cand}' -> fallback '{load}'"
+        else:
+            load = wd_load
+            l_note = f"weekday default load '{load}'"
+
+        spec = config["day_profiles"][profile]
+        return {
+            "profile": profile,
+            "load": load,
+            "legacy_kind": None,
+            "minutes": shape_minutes(config, profile, load),
+            "no_new_items": bool(spec.get("no_new_items", False)),
+            "mode_target": spec.get("mode_target"),
+            "source": f"{p_note}, {l_note}{warn_suffix}",
+        }
+
+    legacy = _day_kind(config, daily)
+    if legacy is not None:
+        return {
+            "profile": None,
+            "load": None,
+            "legacy_kind": legacy,
+            "minutes": {c: float(config["day_kinds"][legacy].get(c, 0.0)) for c in CONTAINERS},
+            "no_new_items": False,
+            "mode_target": None,
+            "source": f"legacy day-kind '{legacy}'{warn_suffix}",
+        }
+
+    profile = config["weekday_profile"][wd]
+    load = config["weekday_load"][wd]
+    spec = config["day_profiles"][profile]
+    raw_kind = str(daily.get("day-kind") or "").strip().lower()
+    kind_note = f"unknown day-kind '{raw_kind}' -> fallback " if raw_kind else ""
+    return {
+        "profile": profile,
+        "load": load,
+        "legacy_kind": None,
+        "minutes": shape_minutes(config, profile, load),
+        "no_new_items": bool(spec.get("no_new_items", False)),
+        "mode_target": spec.get("mode_target"),
+        "source": f"{kind_note}weekday ({wd}) '{profile}' x '{load}'{warn_suffix}",
+    }
 
 
 def planned_capacity(vault_root: Path, day: datetime.date, params: StudyParams = DEFAULT_PARAMS,
@@ -155,9 +370,9 @@ def planned_capacity(vault_root: Path, day: datetime.date, params: StudyParams =
     """Uncalibrated capacity for `day` with every contribution itemised."""
     config = config or load_config(vault_root, params)
     daily = daily_frontmatter(vault_root, day)
-    kind = day_kind(config, day, daily)
-    containers = {c: float(config["day_kinds"][kind].get(c, 0.0)) for c in CONTAINERS}
-    sources: List[str] = [f"day kind '{kind}' defaults"]
+    shape = day_shape(vault_root, day, params, config=config, daily_fm=daily)
+    containers = dict(shape["minutes"])
+    sources: List[str] = [shape["source"]]
     fixed = 0.0
     commitments = commitments_on(config, day, daily)
     for c in commitments:
@@ -193,7 +408,9 @@ def planned_capacity(vault_root: Path, day: datetime.date, params: StudyParams =
     if budget is not None and "retrieval" not in overrides:
         containers["retrieval"] = budget
         sources.append(f"daily note study-budget = {budget:g} (retrieval)")
-    return {"date": day.isoformat(), "day_kind": kind, "containers": containers,
+    return {"date": day.isoformat(), "day_kind": shape["legacy_kind"],
+            "profile": shape["profile"], "load": shape["load"],
+            "containers": containers,
             "fixed_minutes": fixed, "commitments": commitments, "maintenance_blocks": blocks,
             "sources": sources}
 

@@ -49,7 +49,7 @@ class LedgerTest(unittest.TestCase):
 
     def test_string_days_and_split_counts(self):
         c = self.cap()["containers"]
-        base = DEFAULT_PARAMS.day_kind_defaults["campus"]
+        base = ledger.day_shape(self.v, DAY, DEFAULT_PARAMS)["minutes"]
         self.assertEqual(c["deep"], base["deep"] + 120 + 30)       # joint study + half of shopping
         self.assertEqual(c["maintenance"], base["maintenance"] + 30)  # the other half, not the full 60
         self.assertEqual(self.cap()["fixed_minutes"], 120 + 60 + 180)
@@ -106,6 +106,89 @@ class ProfileDefaultsTests(unittest.TestCase):
         self.assertEqual(DEFAULT_PARAMS.default_load, "cruise")
         self.assertEqual(DEFAULT_PARAMS.study_floor_minutes, 120.0)
         self.assertEqual(DEFAULT_PARAMS.deep_modes, ("absorb", "generate", "solve"))
+
+
+class DayShapeTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.v = Path(self._tmp.name)
+        write(self.v, "00_Life_Atlas.md", "---\ntype: atlas\n---\n")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_shape_minutes_study_cruise_and_forge_and_pitstop_floor(self):
+        cfg = ledger.load_config(self.v, DEFAULT_PARAMS)
+        self.assertEqual(
+            ledger.shape_minutes(cfg, "study", "cruise"),
+            {"deep": 210.0, "retrieval": 60.0, "build": 15.0, "maintenance": 15.0},
+        )
+        forge = ledger.shape_minutes(cfg, "forge", "floor")
+        self.assertEqual(forge, {"deep": 85.7, "retrieval": 34.3, "build": 42.0, "maintenance": 18.0})
+        self.assertAlmostEqual(sum(forge.values()), 180.0, places=5)
+
+        pitstop = ledger.shape_minutes(cfg, "pitstop", "floor")
+        self.assertEqual(pitstop, {"deep": 85.7, "retrieval": 34.3, "build": 0.0, "maintenance": 60.0})
+        self.assertAlmostEqual(sum(pitstop.values()), 180.0, places=5)
+
+    def test_day_shape_legacy_day_kind_precedence_and_defaults(self):
+        write(self.v, f"40_Journal/{DAY.isoformat()}.md", "---\nday-kind: campus\n---\n")
+        shape = ledger.day_shape(self.v, DAY, DEFAULT_PARAMS)
+        self.assertEqual(shape["minutes"], DEFAULT_PARAMS.day_kind_defaults["campus"])
+        self.assertEqual(shape["legacy_kind"], "campus")
+        self.assertIsNone(shape["profile"])
+        self.assertIsNone(shape["load"])
+        self.assertFalse(shape["no_new_items"])
+        self.assertIsNone(shape["mode_target"])
+
+        cap = ledger.planned_capacity(self.v, DAY, DEFAULT_PARAMS)
+        self.assertEqual(cap["day_kind"], "campus")
+        self.assertIsNone(cap["profile"])
+        self.assertIsNone(cap["load"])
+
+    def test_day_shape_partial_daily_override_and_typo_fallback(self):
+        write(self.v, f"40_Journal/{DAY.isoformat()}.md", "---\nday-load: surge\n---\n")
+        shape = ledger.day_shape(self.v, DAY, DEFAULT_PARAMS)
+        self.assertEqual(shape["profile"], "study")
+        self.assertEqual(shape["load"], "surge")
+        self.assertIsNone(shape["legacy_kind"])
+        self.assertAlmostEqual(sum(shape["minutes"].values()), 420.0, places=5)
+
+        write(self.v, f"40_Journal/{DAY.isoformat()}.md", "---\nday-profile: shipp\n---\n")
+        bad = ledger.day_shape(self.v, DAY, DEFAULT_PARAMS)
+        self.assertEqual(bad["profile"], "study")
+        self.assertEqual(bad["load"], "cruise")
+        self.assertIn("fallback", bad["source"].lower())
+
+    def test_atlas_overrides_under_120_load_and_non_summing_profile_fallback(self):
+        write(self.v, "00_Life_Atlas.md", """
+            ---
+            type: atlas
+            day-loads:
+              floor: 90
+              invalid: -10
+            day-profiles:
+              study:
+                deep: 0.9
+            weekday-profiles:
+              thu: forge
+            weekday-loads:
+              thu: floor
+            ---
+            """)
+        cfg = ledger.load_config(self.v, DEFAULT_PARAMS)
+        self.assertEqual(cfg["day_loads"]["floor"], 90.0)
+        self.assertNotIn("invalid", cfg["day_loads"])
+        # Non-summing study override fell back to default shares
+        self.assertEqual(cfg["day_profiles"]["study"]["shares"], DEFAULT_PARAMS.day_profiles["study"]["shares"])
+
+        shape = ledger.day_shape(self.v, DAY, DEFAULT_PARAMS, config=cfg)
+        self.assertEqual((shape["profile"], shape["load"]), ("forge", "floor"))
+        mins = shape["minutes"]
+        self.assertAlmostEqual(sum(mins.values()), 90.0, places=5)
+        self.assertGreaterEqual(mins["build"], 0.0)
+        self.assertGreaterEqual(mins["maintenance"], 0.0)
+        self.assertAlmostEqual(mins["deep"] + mins["retrieval"], 90.0, places=5)
 
 
 if __name__ == "__main__":

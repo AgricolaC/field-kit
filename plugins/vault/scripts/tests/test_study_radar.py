@@ -173,8 +173,12 @@ class TestStudyRadar(unittest.TestCase):
         agenda = Agenda(ref_date=self.ref_date, checkpoints=(cp,))
 
         # New material is compared with Deep capacity (ADR-0028): 50 min/day here.
-        flat = {"deep": 50.0, "build": 0.0, "retrieval": 50.0, "maintenance": 0.0}
-        P = dataclasses.replace(DEFAULT_PARAMS, day_kind_defaults={k: dict(flat) for k in ("campus", "home", "partner")})
+        P = dataclasses.replace(
+            DEFAULT_PARAMS,
+            day_profiles={"study": {"shares": {"deep": 0.5, "retrieval": 0.5, "build": 0.0, "maintenance": 0.0},
+                                    "no_new_items": False, "mode_target": None}},
+            day_loads={"cruise": 100.0},
+        )
 
         _write(self.vault, "30_Academic/TEST/PURSUIT.md",
                "---\ntype: pursuit\npursuit-id: TEST\nsyllabus:\n  - topic: Small gap\n    hours: 0.1\n---\n")
