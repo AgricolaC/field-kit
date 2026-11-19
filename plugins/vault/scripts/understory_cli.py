@@ -17,6 +17,7 @@ from understory_maintenance import create_backup, doctor, verify_backup
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    debrief_flags_unknown = False
     for name in ("doctor", "backup", "verify-backup", "decisions", "retrieve", "feedback", "evidence", "debrief", "point"):
         command = commands.add_parser(name)
         command.add_argument("--json", action="store_true", help="Emit the complete structured report")
@@ -32,7 +33,7 @@ def main(argv=None):
             try:
                 telemetry_port.require('wake_debrief').add_arguments(command)
             except telemetry_port.TelemetryUnavailable:
-                pass  # running `debrief` reports the missing module
+                debrief_flags_unknown = True  # running `debrief` reports the missing module
         if name == 'point':
             command.add_argument('--kind', choices=['awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set'])
             command.add_argument('--at', help='Timestamp (HH:MM, YYYY-MM-DD HH:MM, YYYY-MM-DDTHH:MM, or Unix seconds)')
@@ -50,7 +51,11 @@ def main(argv=None):
             filters.add_argument('--session', dest='session_id')
             filters.add_argument('--card', dest='card_id')
             filters.add_argument('--concept', dest='concept_path')
-    arguments = parser.parse_args(argv)
+    # parse_args is parse_known_args plus this error; the one exception is `debrief`
+    # without telemetry, whose flags are unknown and whose missing module is the real error.
+    arguments, extra = parser.parse_known_args(argv)
+    if extra and not (arguments.command == 'debrief' and debrief_flags_unknown):
+        parser.error(f"unrecognized arguments: {' '.join(extra)}")
     try:
         if arguments.command == 'evidence':
             report = telemetry_port.compile_evidence(vault_root.require(explicit=arguments.vault), arguments.from_day, arguments.to_day, mode=arguments.mode)

@@ -85,7 +85,7 @@ class CoreOnlyTests(unittest.TestCase):
     def test_require_refuses_a_module_that_is_not_telemetry(self):
         proc = self.run_core('-c', 'import telemetry_port as p; p.require("vault_root")')
         self.assertNotEqual(proc.returncode, 0)
-        self.assertIn('ValueError', proc.stderr)
+        self.assertIn('LookupError', proc.stderr)
 
     def test_study_cli_day_counts_reviews_by_calendar_day(self):
         from srs.db import SpacedRepetitionStore
@@ -130,6 +130,16 @@ class CoreOnlyTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 2, proc.stderr + proc.stdout)
             self.assertIn('not installed in this vault', proc.stdout + proc.stderr)
 
+    def test_understory_cli_debrief_flags_still_report_the_missing_module(self):
+        proc = self.run_core('understory_cli.py', 'debrief', '--vault', str(self.vault), '--date', '2026-01-05')
+        self.assertEqual(proc.returncode, 2, proc.stderr + proc.stdout)
+        self.assertIn('not installed in this vault', proc.stdout + proc.stderr)
+
+    def test_understory_cli_still_rejects_unknown_flags_elsewhere(self):
+        proc = self.run_core('understory_cli.py', 'doctor', '--vault', str(self.vault), '--bogus')
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn('unrecognized arguments: --bogus', proc.stderr)
+
     def test_day_boundary_seals_a_debrief_without_telemetry_sync(self):
         code = ('import sys, day_boundary as d\n'
                 'assert d.telemetry_sync is None\n'
@@ -139,6 +149,68 @@ class CoreOnlyTests(unittest.TestCase):
         proc = self.run_core('-c', code, str(self.vault))
         self.assertEqual((proc.returncode, proc.stdout.strip()), (0, 'frozen'), proc.stderr)
         self.assertFalse((self.vault / '.understory' / 'telemetry.sqlite').exists())
+
+
+@unittest.skipIf(projection is None, 'projection manifest lives in field-kit')
+class PartialInstallTests(unittest.TestCase):
+    """Some telemetry modules present and one missing is a broken install, never a calendar fallback."""
+    MISSING = 'ingest_biometrics.py'
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.tree = Path(cls._tmp.name) / 'scripts'
+        for rel in projection.EXPECTED_SYNC_FILES - {cls.MISSING}:
+            dst = cls.tree / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(SCRIPTS / rel, dst)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def setUp(self):
+        import pulse_store
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.vault = Path(tmp.name)
+        (self.vault / '.obsidian').mkdir()
+        pulse_store.initialize(self.vault)
+        pulse_store.point(self.vault, ts('2026-11-13T17:00:00'), 'awake')
+        self.stamp = ts('2026-11-14T03:00:00')
+        self.assertEqual(pulse_store.waking_day(self.vault, self.stamp), '2026-11-13')
+
+    def run_tree(self, *argv):
+        env = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'UNDERSTORY_VAULT')}
+        return subprocess.run([sys.executable, *argv], cwd=self.tree, env=env,
+                              capture_output=True, text=True, timeout=120)
+
+    def assert_partial(self, proc):
+        self.assertNotEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn('PartialTelemetryInstall', proc.stderr)
+        self.assertIn(self.MISSING, proc.stderr)
+        self.assertNotIn('2026-11-14', proc.stdout)
+
+    def test_waking_day_raises_instead_of_falling_back(self):
+        code = 'import sys, telemetry_port as p; print(p.waking_day(sys.argv[1], int(sys.argv[2])))'
+        self.assert_partial(self.run_tree('-c', code, str(self.vault), str(self.stamp)))
+
+    def test_day_resolver_and_available_raise(self):
+        for code in ('import sys, telemetry_port as p\nwith p.day_resolver(sys.argv[1]) as o: print(o(int(sys.argv[2])))',
+                     'import telemetry_port as p; print(p.available())'):
+            self.assert_partial(self.run_tree('-c', code, str(self.vault), str(self.stamp)))
+
+    def test_partial_install_is_not_telemetry_unavailable(self):
+        code = ('import telemetry_port as p\n'
+                'assert not issubclass(p.PartialTelemetryInstall, p.TelemetryUnavailable)\n'
+                'p.require("pulse_store")')
+        self.assert_partial(self.run_tree('-c', code))
+
+    def test_day_boundary_fails_loudly(self):
+        self.assert_partial(self.run_tree('-c', 'import day_boundary'))
+
+    def test_study_cli_day_fails_loudly(self):
+        self.assert_partial(self.run_tree('study_cli.py', 'day', '--vault', str(self.vault), '--now', str(self.stamp), '--json'))
 
 
 @unittest.skipIf(projection is None, 'projection manifest lives in field-kit')

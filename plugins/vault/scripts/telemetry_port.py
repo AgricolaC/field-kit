@@ -7,7 +7,11 @@ unchanged; without it, day attribution falls back to the calendar day and
 telemetry-only features raise TelemetryUnavailable.
 
 Presence is a file check beside this port, never a caught ImportError: a
-telemetry module that is installed but broken still fails loudly.
+telemetry module that is installed but broken still fails loudly. An install is
+all of MODULES or none of them. Some present and some missing raises
+PartialTelemetryInstall from every entry point, so a vault that lost one file
+never silently drops to calendar days. The plist and tests/test_telemetry.py
+are not imported at runtime, so they do not count.
 """
 
 import contextlib
@@ -33,19 +37,30 @@ class TelemetryUnavailable(RuntimeError):
     """A telemetry feature was asked for in a vault that does not install it."""
 
 
-def _installed(module):
-    return (HERE / f'{module}.py').is_file()
+class PartialTelemetryInstall(RuntimeError):
+    """Some telemetry modules are present and some are missing: a broken install.
+
+    Deliberately not a TelemetryUnavailable, so no caller's fallback handles it.
+    """
 
 
 def available():
-    """True when every telemetry module is present beside the port."""
-    return all(_installed(m) for m in MODULES)
+    """True when every telemetry module is present beside the port, False when none is.
+
+    Raises PartialTelemetryInstall, naming the missing files, for anything in between.
+    """
+    missing = [f'{m}.py' for m in MODULES if not (HERE / f'{m}.py').is_file()]
+    if missing and len(missing) < len(MODULES):
+        raise PartialTelemetryInstall(
+            f'telemetry engine is partly installed in {HERE}; missing {", ".join(missing)}. '
+            'Resync the vault scripts (bin/sync-vault-scripts) or remove the telemetry modules.')
+    return not missing
 
 
 def require(feature):
     """Import the telemetry module `feature`, or raise TelemetryUnavailable."""
     if feature not in MODULES:
-        raise ValueError(f'{feature!r} is not a telemetry module')
+        raise LookupError(f'{feature!r} is not a telemetry module')
     if not available():
         raise TelemetryUnavailable(f'{feature} is not installed in this vault (the telemetry engine is optional)')
     return importlib.import_module(feature)
