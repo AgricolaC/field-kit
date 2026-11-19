@@ -79,5 +79,34 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(cal["build"]["ratio"], 1.0)  # no actuals: unchanged
 
 
+class ProfileDefaultsTests(unittest.TestCase):
+    def test_profile_shares_sum_to_one_and_use_known_containers(self):
+        profiles = DEFAULT_PARAMS.day_profiles
+        self.assertEqual(set(profiles), {"study", "ship", "drill", "ember", "forge", "pitstop"})
+        for name, spec in profiles.items():
+            shares = spec["shares"]
+            self.assertEqual(set(shares), set(ledger.CONTAINERS), name)
+            self.assertAlmostEqual(sum(shares.values()), 1.0, places=9, msg=name)
+            for v in shares.values():
+                self.assertGreaterEqual(v, 0.0)
+        no_new = {name for name, spec in profiles.items() if spec["no_new_items"]}
+        self.assertEqual(no_new, {"ship", "ember"})
+        self.assertEqual(profiles["study"]["mode_target"], {"modes": ("generate", "solve"), "min_share": 0.40})
+        self.assertEqual(profiles["ship"]["mode_target"], {"modes": ("generate",), "min_share": 0.70})
+        self.assertEqual(profiles["drill"]["mode_target"], {"modes": ("solve",), "min_share": 0.50})
+        for name in ("ember", "forge", "pitstop"):
+            self.assertIsNone(profiles[name]["mode_target"], name)
+
+    def test_day_loads_and_study_floor_and_deep_modes(self):
+        self.assertEqual(
+            DEFAULT_PARAMS.day_loads,
+            {"floor": 180.0, "cruise": 300.0, "surge": 420.0, "siege": 540.0},
+        )
+        self.assertEqual(DEFAULT_PARAMS.default_profile, "study")
+        self.assertEqual(DEFAULT_PARAMS.default_load, "cruise")
+        self.assertEqual(DEFAULT_PARAMS.study_floor_minutes, 120.0)
+        self.assertEqual(DEFAULT_PARAMS.deep_modes, ("absorb", "generate", "solve"))
+
+
 if __name__ == "__main__":
     unittest.main()

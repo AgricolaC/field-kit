@@ -8,7 +8,7 @@ Keep all tunables in this one object so a calibration pass touches one place.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, Tuple
+from typing import Any, Dict, Tuple
 
 
 @dataclass(frozen=True)
@@ -51,6 +51,45 @@ def _day_kinds() -> Dict[str, Dict[str, float]]:
 def _weekday_kind() -> Dict[str, str]:
     return {"mon": "campus", "tue": "campus", "wed": "home", "thu": "campus",
             "fri": "home", "sat": "home", "sun": "home"}
+
+
+def _day_profiles() -> Dict[str, Dict[str, Any]]:
+    return {
+        "study": {
+            "shares": {"deep": 0.70, "retrieval": 0.20, "build": 0.05, "maintenance": 0.05},
+            "no_new_items": False,
+            "mode_target": {"modes": ("generate", "solve"), "min_share": 0.40},
+        },
+        "ship": {
+            "shares": {"deep": 0.85, "retrieval": 0.05, "build": 0.05, "maintenance": 0.05},
+            "no_new_items": True,
+            "mode_target": {"modes": ("generate",), "min_share": 0.70},
+        },
+        "drill": {
+            "shares": {"deep": 0.50, "retrieval": 0.45, "build": 0.0, "maintenance": 0.05},
+            "no_new_items": False,
+            "mode_target": {"modes": ("solve",), "min_share": 0.50},
+        },
+        "ember": {
+            "shares": {"deep": 0.30, "retrieval": 0.60, "build": 0.0, "maintenance": 0.10},
+            "no_new_items": True,
+            "mode_target": None,
+        },
+        "forge": {
+            "shares": {"deep": 0.25, "retrieval": 0.10, "build": 0.55, "maintenance": 0.10},
+            "no_new_items": False,
+            "mode_target": None,
+        },
+        "pitstop": {
+            "shares": {"deep": 0.25, "retrieval": 0.10, "build": 0.10, "maintenance": 0.55},
+            "no_new_items": False,
+            "mode_target": None,
+        },
+    }
+
+
+def _day_loads() -> Dict[str, float]:
+    return {"floor": 180.0, "cruise": 300.0, "surge": 420.0, "siege": 540.0}
 
 
 def _slot_filters() -> Dict[str, Tuple[str, ...]]:
@@ -98,6 +137,12 @@ class StudyParams:
     radar_sim_max_days: int = 400
     day_kind_defaults: Dict[str, Dict[str, float]] = field(default_factory=_day_kinds)
     weekday_kind: Dict[str, str] = field(default_factory=_weekday_kind)
+    day_profiles: Dict[str, Dict[str, Any]] = field(default_factory=_day_profiles)
+    day_loads: Dict[str, float] = field(default_factory=_day_loads)
+    default_profile: str = "study"
+    default_load: str = "cruise"
+    study_floor_minutes: float = 120.0
+    deep_modes: Tuple[str, ...] = ("absorb", "generate", "solve")
     calibration_window_days: int = 14
     calibration_min_days: int = 3
     calibration_clamp: Tuple[float, float] = (0.3, 1.5)
