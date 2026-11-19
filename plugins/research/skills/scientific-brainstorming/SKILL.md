@@ -32,11 +32,13 @@ Evidence-aware research ideation protocol combining independent divergence, stru
 
 ## 5-Phase Session Workflow
 
+Run bundled `scripts/` commands from this skill's directory:
+
 | Phase | Action | Script / Artifact |
 |---|---|---|
-| **1. Session Scaffolding** | Define scope, participants, criteria, and decision boundary | `python3 scripts/session_scaffold.py -o session.json` |
+| **1. Session Scaffolding** | Define scope, participants, criteria, and decision boundary | `python3 scripts/session_scaffold.py --session-id SB-01 --title "Topic" --question "Research question?" --participant P1 --output session.json` |
 | **2. Independent Generation** | Collect unanchored candidate directions and hypotheses | Record into session ideas registry |
-| **3. Structured Evaluation** | Score candidates across defined criteria weights | `python3 scripts/evaluate_matrix.py session.json` |
+| **3. Structured Evaluation** | Score candidates across defined criteria weights | `python3 scripts/evaluate_matrix.py scores.csv --config criteria.json` |
 | **4. Adversarial Red-Teaming** | Identify fatal flaws, rival explanations, and confounders | Hand off candidate to [`research:hypothesis-generation`](../hypothesis-generation/SKILL.md) |
 | **5. Decision Logging & Validation** | Archive decisions, rationale, and minority dissents | `python3 scripts/validate_register.py session.json` |
 

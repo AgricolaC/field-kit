@@ -34,12 +34,12 @@ Publication-grade scientific illustration and technical diagram generation pipel
 
 ---
 
-## Bundled CLI Tool Suite (`scripts/`)
+## Bundled CLI Tool Suite (`scripts/`, run from this skill's directory)
 
 | Tool | Command | Description |
 |---|---|---|
-| **AI Schematic Generator** | `python3 scripts/generate_schematic_ai.py --prompt "..." --output schematic.png` | Calls multimodal API to generate high-resolution scientific diagrams |
-| **Vector Schematic Tool** | `python3 scripts/generate_schematic.py --type pathway --output diagram.svg` | Programmatically generates reproducible SVG/Matplotlib vector blocks |
+| **AI Schematic Generator** | `python3 scripts/generate_schematic_ai.py "Cell signaling pathway diagram" --output schematic.png` | Calls multimodal API to generate high-resolution scientific diagrams |
+| **AI Schematic Wrapper** | `python3 scripts/generate_schematic.py "MAPK signaling pathway" --doc-type poster --output pathway.png` | Generates AI schematics with document-type quality thresholds |
 
 ---
 

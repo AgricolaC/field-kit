@@ -73,19 +73,19 @@ Use `assets/review_template.md`.
 - **Identify gaps** — what is understudied or missing
 
 ### Phase 6: Citation verification
-Run verification before finalizing any bibliography:
+Run verification from this skill's directory before finalizing any bibliography:
 
 ```bash
-python scripts/verify_citations.py references.bib --report report.json
+python scripts/verify_citations.py review.md
 ```
 
-Script in `scripts/verify_citations.py`. Checks DOIs resolve, metadata matches, no duplicates. Exit non-zero = errors requiring attention.
+Script in `scripts/verify_citations.py`. Checks DOIs resolve via CrossRef and writes `review_citation_report.json`.
 
 ### Phase 7: Document generation
-Generate output with complete bibliography:
+Generate output with complete bibliography (from this skill's directory):
 
 ```bash
-python scripts/search_databases.py --format markdown --output review.md
+python scripts/search_databases.py results.json --format markdown --output review.md
 # For PDF: pandoc review.md -o review.pdf (requires pandoc + mactex)
 ```
 

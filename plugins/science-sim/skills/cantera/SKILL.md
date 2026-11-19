@@ -57,12 +57,12 @@ comparing experiments, or interpreting unresolved/two-stage ignition.
 
 ## Execute the tested example
 
-From the collection root:
+From this skill's directory:
 
 ```bash
 uv run --no-project --python 3.12 --with cantera==3.2.0 --with numpy==2.5.3 \
-  python skills/cantera/scripts/ignition_delay.py \
-  skills/cantera/assets/hydrogen-ignition.json hydrogen-result
+  python scripts/ignition_delay.py \
+  assets/hydrogen-ignition.json hydrogen-result
 ```
 
 Tested on Python 3.12, Cantera 3.2.0, and NumPy 2.5.3. No external solver executable or

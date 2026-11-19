@@ -32,15 +32,15 @@ Dimensional analysis and metrological framework enforcing SI unit consistency (P
 
 ---
 
-## Bundled CLI Tool Suite (`scripts/`)
+## Bundled CLI Tool Suite (`scripts/`, run from this skill's directory)
 
 | Stage | Command | Action |
 |---|---|---|
-| **Unit Conversion** | `python3 scripts/convert_units.py --val 100 --from "km/h" --to "m/s"` | Converts physical quantities with dimensional verification |
-| **Propagate Uncertainty** | `python3 scripts/propagate_uncertainty.py --expr "m*v**2/2" --vars "m=2.0+/-0.1,v=10.0+/-0.5"` | Computes combined uncertainty using linear propagation or Monte Carlo |
-| **Uncertainty Budget** | `python3 scripts/uncertainty_budget.py --config budget.json` | Builds GUM uncertainty budget table showing component contributions |
-| **Plausibility Check** | `python3 scripts/check_plausibility.py --val 5000 --unit "K" --context surface_temp` | Audits result against physical order-of-magnitude scales |
-| **Format Result** | `python3 scripts/format_result.py --val 12.3456 --unc 0.0789 --format latex` | Formats value and uncertainty to proper significant figures |
+| **Unit Conversion** | `python3 scripts/convert_units.py --value 100 --unit "km/h" --to "m/s"` | Converts physical quantities with dimensional verification |
+| **Propagate Uncertainty** | `python3 scripts/propagate_uncertainty.py --expression "m*v**2/2" --variable "m=2.0,0.1" --variable "v=10.0,0.5"` | Computes combined uncertainty using linear propagation or Monte Carlo |
+| **Uncertainty Budget** | `python3 scripts/uncertainty_budget.py --spec budget.json` | Builds GUM uncertainty budget table showing component contributions |
+| **Plausibility Check** | `python3 scripts/check_plausibility.py --quantity "diameter=12 um" --band eukaryotic_cell_diameter=diameter` | Audits result against physical scales, dimensionless groups, and curated bands |
+| **Format Result** | `python3 scripts/format_result.py --value 12.3456 --uncertainty 0.0789 --format text --style latex` | Formats value and uncertainty to proper significant figures |
 
 ---
 

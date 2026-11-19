@@ -78,10 +78,10 @@ The script uses PyMuPDF, a self-contained Python library - no poppler or other s
 uv pip install pymupdf
 ```
 
-**Basic Conversion**:
+**Basic Conversion** (run `scripts/` commands from this skill's directory):
 ```bash
 # Convert all slides to JPEG images
-python skills/scientific-slides/scripts/pdf_to_images.py presentation.pdf slide --dpi 150
+python scripts/pdf_to_images.py presentation.pdf slide --dpi 150
 
 # Creates: slide-001.jpg, slide-002.jpg, slide-003.jpg, ...
 ```
@@ -89,47 +89,44 @@ python skills/scientific-slides/scripts/pdf_to_images.py presentation.pdf slide 
 **High-Resolution Conversion**:
 ```bash
 # Higher quality for detailed inspection (300 DPI)
-python skills/scientific-slides/scripts/pdf_to_images.py presentation.pdf slide --dpi 300
+python scripts/pdf_to_images.py presentation.pdf slide --dpi 300
 
 # PNG format (lossless, larger files)
-python skills/scientific-slides/scripts/pdf_to_images.py presentation.pdf slide --dpi 150 --format png
+python scripts/pdf_to_images.py presentation.pdf slide --dpi 150 --format png
 ```
 
 **Convert Specific Slides**:
 ```bash
 # Slides 5-10 only
-python skills/scientific-slides/scripts/pdf_to_images.py presentation.pdf slide --dpi 150 --first 5 --last 10
+python scripts/pdf_to_images.py presentation.pdf slide --dpi 150 --first 5 --last 10
 
 # Single slide
-python skills/scientific-slides/scripts/pdf_to_images.py presentation.pdf slide --dpi 150 --first 3 --last 3
+python scripts/pdf_to_images.py presentation.pdf slide --dpi 150 --first 3 --last 3
 ```
 
 **Output Options**:
 ```bash
 # Different output directory
-python skills/scientific-slides/scripts/pdf_to_images.py presentation.pdf review/slide --dpi 150
+python scripts/pdf_to_images.py presentation.pdf review/slide --dpi 150
 
 # Custom naming
-python skills/scientific-slides/scripts/pdf_to_images.py presentation.pdf output/presentation --dpi 150
+python scripts/pdf_to_images.py presentation.pdf output/presentation --dpi 150
 ```
 
-### Method 2: Using PowerPoint Thumbnail Script
+### Method 2: Converting PowerPoint (.pptx) via LibreOffice
 
-For PowerPoint presentations, use the pptx skill's thumbnail tool:
+For PowerPoint presentations, export to PDF with LibreOffice and then run `pdf_to_images.py`:
 
 ```bash
-# Create thumbnail grid
-python scripts/thumbnail.py presentation.pptx output --cols 4
-
-# Individual slides
-python scripts/thumbnail.py presentation.pptx slides/slide --individual
+# Export .pptx to PDF, then render slides to images
+soffice --headless --convert-to pdf presentation.pptx
+python scripts/pdf_to_images.py presentation.pdf slides/slide --dpi 150
 ```
 
 **Advantages**:
-- Optimized for PowerPoint files
-- Can create overview grids
-- Handles .pptx format directly
-- Customizable layout
+- Works directly from `.pptx` without opening PowerPoint
+- Reuses `scripts/pdf_to_images.py` with consistent DPI and page-range controls
+- Produces individual slide images ready for inspection
 
 ### Method 3: Using ImageMagick
 

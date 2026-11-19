@@ -227,11 +227,10 @@ Literature reviews follow a structured, multi-phase workflow:
 
 ### Phase 7: Document Generation
 
-1. **Generate PDF**:
+1. **Generate PDF** (from this skill's directory):
    ```bash
-   python scripts/generate_pdf.py my_literature_review.md \
-     --citation-style apa \
-     --output my_review.pdf
+   python scripts/generate_pdf.py my_literature_review.md my_review.pdf \
+     --citation-style apa
    ```
 
    Options:

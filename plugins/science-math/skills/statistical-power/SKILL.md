@@ -29,13 +29,14 @@ Prospective experimental design framework for calculating required sample sizes,
 
 ---
 
-## Bundled CLI Tool Suite (`scripts/`)
+## Bundled Helper Modules (`scripts/`, run from this skill's directory)
 
-| Analysis Task | Command | Action |
+`power.py` and `simulate_power.py` are importable Python modules (`sample_size`, `power`, `mde`, `power_curve`, `simulate_power`, `find_sample_size`); running either script directly executes its built-in smoke tests and worked examples:
+
+| Analysis Task | Invocation | Action |
 |---|---|---|
-| **Analytical Sample Size** | `python3 scripts/power.py --test t_test_ind --effect-size 0.5 --power 0.8` | Computes required per-group $N$ for two-sample t-test |
-| **Minimum Detectable Effect** | `python3 scripts/power.py --test anova --n 120 --k 3 --power 0.8` | Computes smallest detectable effect size ($f$) given fixed budget $N$ |
-| **Simulation-Based Power** | `python3 scripts/simulate_power.py --model hierarchical --sims 1000` | Simulates empirical rejection rate across synthetic populations |
+| **Analytical Sample Size & MDE** | `python3 scripts/power.py` | Runs built-in smoke tests for t-test, ANOVA, proportions, correlation, and MDE |
+| **Simulation-Based Power** | `python3 scripts/simulate_power.py` | Runs worked Monte Carlo examples (two-group, logistic, linear mixed) |
 
 ---
 

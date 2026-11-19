@@ -59,10 +59,9 @@ cat crispr_sickle_cell_review_citation_report.json
 # Fix any failed citations and re-verify
 python scripts/verify_citations.py crispr_sickle_cell_review.md
 
-# 8. Generate professional PDF
-python scripts/generate_pdf.py crispr_sickle_cell_review.md \
-  --citation-style nature \
-  --output crispr_sickle_cell_review.pdf
+# 8. Generate professional PDF (from this skill's directory)
+python scripts/generate_pdf.py crispr_sickle_cell_review.md crispr_sickle_cell_review.pdf \
+  --citation-style nature
 
 # 9. Review final PDF and markdown outputs
 ```

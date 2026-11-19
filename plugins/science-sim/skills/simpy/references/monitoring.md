@@ -162,11 +162,11 @@ This intentionally accesses `env._queue`, a private implementation detail. Pin
 SimPy and regression-test the tuple shape after upgrades. Full tracing increases
 runtime and memory; use a small deterministic diagnostic scenario.
 
-Summarize without executing model code:
+Summarize without executing model code (from this skill's directory):
 
 ```bash
-python skills/simpy/scripts/event_trace_summary.py trace.jsonl
-python skills/simpy/scripts/event_trace_summary.py resource_samples.csv
+python scripts/event_trace_summary.py trace.jsonl
+python scripts/event_trace_summary.py resource_samples.csv
 ```
 
 The summarizer validates fixed schemas, file size, record count, numeric finiteness,
