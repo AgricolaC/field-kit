@@ -275,3 +275,60 @@ class EvidenceTests(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             self.assertEqual(study_cli.main(['actuals','--date',DAY,'--vault',str(self.v),'--json']),0)
         self.assertTrue(json.loads(output.getvalue())['truncated'])
+
+    def test_deep_modes_draft_from_span_reasons_and_unlabelled_candidates(self):
+        store.initialize(self.v); self.note(); store.point(self.v, ts('08'), 'awake')
+        # 1. Knowledge edit overlapping an Obsidian span -> generate (10 min)
+        path = self.v / '20_Concepts/Proof.md'; path.parent.mkdir(); path.write_text('Proof')
+        os.utime(path, (ts('09') + 60, ts('09') + 60))
+        s = Sampler(self.v)
+        for m in range(0, 11):
+            s.tick(ts('09') + m * 60, 'md.obsidian', 'Obsidian', 0, 'other')
+        s.close()
+        # 2. Browser arxiv.org span -> absorb (15 min)
+        for m in range(0, 16):
+            s.tick(ts('10') + m * 60, 'org.mozilla.firefox', 'Firefox', 0, 'browser')
+        arxiv_span_id = s.current
+        s.close()
+        # 3. AI workspace span without build edit -> unverified_deep (20 min)
+        for m in range(0, 21):
+            s.tick(ts('11') + m * 60, 'com.t3', 'T3 Code', 0, 'ai_deep')
+        s.close()
+        # 4. Off-PC work -> off_pc (30 min)
+        store.point(self.v, ts('12'), 'hard_work_start')
+        store.point(self.v, ts('12') + 1800, 'done')
+        with store.writer(self.v) as db:
+            db.execute("INSERT INTO inferred_domains(span_id,browser,domain,visit_ts) VALUES(?,'firefox','arxiv.org',?)", (arxiv_span_id, ts('10') + 10))
+
+        draft = self.compile(as_of=ts('20'))['actuals']['deep_modes_draft']
+        self.assertEqual(draft['absorb'], 15.0)
+        self.assertEqual(draft['generate'], 10.0)
+        self.assertIsNone(draft['solve'])
+        self.assertEqual(draft['unlabelled_candidates'], {'unverified_deep': 20.0, 'off_pc': 30.0})
+
+    def test_weekly_evidence_evaluates_mode_targets_and_generation_ratio(self):
+        # Day 1 (2026-11-11): ship profile, generate 50/100 = 0.5 < 0.70 -> not_met
+        d1 = self.v / '40_Journal/2026-11-11.md'; d1.parent.mkdir(parents=True, exist_ok=True)
+        d1.write_text('---\nday-profile: ship\nactuals:\n  deep: 100\n  deep-modes: {absorb: 40, generate: 50, solve: 10}\n---\n')
+        # Day 2 (2026-11-12): drill profile, solve 30/100 = 0.3 < 0.50 -> not_met
+        d2 = self.v / '40_Journal/2026-11-12.md'
+        d2.write_text('---\nday-profile: drill\nactuals:\n  deep: 100\n  deep-modes: {absorb: 10, generate: 60, solve: 30}\n---\n')
+        # Day 3 (2026-11-13): study profile, no deep-modes -> unknown
+        d3 = self.v / '40_Journal/2026-11-13.md'
+        d3.write_text('---\nday-profile: study\nactuals:\n  deep: 60\n---\n')
+
+        weekly = self.evidence.compile_evidence(self.v, mode='weekly', today=dt.date(2026, 11, 15))
+        gen = weekly['generation']
+        self.assertAlmostEqual(gen['days']['2026-11-11']['generation_ratio'], 0.6, places=6)
+        self.assertEqual(gen['days']['2026-11-11']['target_status'], 'not_met')
+        self.assertAlmostEqual(gen['days']['2026-11-11']['mode_target']['actual_share'], 0.5, places=6)
+
+        self.assertAlmostEqual(gen['days']['2026-11-12']['generation_ratio'], 0.9, places=6)
+        self.assertEqual(gen['days']['2026-11-12']['target_status'], 'not_met')
+        self.assertAlmostEqual(gen['days']['2026-11-12']['mode_target']['actual_share'], 0.3, places=6)
+
+        self.assertIsNone(gen['days']['2026-11-13']['generation_ratio'])
+        self.assertEqual(gen['days']['2026-11-13']['target_status'], 'unknown')
+
+        # Weekly combined: absorb=50, generate=110, solve=40 -> (110+40)/200 = 0.75
+        self.assertAlmostEqual(gen['weekly_generation_ratio'], 0.75, places=6)

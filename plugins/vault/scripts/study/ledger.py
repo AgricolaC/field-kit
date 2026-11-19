@@ -421,6 +421,65 @@ def read_actuals(vault_root: Path, day: datetime.date) -> Dict[str, float]:
         if isinstance(raw, dict) else {}
 
 
+def read_deep_modes(
+    vault_root: Path,
+    day: datetime.date,
+    params: StudyParams = DEFAULT_PARAMS,
+) -> Dict[str, Optional[float]]:
+    """Read confirmed `actuals.deep-modes` alongside `unlabelled` Deep minutes.
+
+    Returns all-None when confirmed `actuals.deep` or `actuals.deep-modes` is absent.
+    """
+    empty: Dict[str, Optional[float]] = {**{m: None for m in params.deep_modes}, "unlabelled": None}
+    raw = daily_frontmatter(vault_root, day).get("actuals") or {}
+    if not isinstance(raw, dict):
+        return empty
+    deep = _num(raw.get("deep"))
+    raw_modes = raw.get("deep-modes")
+    if deep is None or not isinstance(raw_modes, dict):
+        return empty
+    if not any(_num(raw_modes.get(m)) is not None for m in params.deep_modes):
+        return empty
+    out: Dict[str, Optional[float]] = {}
+    labelled_total = 0.0
+    for m in params.deep_modes:
+        val = _num(raw_modes.get(m))
+        v = val if val is not None else 0.0
+        out[m] = v
+        labelled_total += v
+    out["unlabelled"] = round(max(0.0, deep - labelled_total), 1)
+    return out
+
+
+def mode_share(
+    modes: Dict[str, Optional[float]],
+    target_modes: Sequence[str],
+    params: StudyParams = DEFAULT_PARAMS,
+) -> Optional[float]:
+    """Share of labelled Deep minutes spent in `target_modes`, or None if unlabelled."""
+    if not isinstance(modes, dict):
+        return None
+    labelled_total = sum(
+        val for m in params.deep_modes
+        if (val := _num(modes.get(m))) is not None
+    )
+    if labelled_total <= 0:
+        return None
+    target_sum = sum(
+        val for m in target_modes
+        if m in params.deep_modes and (val := _num(modes.get(m))) is not None
+    )
+    return target_sum / labelled_total
+
+
+def generation_ratio(
+    modes: Dict[str, Optional[float]],
+    params: StudyParams = DEFAULT_PARAMS,
+) -> Optional[float]:
+    """Fraction of labelled Deep minutes spent in Generate or Solve."""
+    return mode_share(modes, ("generate", "solve"), params)
+
+
 def calibration(vault_root: Path, day: datetime.date, params: StudyParams = DEFAULT_PARAMS,
                 config: Optional[Dict[str, Any]] = None) -> Dict[str, Dict[str, Any]]:
     """Per container: actual/planned over the confirmed days in the window

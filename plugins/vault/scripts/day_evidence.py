@@ -319,6 +319,7 @@ def effective_category(edits):
 
 def span_actuals(spans, offpc, retrieved, edits, domains):
     intervals = defaultdict(list)
+    mode_intervals = defaultdict(list)
     sources = {c:[] for c in (*ledger.CONTAINERS,'unverified_deep')}
     resolve = effective_category(edits)
     for s in spans:
@@ -340,15 +341,30 @@ def span_actuals(spans, offpc, retrieved, edits, domains):
         container = {'study':'deep','build':'build','maintenance':'maintenance','unverified_deep':'unverified_deep'}.get(category)
         if container and s['active_seconds'] > 0:
             # Sampler closes idle/sleep gaps; never extrapolate beyond measured time.
-            intervals[container].append((s['started_ts'], min(s['ended_ts'],s['started_ts']+s['active_seconds'])))
+            iv = (s['started_ts'], min(s['ended_ts'],s['started_ts']+s['active_seconds']))
+            intervals[container].append(iv)
             sources[container].append({'source':f"activity.sqlite:heartbeat_spans:{s['id']}",'start':s['started_ts'],'end':s['ended_ts'],'classification':classification})
+            if container == 'deep':
+                if 'browser history domain' in classification:
+                    mode_intervals['absorb'].append(iv)
+                elif 'overlapping vault edit' in classification:
+                    mode_intervals['generate'].append(iv)
     for span in offpc:
         intervals['deep'].append((span['start'],span['end']))
         sources['deep'].append({'source':span['source'],'start':span['start'],'end':span['end'],'classification':'off-PC Hard work start → Done'})
     containers = {c:round(union_seconds(intervals[c])/60,1) for c in ('deep','build','maintenance','unverified_deep')}
     containers['retrieval'] = retrieved['effective_minutes']
     sources['retrieval'] = [{'source':'srs.sqlite:srs_reviews','basis':retrieved['basis'],'sessions':retrieved['sessions']}]
-    return {'containers':containers,'sources':sources,'confirmed':False,'basis':'Post-hoc draft; merge overlaps per container; operator confirmation required. unverified_deep is AI-workspace (T3 Code/Claude) time not yet confirmed as study; settle it in the wake interview before counting it as Deep.'}
+    deep_modes_draft = {
+        'absorb': round(union_seconds(mode_intervals['absorb']) / 60, 1),
+        'generate': round(union_seconds(mode_intervals['generate']) / 60, 1),
+        'solve': None,
+        'unlabelled_candidates': {
+            'unverified_deep': containers['unverified_deep'],
+            'off_pc': round(union_seconds([(span['start'], span['end']) for span in offpc]) / 60, 1),
+        },
+    }
+    return {'containers':containers,'sources':sources,'deep_modes_draft':deep_modes_draft,'confirmed':False,'basis':'Post-hoc draft; merge overlaps per container; operator confirmation required. unverified_deep is AI-workspace (T3 Code/Claude) time not yet confirmed as study; settle it in the wake interview before counting it as Deep.'}
 
 
 def is_build(path):
@@ -547,6 +563,46 @@ def done_twice(stamps, gap=TWICE_GAP_SECONDS):
     return bool(stamps) and max(stamps) - min(stamps) >= gap
 
 
+def _weekly_generation(vault, notes):
+    config = ledger.load_config(vault)
+    days = {}
+    totals = {m: 0.0 for m in ledger.DEFAULT_PARAMS.deep_modes}
+    for day_str, fm, _ in notes:
+        day = dt.date.fromisoformat(day_str)
+        shape = ledger.day_shape(vault, day, config=config, daily_fm=fm)
+        modes = ledger.read_deep_modes(vault, day)
+        gen_ratio = ledger.generation_ratio(modes)
+        for m in totals:
+            if modes.get(m) is not None:
+                totals[m] += modes[m]
+        target = shape.get('mode_target')
+        target_entry = None
+        target_status = 'unknown'
+        if target is not None:
+            actual_share = ledger.mode_share(modes, target['modes'])
+            if actual_share is None:
+                target_status = 'unknown'
+            elif actual_share >= target['min_share']:
+                target_status = 'met'
+            else:
+                target_status = 'not_met'
+            target_entry = {
+                'modes': list(target['modes']),
+                'min_share': target['min_share'],
+                'actual_share': actual_share,
+            }
+        days[day_str] = {
+            'profile': shape.get('profile'),
+            'generation_ratio': gen_ratio,
+            'mode_target': target_entry,
+            'target_status': target_status,
+        }
+    return {
+        'days': days,
+        'weekly_generation_ratio': ledger.generation_ratio(totals),
+    }
+
+
 def compile_evidence(vault, start=None, end=None, *, mode='wake', today=None, as_of=None):
     vault = Path(vault)
     first,last = resolve_window(vault,start,end,mode,today)
@@ -620,6 +676,7 @@ def compile_evidence(vault, start=None, end=None, *, mode='wake', today=None, as
               'contradictions':contradictions(notes,spans,points,operator_wakes(data['point_events']),edits,reviews,offpc,horizon,as_of,voice,pursuit_terms(vault)),
               'voice_issues':issues,
               'actuals':span_actuals(spans,offpc,retrieved,edits,domains),
+              'generation':_weekly_generation(vault,notes) if mode == 'weekly' else None,
               'patterns':{'longest_break_days':habit_breaks,'off_the_rails':sum(p['event_kind']=='off_the_rails' for p in points)},
               'limitations':limitations}
     return bounded(packet)

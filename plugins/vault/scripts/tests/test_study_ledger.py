@@ -191,5 +191,51 @@ class DayShapeTests(unittest.TestCase):
         self.assertAlmostEqual(mins["deep"] + mins["retrieval"], 90.0, places=5)
 
 
+class DeepModesTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.v = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_read_deep_modes_generation_ratio_and_read_actuals_unchanged(self):
+        write(self.v, f"40_Journal/{DAY.isoformat()}.md", """
+            ---
+            actuals:
+              deep: 180
+              deep-modes:
+                absorb: 60
+                generate: 90
+            ---
+            """)
+        modes = ledger.read_deep_modes(self.v, DAY)
+        self.assertEqual(modes["absorb"], 60.0)
+        self.assertEqual(modes["generate"], 90.0)
+        self.assertEqual(modes["unlabelled"], 30.0)
+        self.assertAlmostEqual(ledger.generation_ratio(modes), 0.6, places=6)
+        self.assertEqual(ledger.read_actuals(self.v, DAY), {"deep": 180.0})
+
+    def test_note_without_deep_modes_returns_all_none(self):
+        write(self.v, f"40_Journal/{DAY.isoformat()}.md", "---\nactuals: {deep: 120}\n---\n")
+        modes = ledger.read_deep_modes(self.v, DAY)
+        self.assertEqual(modes, {"absorb": None, "generate": None, "solve": None, "unlabelled": None})
+        self.assertIsNone(ledger.generation_ratio(modes))
+        self.assertIsNone(ledger.mode_share(modes, ("generate",)))
+
+        d2 = DAY + datetime.timedelta(days=1)
+        modes2 = ledger.read_deep_modes(self.v, d2)
+        self.assertEqual(modes2, {"absorb": None, "generate": None, "solve": None, "unlabelled": None})
+
+    def test_mode_share_targets_for_ship_and_drill(self):
+        ship_modes = {"absorb": 40.0, "generate": 50.0, "solve": 10.0, "unlabelled": 0.0}
+        self.assertAlmostEqual(ledger.generation_ratio(ship_modes), 0.6, places=6)
+        self.assertAlmostEqual(ledger.mode_share(ship_modes, ("generate",)), 0.5, places=6)
+
+        drill_modes = {"absorb": 10.0, "generate": 60.0, "solve": 30.0, "unlabelled": 0.0}
+        self.assertAlmostEqual(ledger.generation_ratio(drill_modes), 0.9, places=6)
+        self.assertAlmostEqual(ledger.mode_share(drill_modes, ("solve",)), 0.3, places=6)
+
+
 if __name__ == "__main__":
     unittest.main()
