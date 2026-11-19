@@ -9,21 +9,21 @@ Hardening web applications, PWAs, and hybrid clients against Cross-Site Scriptin
 
 ## 1. Strict Content Security Policy (CSP)
 
-Define a restrictive CSP meta tag or HTTP header preventing unauthorized script injection and asset exfiltration:
+Send a restrictive HTTP `Content-Security-Policy` response header preventing unauthorized script injection and asset exfiltration (note that `frame-ancestors` only works as an HTTP header and is ignored in `<meta>` tags). Use per-response nonces with `'strict-dynamic'` rather than allowlisting an entire CDN origin, or pin exact versioned script URLs with Subresource Integrity (SRI):
 
-```html
-<meta http-equiv="Content-Security-Policy" content="
+```http
+Content-Security-Policy:
   default-src 'self';
-  script-src 'self' https://cdn.jsdelivr.net;
-  style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+  script-src 'nonce-<random-base64>' 'strict-dynamic';
+  style-src 'self' https://fonts.googleapis.com;
   font-src 'self' https://fonts.gstatic.com;
   img-src 'self' data: https:;
   connect-src 'self' https://api.revenuecat.com https://api.stripe.com;
   media-src 'self' blob: data:;
+  object-src 'none';
   frame-ancestors 'none';
   base-uri 'self';
   form-action 'self';
-">
 ```
 
 ## 2. XSS Prevention & Safe DOM Insertion
