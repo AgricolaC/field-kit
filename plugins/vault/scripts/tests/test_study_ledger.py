@@ -65,9 +65,13 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(after["containers"]["build"], before + 180)
         self.assertEqual(after["fixed_minutes"], 120 + 60)
 
-    def test_zero_study_budget_is_respected(self):
+    def test_zero_capacity_override_and_study_budget_ignored_by_planned_capacity(self):
+        # study-budget is owned exclusively by Context.day_budget; planned_capacity ignores it.
+        baseline = self.cap()["containers"]["retrieval"]
         write(self.v, f"40_Journal/{DAY.isoformat()}.md", "---\nstudy-budget: 0\n---\n")
-        self.assertEqual(self.cap()["containers"]["retrieval"], 0)
+        self.assertEqual(self.cap()["containers"]["retrieval"], baseline)
+        write(self.v, f"40_Journal/{DAY.isoformat()}.md", "---\ncapacity: {retrieval: 0}\n---\n")
+        self.assertEqual(self.cap()["containers"]["retrieval"], 0.0)
 
     def test_calibration_needs_enough_days_and_is_clamped(self):
         for i in range(1, 4):
@@ -189,6 +193,65 @@ class DayShapeTests(unittest.TestCase):
         self.assertGreaterEqual(mins["build"], 0.0)
         self.assertGreaterEqual(mins["maintenance"], 0.0)
         self.assertAlmostEqual(mins["deep"] + mins["retrieval"], 90.0, places=5)
+
+    def test_load_config_validates_loads_no_new_items_and_mode_target(self):
+        write(self.v, "00_Life_Atlas.md", """
+            ---
+            type: atlas
+            day-loads:
+              big: .inf
+              nan_load: .nan
+            day-profiles:
+              study:
+                shares: {deep: 0.7, retrieval: 0.2, build: 0.05, maintenance: 0.05}
+                no_new_items: "false"
+                mode_target:
+                  min_share: "0.4"
+              bad_mt:
+                shares: {deep: 0.7, retrieval: 0.2, build: 0.05, maintenance: 0.05}
+                no_new_items: true
+                mode_target:
+                  modes: [bogus]
+                  min_share: 0.5
+              missing_modes:
+                shares: {deep: 0.7, retrieval: 0.2, build: 0.05, maintenance: 0.05}
+                mode_target:
+                  min_share: 0.5
+            ---
+            """)
+        cfg = ledger.load_config(self.v, DEFAULT_PARAMS)
+        self.assertNotIn("big", cfg["day_loads"])
+        self.assertNotIn("nan_load", cfg["day_loads"])
+        self.assertFalse(cfg["day_profiles"]["study"]["no_new_items"])
+        self.assertEqual(
+            cfg["day_profiles"]["study"]["mode_target"],
+            DEFAULT_PARAMS.day_profiles["study"]["mode_target"],
+        )
+        self.assertIsNone(cfg["day_profiles"]["bad_mt"]["mode_target"])
+        self.assertIsNone(cfg["day_profiles"]["missing_modes"]["mode_target"])
+        self.assertGreaterEqual(len(cfg["warnings"]), 4)
+
+    def test_shape_minutes_reconciles_rounding_residual(self):
+        cfg = ledger.load_config(self.v, DEFAULT_PARAMS)
+        cfg["day_loads"]["odd"] = 77.77
+        cfg["day_profiles"]["even_split"] = {
+            "shares": {"deep": 0.4, "retrieval": 0.2, "build": 0.2, "maintenance": 0.2},
+            "no_new_items": False,
+            "mode_target": None,
+        }
+        mins = ledger.shape_minutes(cfg, "even_split", "odd")
+        self.assertAlmostEqual(sum(mins.values()), round(77.77, 1), places=6)
+        self.assertEqual(mins, {"deep": 51.9, "retrieval": 25.9, "build": 0.0, "maintenance": 0.0})
+
+        cfg["day_loads"]["tenths"] = 201.0
+        cfg["day_profiles"]["quarter"] = {
+            "shares": {"deep": 0.5, "retrieval": 0.25, "build": 0.25, "maintenance": 0.0},
+            "no_new_items": False,
+            "mode_target": None,
+        }
+        mins2 = ledger.shape_minutes(cfg, "quarter", "tenths")
+        self.assertAlmostEqual(sum(mins2.values()), 201.0, places=6)
+        self.assertEqual(mins2, {"deep": 100.6, "retrieval": 50.2, "build": 50.2, "maintenance": 0.0})
 
 
 class DeepModesTests(unittest.TestCase):

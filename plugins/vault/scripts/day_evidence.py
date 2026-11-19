@@ -578,17 +578,24 @@ def _weekly_generation(vault, notes):
         target = shape.get('mode_target')
         target_entry = None
         target_status = 'unknown'
-        if target is not None:
+        if (
+            isinstance(target, dict)
+            and isinstance(target.get('modes'), (list, tuple))
+            and target.get('modes')
+            and isinstance(target.get('min_share'), (int, float))
+            and not isinstance(target.get('min_share'), bool)
+        ):
+            min_share = float(target['min_share'])
             actual_share = ledger.mode_share(modes, target['modes'])
             if actual_share is None:
                 target_status = 'unknown'
-            elif actual_share >= target['min_share']:
+            elif actual_share >= min_share:
                 target_status = 'met'
             else:
                 target_status = 'not_met'
             target_entry = {
                 'modes': list(target['modes']),
-                'min_share': target['min_share'],
+                'min_share': min_share,
                 'actual_share': actual_share,
             }
         days[day_str] = {

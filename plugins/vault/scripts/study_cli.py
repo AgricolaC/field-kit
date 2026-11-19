@@ -29,6 +29,7 @@ CURRENT_DIR = Path(__file__).resolve().parent
 if str(CURRENT_DIR) not in sys.path:
     sys.path.insert(0, str(CURRENT_DIR))
 
+import pulse_store
 import vault_root
 from srs.db import SpacedRepetitionStore
 from study import agenda as ag
@@ -53,7 +54,7 @@ class CommandError(Exception):
     pass
 
 
-# ── context ──────────────────────────────────────────────────────────────
+# ── context ──────────────────────────────────────────────────────────────────
 
 def resolve_vault(explicit: Optional[str]) -> Path:
     if explicit:
@@ -83,6 +84,11 @@ def local_date(now_ts: int) -> datetime.date:
     return datetime.datetime.fromtimestamp(now_ts).date()
 
 
+def operational_date(vault: Path, now_ts: int) -> datetime.date:
+    """Active Waking Day owning `now_ts` (falls back to calendar date without activity.sqlite)."""
+    return datetime.date.fromisoformat(pulse_store.waking_day(vault, now_ts))
+
+
 def day_bounds(now_ts: int) -> Tuple[int, int]:
     return local_day_bounds(local_date(now_ts))
 
@@ -92,6 +98,12 @@ def local_day_bounds(d: datetime.date) -> Tuple[int, int]:
     nxt = d + datetime.timedelta(days=1)
     return (int(datetime.datetime(d.year, d.month, d.day).timestamp()),
             int(datetime.datetime(nxt.year, nxt.month, nxt.day).timestamp()))
+
+
+def waking_day_bounds(today: datetime.date, now_ts: int) -> Tuple[int, int]:
+    """Bounds covering `today` and extending past midnight when `today` is an open Waking Day."""
+    start, end = local_day_bounds(today)
+    return start, max(end, now_ts + 1)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -108,7 +120,7 @@ class Context:
     def __init__(self, args: argparse.Namespace, params: StudyParams = DEFAULT_PARAMS):
         self.vault = resolve_vault(getattr(args, "vault", None))
         self.now_ts = parse_now(getattr(args, "now", None))
-        self.today = local_date(self.now_ts)
+        self.today = operational_date(self.vault, self.now_ts)
         self.shape = ledger.day_shape(self.vault, self.today, params)
         self.params = (
             dataclasses.replace(params, max_new_per_day={k: 0 for k in params.max_new_per_day})
@@ -130,15 +142,28 @@ class Context:
         return cp.parse_meaning_groups(path.read_text(encoding="utf-8"))
 
     def new_today(self) -> Dict[str, int]:
-        start, end = day_bounds(self.now_ts)
+        start, end = waking_day_bounds(self.today, self.now_ts)
         return ss.new_cards_introduced(self.store, start, end)
 
     def sized(self, budget: Optional[DayBudget], *, force: Optional[bool] = None,
               requested: Optional[float] = None) -> Tuple[float, Dict[str, Any]]:
-        """Plan minutes: the smaller of `budget.remaining` (None for no budget)
-        and the median size of recent sessions that committed a grade, unless forced.
-        When `budget.remaining == 0`, returns 0.0 (`floor_items=0`) unless forced,
-        where `--force` falls back to evidence (or explicit `--minutes N`)."""
+        """Compute session target minutes from a `DayBudget` and recent committed sessions.
+
+        `--minutes N` acts as a day-budget cap in `auto`/`plan`/`cockpit`/`review`
+        (passed via `budget`, where `budget.remaining = max(0, N - done_minutes)`),
+        whereas `request` passes `requested=budget.minutes` so `--minutes N` sizes
+        that explicit request session directly.
+
+        When `req <= 0` (`budget.remaining == 0` unless overridden):
+        - `force=False`: returns `0.0` (`floor_items=0`).
+        - `force=True` with `--minutes N` (`budget.source == "argument"`): sizes
+          `budget.minutes` as a forced session.
+        - `force=True` without `--minutes N`: bypasses the exhausted-day cap and
+          falls back to the recent-session evidence median (`requested=None`).
+
+        When `req > 0`: caps at `min(req, evidence)` unless `force=True`, which
+        ignores `req` and uses the full evidence median.
+        """
         with self.store.get_connection() as conn:
             recent = planner.recent_session_minutes(conn, self.params)
         use_force = self.params.force_budget if force is None else bool(force)
@@ -179,7 +204,7 @@ class Context:
         else:
             raw_budget = daily.get("study-budget")
             try:
-                parsed = float(raw_budget) if raw_budget is not None else None
+                parsed = float(raw_budget) if raw_budget is not None and not isinstance(raw_budget, bool) else None
             except (TypeError, ValueError):
                 parsed = None
             if parsed is not None and math.isfinite(parsed) and parsed >= 0:
@@ -372,6 +397,15 @@ def cmd_plan(args) -> Dict[str, Any]:
 
 
 def cmd_compose(args) -> Dict[str, Any]:
+    """Compose and persist a study session (`auto`, `request`, `exam`, or `sort`).
+
+    `--minutes N` sets a day-budget cap in `auto` and `exam` (from which clock
+    minutes already logged today are subtracted to yield `remaining`), whereas in
+    `request` `--minutes N` sizes the explicit request session directly. At
+    `remaining == 0` (unless `sort`, or `request` with `--minutes N`), normal
+    runs raise `"daily budget exhausted"`, while `--force` falls back to
+    recent-session evidence (or `--minutes N` if supplied).
+    """
     ctx = Context(args)
     committed = ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
@@ -561,7 +595,7 @@ def cmd_actuals(args) -> Dict[str, Any]:
     """Read span-derived actuals without initializing or migrating any store."""
     from day_evidence import compile_evidence
     vault = resolve_vault(getattr(args, "vault", None))
-    day = datetime.date.fromisoformat(args.date) if args.date else local_date(parse_now(getattr(args, "now", None)))
+    day = datetime.date.fromisoformat(args.date) if args.date else operational_date(vault, parse_now(getattr(args, "now", None)))
     evidence = compile_evidence(vault, day.isoformat(), day.isoformat())
     return {"date": day.isoformat(), "actuals": evidence["actuals"],
             "retrieval": evidence["retrieval"], "confirmed": ledger.read_actuals(vault, day),
@@ -573,7 +607,7 @@ def cmd_actuals(args) -> Dict[str, Any]:
 def cmd_day(args) -> Dict[str, Any]:
     """Study counts for one Waking Day from srs_reviews and study_grades (read-only)."""
     vault = resolve_vault(getattr(args, "vault", None))
-    day = datetime.date.fromisoformat(args.date) if args.date else local_date(parse_now(getattr(args, "now", None)))
+    day = datetime.date.fromisoformat(args.date) if args.date else operational_date(vault, parse_now(getattr(args, "now", None)))
     return ledger.waking_day_study(vault, day)
 
 
@@ -653,7 +687,7 @@ def _today_session(ctx: Context, args) -> str:
         if ss.load_session(ctx.store, args.session) is None:
             raise CommandError(f"unknown session {args.session!r}")
         return args.session
-    start, end = day_bounds(ctx.now_ts)
+    start, end = waking_day_bounds(ctx.today, ctx.now_ts)
     sid = ss.find_open_session(ctx.store, "auto", start, end)
     if sid:
         return sid
@@ -676,7 +710,7 @@ def cmd_session(args) -> Dict[str, Any]:
     if args.id:
         sid = args.id
     else:
-        start, end = day_bounds(ctx.now_ts)
+        start, end = waking_day_bounds(ctx.today, ctx.now_ts)
         sid = ss.find_open_session(ctx.store, "auto", start, end)
         if sid is None:
             raise CommandError("no open auto session today; run `study_cli.py review` or `compose --mode auto`")

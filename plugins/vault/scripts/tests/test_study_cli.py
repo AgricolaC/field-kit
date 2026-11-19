@@ -610,6 +610,48 @@ class StudyCliTest(unittest.TestCase):
         self.assertIsNone(legacy_plan["profile"])
         self.assertIsNone(legacy_plan["load"])
 
+    def test_after_midnight_waking_day_preserves_shape_and_exhausted_budget(self):
+        import pulse_store
+        self.run_cli("sync")
+        pulse_store.initialize(self.vault)
+        d0 = datetime.datetime.fromtimestamp(NOW).date()
+        d1 = d0 + datetime.timedelta(days=1)
+        awake_ts = int(datetime.datetime.combine(d0, datetime.time(9, 0)).timestamp())
+        review_ts = int(datetime.datetime.combine(d1, datetime.time(0, 40)).timestamp())
+        after_midnight_now = int(datetime.datetime.combine(d1, datetime.time(1, 0)).timestamp())
+
+        pulse_store.point(self.vault, awake_ts, "awake")
+        _write(self.vault, "00_Life_Atlas.md", "---\ntype: atlas\nday-loads:\n  cruise: 300\n---")
+        _write(self.vault, f"40_Journal/{d0.isoformat()}.md", "---\nday-profile: study\nday-load: cruise\n---")
+        _write(self.vault, f"40_Journal/{d1.isoformat()}.md", "---\nday-profile: forge\nday-load: floor\n---")
+
+        with self.db() as conn:
+            card_id = conn.execute("SELECT card_id FROM srs_cards WHERE kind='card' LIMIT 1").fetchone()[0]
+            for i in range(12):
+                conn.execute(
+                    "INSERT INTO srs_reviews(card_id,rating,review_timestamp,elapsed_days,scheduled_days,review_latency_ms,"
+                    "old_stability,new_stability,old_difficulty,new_difficulty) VALUES(?,3,?,0,1,300000,1,1,5,5)",
+                    (card_id, review_ts - i * 10),
+                )
+            conn.commit()
+
+        def run_at(ts_val, *args):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = study_cli.main([*args, "--vault", str(self.vault), "--now", str(ts_val), "--json"])
+            return rc, json.loads(buf.getvalue())
+
+        code, plan = run_at(after_midnight_now, "plan")
+        self.assertEqual(code, 0, plan)
+        self.assertEqual((plan["profile"], plan["load"]), ("study", "cruise"))
+        self.assertEqual(plan["sizing"]["day_budget"], 60.0)
+        self.assertEqual(plan["sizing"]["done_minutes"], 60.0)
+        self.assertEqual(plan["sizing"]["remaining"], 0.0)
+
+        code, out = run_at(after_midnight_now, "compose", "--mode", "auto")
+        self.assertEqual((code, out["ok"]), (1, False))
+        self.assertIn("daily budget exhausted", out["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

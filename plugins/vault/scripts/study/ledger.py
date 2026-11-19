@@ -1,16 +1,18 @@
-"""study/ledger.py —— Mode ledger: capacity per container for a day (ADR-0028).
+"""study/ledger.py —— Mode ledger: capacity per container for a day (ADR-0028, ADR-0041).
 
-Capacity comes from the day's kind (campus, home, partner), plus commitments
-that count toward a container, plus maintenance blocks, overridden by the
-daily note, then scaled by calibration from confirmed evening actuals.
-Retrieval actuals are computed from the study database with their sources so
-the evening debrief can cite them. Pure functions of the vault, the database,
-and a date.
+Capacity resolves a day's shape from `day-profile:` x `day-load:` (with weekday
+defaults and the 120-minute study minimum floor, or legacy `day-kind:` when
+authored), plus commitments that count toward a container, plus maintenance
+blocks, overridden by `capacity:` in the daily note, then scaled by calibration
+from confirmed evening actuals. Retrieval actuals are computed from the study
+database with their sources so the evening debrief can cite them. Pure
+functions of the vault, the database, and a date.
 """
 
 from __future__ import annotations
 
 import datetime
+import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -44,11 +46,40 @@ def daily_frontmatter(vault_root: Path, day: datetime.date) -> Dict[str, Any]:
 
 
 def _num(value: Any) -> Optional[float]:
+    if isinstance(value, bool):
+        return None
     try:
         out = float(value)
     except (TypeError, ValueError):
         return None
-    return out if out >= 0 else None
+    return out if math.isfinite(out) and out >= 0 else None
+
+
+def _validate_mode_target(raw_mt: Any, deep_modes: Sequence[str]) -> Tuple[Optional[Dict[str, Any]], bool]:
+    """Return (validated_mode_target, is_valid)."""
+    if raw_mt is None:
+        return None, True
+    if not isinstance(raw_mt, dict):
+        return None, False
+    raw_modes = raw_mt.get("modes")
+    if not isinstance(raw_modes, (list, tuple)) or not raw_modes:
+        return None, False
+    valid_modes = set(deep_modes)
+    modes_list: List[str] = []
+    for m in raw_modes:
+        if not isinstance(m, str):
+            return None, False
+        norm = m.strip().lower()
+        if norm not in valid_modes:
+            return None, False
+        modes_list.append(norm)
+    raw_share = raw_mt.get("min_share")
+    if isinstance(raw_share, (bool, str)) or not isinstance(raw_share, (int, float)):
+        return None, False
+    min_share = float(raw_share)
+    if not (math.isfinite(min_share) and 0.0 <= min_share <= 1.0):
+        return None, False
+    return {"modes": tuple(modes_list), "min_share": min_share}, True
 
 
 def load_config(vault_root: Path, params: StudyParams = DEFAULT_PARAMS) -> Dict[str, Any]:
@@ -112,12 +143,31 @@ def load_config(vault_root: Path, params: StudyParams = DEFAULT_PARAMS) -> Dict[
                 warnings.append(f"ignored day-profiles.{pname}: shares do not sum to 1.0")
                 continue
             existing = profiles.get(pname, {})
-            no_new = bool(raw["no_new_items"]) if "no_new_items" in raw else bool(existing.get("no_new_items", False))
-            mode_target = raw["mode_target"] if "mode_target" in raw else existing.get("mode_target")
+            if "no_new_items" in raw:
+                if isinstance(raw["no_new_items"], bool):
+                    no_new = raw["no_new_items"]
+                else:
+                    warnings.append(f"ignored day-profiles.{pname}.no_new_items: expected boolean")
+                    no_new = bool(existing.get("no_new_items", False))
+            else:
+                no_new = bool(existing.get("no_new_items", False))
+
+            if "mode_target" in raw:
+                mt_val, mt_ok = _validate_mode_target(raw["mode_target"], params.deep_modes)
+                if not mt_ok:
+                    warnings.append(f"ignored day-profiles.{pname}.mode_target: invalid target specification")
+                    existing_mt = existing.get("mode_target")
+                    mode_target = dict(existing_mt) if isinstance(existing_mt, dict) else None
+                else:
+                    mode_target = mt_val
+            else:
+                existing_mt = existing.get("mode_target")
+                mode_target = dict(existing_mt) if isinstance(existing_mt, dict) else None
+
             profiles[pname] = {
                 "shares": parsed_shares,
                 "no_new_items": no_new,
-                "mode_target": dict(mode_target) if isinstance(mode_target, dict) else None,
+                "mode_target": mode_target,
             }
 
     loads: Dict[str, float] = {str(k).lower(): float(v) for k, v in params.day_loads.items()}
@@ -126,8 +176,8 @@ def load_config(vault_root: Path, params: StudyParams = DEFAULT_PARAMS) -> Dict[
         for name, raw_val in raw_loads.items():
             lname = str(name).strip().lower()
             val = _num(raw_val)
-            if val is None or val <= 0:
-                warnings.append(f"ignored day-loads.{lname}: must be > 0")
+            if val is None or not math.isfinite(val) or val <= 0:
+                warnings.append(f"ignored day-loads.{lname}: must be finite and > 0")
                 continue
             loads[lname] = val
 
@@ -191,7 +241,7 @@ def _skipped(entry: Dict[str, Any], skip: Sequence[str]) -> bool:
 
 def commitments_on(config: Dict[str, Any], day: datetime.date,
                    daily_fm: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Recurring commitments for this weekday plus the daily note's `events:`
+    """Recurring commitments for this weekday plus the daily note's `events:`.
     Soft entries named in the daily note's `skip:` (or `skip: [soft]`) are
     returned with `skipped: True` and contribute nothing."""
     wd = WEEKDAYS[day.weekday()]
@@ -245,7 +295,13 @@ def maintenance_blocks_on(vault_root: Path, day: datetime.date) -> List[Dict[str
 def shape_minutes(config: Dict[str, Any], profile: str, load: str) -> Dict[str, float]:
     """Compute container minutes from profile shares * load W, enforcing the study
     minimum floor proportionally on deep + retrieval and deducting from build
-    first, then maintenance. Rounds to 0.1 and reconciles rounding delta."""
+    first, then maintenance.
+
+    Rounding invariant: each container is rounded to 0.1 min (`round(..., 1)`)
+    and the largest non-zero container is adjusted by `round(W - sum(rounded), 1)`
+    so `sum(out.values()) == round(W, 1)` (equal to `W` whenever `W` is a
+    0.1-minute multiple).
+    """
     W = float(config["day_loads"][load])
     shares = config["day_profiles"][profile]["shares"]
     mins = {c: float(shares.get(c, 0.0)) * W for c in CONTAINERS}
@@ -404,10 +460,6 @@ def planned_capacity(vault_root: Path, day: datetime.date, params: StudyParams =
         if c in CONTAINERS and _num(v) is not None:
             containers[c] = _num(v)
             sources.append(f"daily note capacity.{c} = {_num(v):g} (replaces the computed total)")
-    budget = _num(daily.get("study-budget"))
-    if budget is not None and "retrieval" not in overrides:
-        containers["retrieval"] = budget
-        sources.append(f"daily note study-budget = {budget:g} (retrieval)")
     return {"date": day.isoformat(), "day_kind": shape["legacy_kind"],
             "profile": shape["profile"], "load": shape["load"],
             "containers": containers,

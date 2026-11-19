@@ -332,3 +332,14 @@ class EvidenceTests(unittest.TestCase):
 
         # Weekly combined: absorb=50, generate=110, solve=40 -> (110+40)/200 = 0.75
         self.assertAlmostEqual(gen['weekly_generation_ratio'], 0.75, places=6)
+
+    def test_weekly_evidence_handles_malformed_atlas_mode_target(self):
+        (self.v / '00_Life_Atlas.md').write_text(
+            '---\ntype: atlas\nday-profiles:\n  custom:\n    shares: {deep: 0.7, retrieval: 0.2, build: 0.05, maintenance: 0.05}\n    mode_target: {min_share: "bad"}\n---\n'
+        )
+        d1 = self.v / '40_Journal/2026-11-11.md'; d1.parent.mkdir(parents=True, exist_ok=True)
+        d1.write_text('---\nday-profile: custom\nactuals:\n  deep: 100\n  deep-modes: {absorb: 50, generate: 50}\n---')
+        weekly = self.evidence.compile_evidence(self.v, mode='weekly', today=dt.date(2026, 11, 15))
+        day_gen = weekly['generation']['days']['2026-11-11']
+        self.assertIsNone(day_gen['mode_target'])
+        self.assertEqual(day_gen['target_status'], 'unknown')
