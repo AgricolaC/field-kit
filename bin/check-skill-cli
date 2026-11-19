@@ -16,14 +16,16 @@ from bin.lib.skill_cli import (  # noqa: E402
     check,
     check_skill,
     doc_commands,
+    infer_roots,
     parser_spec,
+    resolve_script_path,
 )
 
 
 def _infer_skill_dir(md_path: Path) -> Path:
     resolved = md_path.resolve()
     for parent in resolved.parents:
-        if (parent / "SKILL.md").is_file() or (parent / "scripts").is_dir():
+        if (parent / "SKILL.md").is_file() or parent.parent.name == "skills" or (parent / "scripts").is_dir():
             return parent
     return resolved.parent
 
@@ -39,19 +41,44 @@ def _discover_default_skills(root: Path) -> list[Path]:
     )
 
 
+def _repo_root_for(path: Path) -> Path | None:
+    try:
+        if path.resolve().is_relative_to(ROOT.resolve()):
+            return ROOT
+    except ValueError:
+        pass
+    return None
+
+
 def _check_md_file(
     md_path: Path, spec_cache: dict[Path, ParserSpec | None]
 ) -> list[Finding]:
     skill_dir = _infer_skill_dir(md_path)
+    plugin_dir, repo_root = infer_roots(skill_dir, repo_root=_repo_root_for(skill_dir))
     findings: list[Finding] = []
     for cmd in doc_commands(md_path):
-        py_path = (skill_dir / cmd.script_rel).resolve()
+        if cmd.tokenize_error is not None:
+            findings.extend(
+                check(cmd, None, skill_dir=skill_dir, plugin_dir=plugin_dir, repo_root=repo_root)
+            )
+            continue
+        py_path, path_finding = resolve_script_path(
+            cmd,
+            skill_dir=skill_dir,
+            plugin_dir=plugin_dir,
+            repo_root=repo_root,
+        )
+        if path_finding is not None:
+            findings.append(path_finding)
+            continue
         spec: ParserSpec | None = None
-        if py_path.is_file():
+        if py_path is not None and py_path.is_file():
             if py_path not in spec_cache:
                 spec_cache[py_path] = parser_spec(py_path)
             spec = spec_cache[py_path]
-        findings.extend(check(cmd, spec, skill_dir=skill_dir))
+        findings.extend(
+            check(cmd, spec, skill_dir=skill_dir, plugin_dir=plugin_dir, repo_root=repo_root)
+        )
     return findings
 
 
@@ -72,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.paths:
         for skill_dir in _discover_default_skills(ROOT):
-            findings.extend(check_skill(skill_dir, spec_cache=spec_cache))
+            findings.extend(check_skill(skill_dir, spec_cache=spec_cache, repo_root=ROOT))
     else:
         for raw in args.paths:
             target = Path(raw)
@@ -86,18 +113,22 @@ def main(argv: list[str] | None = None) -> int:
                 or (target / "scripts").is_dir()
                 or target.parent.name == "skills"
             ):
-                findings.extend(check_skill(target, spec_cache=spec_cache))
+                findings.extend(check_skill(target, spec_cache=spec_cache, repo_root=_repo_root_for(target)))
             elif (target / "skills").is_dir():
                 if target.name != "shelf":
                     for skill_dir in sorted(p for p in (target / "skills").iterdir() if p.is_dir()):
-                        findings.extend(check_skill(skill_dir, spec_cache=spec_cache))
+                        findings.extend(
+                            check_skill(skill_dir, spec_cache=spec_cache, repo_root=_repo_root_for(skill_dir))
+                        )
             else:
                 for skill_dir in sorted(
                     p
                     for p in target.glob("*/skills/*")
                     if p.is_dir() and p.parent.parent.name != "shelf"
                 ):
-                    findings.extend(check_skill(skill_dir, spec_cache=spec_cache))
+                    findings.extend(
+                        check_skill(skill_dir, spec_cache=spec_cache, repo_root=_repo_root_for(skill_dir))
+                    )
 
     for finding in findings:
         print(finding.format(ROOT))
