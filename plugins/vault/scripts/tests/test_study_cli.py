@@ -446,6 +446,133 @@ class StudyCliTest(unittest.TestCase):
         self.assertIn("of 0 retrieval min",out["line"])
         self.assertEqual(out["budget_source"],"daily-note")
 
+    def _log_study_minutes(self, minutes: float, sessions: int = 0, session_minutes: float = 30.0) -> None:
+        with self.db() as conn:
+            card_id = conn.execute("SELECT card_id FROM srs_cards WHERE kind='card' LIMIT 1").fetchone()[0]
+            if minutes > 0:
+                conn.execute(
+                    "INSERT INTO srs_reviews(card_id,rating,review_timestamp,elapsed_days,scheduled_days,review_latency_ms,"
+                    "old_stability,new_stability,old_difficulty,new_difficulty) VALUES(?,3,?,0,1,?,1,1,5,5)",
+                    (card_id, NOW - 600, int(round(minutes * 60_000))),
+                )
+            for s_idx in range(sessions):
+                sid = f"hist_s_{s_idx}"
+                conn.execute("INSERT INTO study_sessions(session_id,mode,seed,plan_json,created_ts) VALUES(?,?,?,?,?)",
+                             (sid, "auto", 0, "{}", NOW - 86400 * (s_idx + 2)))
+                n_cards = int(round(session_minutes / 0.75))
+                for _ in range(n_cards):
+                    cur = conn.execute(
+                        "INSERT INTO srs_reviews(card_id,rating,review_timestamp,elapsed_days,scheduled_days,review_latency_ms,"
+                        "old_stability,new_stability,old_difficulty,new_difficulty) VALUES(?,3,?,0,1,1000,1,1,5,5)",
+                        (card_id, NOW - 86400 * (s_idx + 2)),
+                    )
+                    conn.execute(
+                        "INSERT INTO study_grades(session_id,card_id,grader,rating,rationale,status,review_id,created_ts) "
+                        "VALUES(?,?,'self',3,'r','committed',?,?)",
+                        (sid, card_id, cur.lastrowid, NOW - 86400 * (s_idx + 2)),
+                    )
+            conn.commit()
+
+    def test_derived_budget_uses_uncalibrated_planned_retrieval_from_atlas(self):
+        from study import ledger
+        self.run_cli("sync")
+        _write(self.vault, "00_Life_Atlas.md", """
+            ---
+            type: atlas
+            day-loads:
+              cruise: 300
+            ---
+            """)
+        today = datetime.datetime.fromtimestamp(NOW).date()
+        # Write 3 past days with 30% retrieval actuals so calibration ratio is 0.3
+        for d_off in (1, 2, 3):
+            past = today - datetime.timedelta(days=d_off)
+            planned_ret = ledger.planned_capacity(self.vault, past)["containers"]["retrieval"]
+            _write(self.vault, f"40_Journal/{past.isoformat()}.md",
+                   f"---\nactuals: {{retrieval: {planned_ret * 0.3}}}\n---\n")
+        cal = ledger.calibration(self.vault, today)
+        self.assertEqual(cal["retrieval"]["ratio"], 0.3)
+
+        expected_ret = ledger.planned_capacity(self.vault, today)["containers"]["retrieval"]
+        code, out = self.run_cli("compose", "--mode", "auto")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["budget_source"], "capacity")
+        self.assertEqual(out["sizing"]["day_budget"], expected_ret)
+        self.assertEqual(out["sizing"]["floor_items"], 20)
+
+    def test_day_budget_subtracts_waking_day_done_minutes(self):
+        self.run_cli("sync")
+        _write(self.vault, "00_Life_Atlas.md", "---\ntype: atlas\nday-loads:\n  cruise: 300\n---\n")
+        # 20 clock min = 4 reviews capped at 5 min each, or pass 4 reviews of 5 min each
+        with self.db() as conn:
+            card_id = conn.execute("SELECT card_id FROM srs_cards WHERE kind='card' LIMIT 1").fetchone()[0]
+            for i in range(4):
+                conn.execute(
+                    "INSERT INTO srs_reviews(card_id,rating,review_timestamp,elapsed_days,scheduled_days,review_latency_ms,"
+                    "old_stability,new_stability,old_difficulty,new_difficulty) VALUES(?,3,?,0,1,300000,1,1,5,5)",
+                    (card_id, NOW - 600 - i * 10),
+                )
+            conn.commit()
+        self._log_study_minutes(0, sessions=3, session_minutes=30.0)
+        code, out = self.run_cli("compose", "--mode", "auto")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["sizing"]["day_budget"], 60.0)
+        self.assertEqual(out["sizing"]["done_minutes"], 20.0)
+        self.assertEqual(out["sizing"]["remaining"], 40.0)
+        self.assertEqual(out["sizing"]["minutes"], 30.0)
+        self.assertEqual(out["sizing"]["budget_unit"], "clock")
+
+    def test_exhausted_day_budget_blocks_normal_compose_but_allows_force_and_cockpit(self):
+        self.run_cli("sync")
+        _write(self.vault, "00_Life_Atlas.md", "---\ntype: atlas\nday-loads:\n  cruise: 300\n---\n")
+        # 12 reviews * 5 min (300000 ms each) = 60.0 clock min done vs 60.0 budget
+        with self.db() as conn:
+            card_id = conn.execute("SELECT card_id FROM srs_cards WHERE kind='card' LIMIT 1").fetchone()[0]
+            for i in range(12):
+                conn.execute(
+                    "INSERT INTO srs_reviews(card_id,rating,review_timestamp,elapsed_days,scheduled_days,review_latency_ms,"
+                    "old_stability,new_stability,old_difficulty,new_difficulty) VALUES(?,3,?,0,1,300000,1,1,5,5)",
+                    (card_id, NOW - 600 - i * 10),
+                )
+            conn.commit()
+
+        code, out = self.run_cli("compose", "--mode", "auto")
+        self.assertEqual((code, out["ok"]), (1, False))
+        self.assertIn("daily budget exhausted", out["error"])
+
+        code, forced = self.run_cli("compose", "--mode", "auto", "--force")
+        self.assertEqual(code, 0, forced)
+        self.assertEqual(forced["sizing"]["minutes"], 30.0)
+
+        code, cock = self.run_cli("cockpit")
+        self.assertEqual(code, 0, cock)
+        self.assertIn("of 0 retrieval min", cock["line"])
+
+    def test_daily_note_study_budget_overrides_capacity_with_zero_floor(self):
+        self.run_cli("sync")
+        _write(self.vault, "00_Life_Atlas.md", "---\ntype: atlas\nday-loads:\n  cruise: 300\n---\n")
+        _write(self.vault, f"40_Journal/{_iso(0)}.md", "---\nstudy-budget: 90\n---\n")
+        code, out = self.run_cli("compose", "--mode", "auto")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["budget_source"], "daily-note")
+        self.assertEqual(out["sizing"]["day_budget"], 90.0)
+        self.assertEqual(out["sizing"]["floor_items"], 0)
+
+    def test_cockpit_and_plan_propagate_capacity_day_budget_and_floor(self):
+        self.run_cli("sync")
+        _write(self.vault, "00_Life_Atlas.md", "---\ntype: atlas\nday-loads:\n  cruise: 300\n---\n")
+        code, plan = self.run_cli("plan")
+        self.assertEqual(code, 0, plan)
+        self.assertEqual(plan["budget_source"], "capacity")
+        self.assertEqual(plan["sizing"]["day_budget"], 60.0)
+        self.assertEqual(plan["sizing"]["floor_items"], 20)
+
+        code, cock = self.run_cli("cockpit")
+        self.assertEqual(code, 0, cock)
+        self.assertEqual(cock["budget_source"], "capacity")
+        self.assertEqual(cock["sizing"]["day_budget"], 60.0)
+        self.assertEqual(cock["sizing"]["floor_items"], 20)
+
 
 if __name__ == "__main__":
     unittest.main()

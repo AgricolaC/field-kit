@@ -216,21 +216,14 @@ def load_interest_checkpoints(
 
 
 def load_daily_intent(vault_root: Path, ref_date: datetime.date) -> Dict[str, Any]:
-    """`study-budget` (minutes) and `study-output` from today's daily note."""
+    """`study-output` from today's daily note."""
     path = Path(vault_root) / "40_Journal" / f"{ref_date.isoformat()}.md"
     if not path.is_file():
-        return {"budget": None, "output": None}
+        return {"output": None}
     fm = frontmatter.parse_note_header(path, max_bytes=None).frontmatter or {}
-    budget = fm.get("study-budget")
-    try:
-        budget = float(budget) if budget not in (None, "") else None
-    except (TypeError, ValueError):
-        budget = None
-    if budget is not None and budget <= 0:
-        budget = None
     output = fm.get("study-output")
     output = str(output).strip() if output not in (None, "") else None
-    return {"budget": budget, "output": output}
+    return {"output": output}
 
 
 def checkpoint_horizon(cp: Checkpoint, today: datetime.date) -> Optional[datetime.date]:

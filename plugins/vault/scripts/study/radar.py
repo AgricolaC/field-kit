@@ -33,7 +33,6 @@ from study.value import date_to_ts, is_new, readiness, to_fsrs_card
 __all__ = [
     "parse_syllabus",
     "simulate_review_load",
-    "available_budget",
     "feasibility",
     "weak_points",
     "log_radar",
@@ -172,43 +171,6 @@ def simulate_review_load(
         "busiest_minutes": busiest_minutes,
         "reviews": total_reviews,
     }
-
-
-def available_budget(
-    vault_root: Path,
-    ref_date: datetime.date,
-    params: StudyParams = DEFAULT_PARAMS,
-) -> float:
-    """Mean study-budget over the last budget_window_days daily notes.
-
-    Missing or invalid days count as params.default_budget_minutes.
-    """
-    vault_root = Path(vault_root)
-    window = params.budget_window_days
-    if window <= 0:
-        return params.default_budget_minutes
-
-    daily_budgets: List[float] = []
-    for i in range(window):
-        d = ref_date - datetime.timedelta(days=i)
-        note_path = vault_root / "40_Journal" / f"{d.isoformat()}.md"
-        val: Optional[float] = None
-        if note_path.is_file():
-            try:
-                hdr = frontmatter.parse_note_header(note_path, max_bytes=None)
-                fm = hdr.frontmatter or {}
-                raw_budget = fm.get("study-budget")
-                if raw_budget not in (None, ""):
-                    val = float(raw_budget)
-                    if val <= 0:
-                        val = None
-            except Exception:
-                val = None
-        if val is None:
-            val = params.default_budget_minutes
-        daily_budgets.append(val)
-
-    return sum(daily_budgets) / len(daily_budgets)
 
 
 def feasibility(

@@ -391,13 +391,13 @@ class TestInterestsAndIntent(unittest.TestCase):
         agenda = load_agenda(self.vault, datetime.date(2026, 11, 3))
         self.assertEqual(agenda.tilt.get("Game Design"), DEFAULT_PARAMS.tilt_factor)
 
-    def test_daily_intent_reads_budget_and_output(self):
+    def test_daily_intent_reads_output(self):
         from study.agenda import load_daily_intent
         ref = datetime.date(2026, 11, 3)
-        self.assertEqual(load_daily_intent(self.vault, ref), {"budget": None, "output": None})
+        self.assertEqual(load_daily_intent(self.vault, ref), {"output": None})
         (self.vault / "40_Journal" / "2026-11-03.md").write_text(
             "---\nstudy-budget: 25\nstudy-output: \"2 PAC Ex4 problems solved\"\n---\n")
         self.assertEqual(load_daily_intent(self.vault, ref),
-                         {"budget": 25.0, "output": "2 PAC Ex4 problems solved"})
+                         {"output": "2 PAC Ex4 problems solved"})
         (self.vault / "40_Journal" / "2026-11-03.md").write_text("---\nstudy-budget: lots\n---\n")
-        self.assertIsNone(load_daily_intent(self.vault, ref)["budget"])
+        self.assertEqual(load_daily_intent(self.vault, ref), {"output": None})

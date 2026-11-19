@@ -94,6 +94,16 @@ def local_day_bounds(d: datetime.date) -> Tuple[int, int]:
             int(datetime.datetime(nxt.year, nxt.month, nxt.day).timestamp()))
 
 
+@dataclasses.dataclass(frozen=True)
+class DayBudget:
+    minutes: float
+    source: str
+    explicit: bool
+    done_minutes: float
+    remaining: float
+    unit: str = "clock"
+
+
 class Context:
     def __init__(self, args: argparse.Namespace, params: StudyParams = DEFAULT_PARAMS):
         self.vault = resolve_vault(getattr(args, "vault", None))
@@ -118,34 +128,74 @@ class Context:
         start, end = day_bounds(self.now_ts)
         return ss.new_cards_introduced(self.store, start, end)
 
-    def sized(self, requested: Optional[float], explicit: bool = False,
-              force: Optional[bool] = None) -> Tuple[float, Dict[str, Any]]:
-        """Plan minutes: the smaller of `requested` (None for no budget) and the
-        median size of recent sessions that committed a grade, unless forced.
-        `explicit` is a budget the operator stated (argument or daily note): it
-        switches the one-block floor off."""
+    def sized(self, budget: Optional[DayBudget], *, force: Optional[bool] = None,
+              requested: Optional[float] = None) -> Tuple[float, Dict[str, Any]]:
+        """Plan minutes: the smaller of `budget.remaining` (None for no budget)
+        and the median size of recent sessions that committed a grade, unless forced.
+        When `budget.remaining == 0`, returns 0.0 (`floor_items=0`) unless forced,
+        where `--force` falls back to evidence (or explicit `--minutes N`)."""
         with self.store.get_connection() as conn:
             recent = planner.recent_session_minutes(conn, self.params)
-        use_force = self.params.force_budget if force is None else force
-        return planner.size_minutes(requested, recent, self.params, floor=not explicit, force=use_force)
+        use_force = self.params.force_budget if force is None else bool(force)
+        if budget is None:
+            minutes, sizing = planner.size_minutes(None, recent, self.params, floor=True, force=use_force)
+            sizing.update({"day_budget": None, "done_minutes": None, "remaining": None, "budget_unit": "clock"})
+            return minutes, sizing
+
+        req = budget.remaining if requested is None else float(requested)
+        if req <= 0.0:
+            if not use_force:
+                minutes, sizing = planner.size_minutes(0.0, recent, self.params, floor=False, force=False)
+            elif budget.source == "argument":
+                minutes, sizing = planner.size_minutes(budget.minutes, recent, self.params, floor=False, force=True)
+            else:
+                minutes, sizing = planner.size_minutes(None, recent, self.params, floor=not budget.explicit, force=False)
+                sizing["forced"] = True
+        else:
+            minutes, sizing = planner.size_minutes(req, recent, self.params, floor=not budget.explicit, force=use_force)
+        sizing.update({
+            "day_budget": round(budget.minutes, 2),
+            "done_minutes": round(budget.done_minutes, 2),
+            "remaining": round(budget.remaining, 2),
+            "budget_unit": budget.unit,
+        })
+        return minutes, sizing
 
     def intent(self) -> Dict[str, Any]:
         return ag.load_daily_intent(self.vault, self.today)
 
-    def budget(self, explicit: Optional[float]) -> Tuple[float, str]:
-        """Minutes for today: the argument, else the daily note's study-budget,
-        else the default. The source travels with it so the cockpit can say."""
-        if explicit is not None:
-            return explicit, "argument"
+    def day_budget(self, explicit_minutes: Optional[float] = None) -> DayBudget:
+        """Minutes for today: CLI argument -> daily note `study-budget:` ->
+        uncalibrated planned Retrieval capacity -> default. Subtracts clock
+        minutes already done in this Waking Day."""
         daily = ledger.daily_frontmatter(self.vault, self.today)
-        raw_budget = daily.get("study-budget")
-        try:
-            budget = float(raw_budget) if raw_budget is not None else None
-        except (TypeError, ValueError):
-            budget = None
-        if budget is not None and math.isfinite(budget) and budget >= 0:
-            return budget, "daily-note"
-        return self.params.default_budget_minutes, "default"
+        if explicit_minutes is not None:
+            minutes, source = float(explicit_minutes), "argument"
+        else:
+            raw_budget = daily.get("study-budget")
+            try:
+                parsed = float(raw_budget) if raw_budget is not None else None
+            except (TypeError, ValueError):
+                parsed = None
+            if parsed is not None and math.isfinite(parsed) and parsed >= 0:
+                minutes, source = parsed, "daily-note"
+            elif (self.vault / ledger.ATLAS).is_file() or any(
+                k in daily for k in ("day-profile", "day-load", "day-kind", "capacity")
+            ):
+                cap = ledger.planned_capacity(self.vault, self.today, self.params)
+                minutes, source = float(cap["containers"]["retrieval"]), "capacity"
+            else:
+                minutes, source = float(self.params.default_budget_minutes), "default"
+        done_minutes = float(ledger.waking_day_study(self.vault, self.today)["minutes"])
+        remaining = max(0.0, round(minutes - done_minutes, 4))
+        return DayBudget(
+            minutes=minutes,
+            source=source,
+            explicit=source in ("argument", "daily-note"),
+            done_minutes=done_minutes,
+            remaining=remaining,
+            unit="clock",
+        )
 
     def sectors(self, items, agenda) -> Dict[str, frozenset]:
         out: Dict[str, frozenset] = {}
@@ -156,9 +206,9 @@ class Context:
             out[cpnt.sector] = out.get(cpnt.sector, frozenset()) | ids
         return out
 
-    def auto_plan(self, items, agenda, scored, requested: float, seed: int, explicit: bool = False,
+    def auto_plan(self, items, agenda, scored, budget: DayBudget, seed: int,
                   force: Optional[bool] = None) -> SessionPlan:
-        minutes, sizing = self.sized(requested, explicit, force=force)
+        minutes, sizing = self.sized(budget, force=force)
         return cp.compose_auto(scored, minutes, self.now_ts, seed, self.params,
                                groups=self.groups(), new_today=self.new_today(),
                                sectors=self.sectors(items, agenda), agenda=agenda, sizing=sizing)
@@ -298,12 +348,12 @@ def cmd_plan(args) -> Dict[str, Any]:
     ctx = Context(args)
     committed = ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
-    minutes, source = ctx.budget(args.minutes)
+    budget = ctx.day_budget(args.minutes)
     force = getattr(args, "force", None)
-    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default", force=force)
+    plan = ctx.auto_plan(items, agenda, scored, budget, args.seed, force=force)
     payload = plan_payload(ctx, plan, agenda)
     payload["auto_committed_sessions"] = committed
-    payload["budget_source"] = source
+    payload["budget_source"] = budget.source
     payload["study_output"] = ctx.intent()["output"]
     payload["checkpoints"] = [
         {"pursuit_id": c.pursuit_id, "event": c.event, "start": c.start.isoformat(),
@@ -318,11 +368,24 @@ def cmd_compose(args) -> Dict[str, Any]:
     ctx = Context(args)
     committed = ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
-    minutes, source = ctx.budget(args.minutes)
+    budget = ctx.day_budget(args.minutes)
     force = getattr(args, "force", None)
-    sized, sizing = ctx.sized(None if args.mode == "sort" else minutes, explicit=source != "default", force=force)
+    use_force = ctx.params.force_budget if force is None else bool(force)
+    if args.mode == "sort":
+        sized, sizing = ctx.sized(None, force=force)
+    elif args.mode == "request":
+        req_override = budget.minutes if args.minutes is not None else None
+        sized, sizing = ctx.sized(budget, force=force, requested=req_override)
+    else:
+        sized, sizing = ctx.sized(budget, force=force)
+
+    if args.mode != "sort" and budget.remaining <= 0 and not use_force and not (
+        args.mode == "request" and args.minutes is not None
+    ):
+        raise CommandError("daily budget exhausted")
+
     if args.mode == "auto":
-        plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default", force=force)
+        plan = ctx.auto_plan(items, agenda, scored, budget, args.seed, force=force)
     elif args.mode == "request":
         if not args.anchor:
             raise CommandError("--anchor is required for --mode request")
@@ -346,7 +409,7 @@ def cmd_compose(args) -> Dict[str, Any]:
     ss.save_session(ctx.store, plan)
     payload = plan_payload(ctx, plan, agenda)
     payload["auto_committed_sessions"] = committed
-    payload["budget_source"] = source
+    payload["budget_source"] = budget.source
     return payload
 
 
@@ -520,8 +583,8 @@ def cmd_repair_review_times(args) -> Dict[str, Any]:
 def cmd_cockpit(args) -> Dict[str, Any]:
     ctx = Context(args)
     items, agenda, scored = ctx.scored()
-    minutes, source = ctx.budget(args.minutes)
-    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default",
+    budget = ctx.day_budget(args.minutes)
+    plan = ctx.auto_plan(items, agenda, scored, budget, args.seed,
                          force=getattr(args, "force", None))
     payload = plan_payload(ctx, plan, agenda)
     counts = payload["counts"]
@@ -530,9 +593,9 @@ def cmd_cockpit(args) -> Dict[str, Any]:
     upcoming = [c for c in agenda.checkpoints if (c.start - ctx.today).days >= 0]
     nxt = f" · next checkpoint: {upcoming[0].event} ({upcoming[0].start.isoformat()})" if upcoming else ""
     body = " · ".join(parts) if parts else "nothing due"
-    planned = payload["sizing"].get("minutes", minutes)
+    planned = payload["sizing"].get("minutes", budget.remaining)
     line = f"**Study** (~{payload['est_minutes']:.0f} of {planned:.0f} retrieval min): {body}{nxt}"
-    if source == "default":
+    if budget.source == "default":
         line += " · default budget"
     output = ctx.intent()["output"]
     if output:
@@ -551,7 +614,8 @@ def cmd_cockpit(args) -> Dict[str, Any]:
         if cp_row["status"] == "red":
             line += f" · radar: {cp_row['pursuit_id']} red"
     return {"line": line, "counts": counts, "est_minutes": payload["est_minutes"],
-            "budget_source": source, "study_output": output,
+            "budget_source": budget.source, "sizing": payload["sizing"],
+            "study_output": output,
             "weights_age_days": None if age is None else round(age, 1)}
 
 
@@ -588,9 +652,12 @@ def _today_session(ctx: Context, args) -> str:
         return sid
     ss.commit_stale(ctx.store, ctx.now_ts, ctx.params.auto_commit_after_hours)
     items, agenda, scored = ctx.scored()
-    minutes, source = ctx.budget(getattr(args, "minutes", None))
-    plan = ctx.auto_plan(items, agenda, scored, minutes, args.seed, explicit=source != "default",
-                         force=getattr(args, "force", None))
+    budget = ctx.day_budget(getattr(args, "minutes", None))
+    force = getattr(args, "force", None)
+    use_force = ctx.params.force_budget if force is None else bool(force)
+    if budget.remaining <= 0 and not use_force:
+        raise CommandError("daily budget exhausted")
+    plan = ctx.auto_plan(items, agenda, scored, budget, args.seed, force=force)
     if not plan.bundles:
         raise CommandError("nothing to study today")
     ss.save_session(ctx.store, plan)

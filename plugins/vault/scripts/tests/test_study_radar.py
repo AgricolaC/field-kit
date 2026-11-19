@@ -139,15 +139,6 @@ class TestStudyRadar(unittest.TestCase):
         self.assertGreaterEqual(res_high["minutes_per_day"], res_low["minutes_per_day"])
         self.assertGreater(res_high["reviews"], res_low["reviews"])
 
-    def test_available_budget_with_gaps(self):
-        _write(self.vault, "40_Journal/2026-11-03.md", "---\nstudy-budget: 60\n---\n")
-        _write(self.vault, "40_Journal/2026-11-02.md", "---\nstudy-budget: 30\n---\n")
-        _write(self.vault, "40_Journal/2026-11-01.md", "---\nstudy-budget: -5\n---\n")
-
-        budget = radar.available_budget(self.vault, self.ref_date, DEFAULT_PARAMS)
-        expected = (60.0 + 30.0 + 12 * 45.0) / 14.0
-        self.assertAlmostEqual(budget, expected)
-
     def test_checkpoint_with_nothing_to_study_has_no_row(self):
         index = NoteIndex(file_paths=set(), dir_paths=set())
         cp = Checkpoint("EMPTY", "30_Academic/EMPTY/PURSUIT.md", "Empty target",
