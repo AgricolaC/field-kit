@@ -109,8 +109,22 @@ class TestProvenanceLines(TreeTestCase):
             ["alpha-skills", "ponytail"],
         )
 
+    def test_lowercase_wording_and_backticked_owner_repo(self):
+        self.write("plugins/meta/skills/a/SKILL.md", "The schema is grafted from `tonone-ai/tonone` `team/x.py` (MIT).\n")
+        self.write("plugins/meta/skills/b/x.py", "# shape grafted from tonone-ai/tonone `team/x.py`\n")
+        self.assertEqual(
+            [upstream for _, _, upstream in provenance_lines(self.root)],
+            ["tonone-ai/tonone", "tonone-ai/tonone"],
+        )
+
+    def test_upstream_name_wrapped_onto_next_line(self):
+        self.write("plugins/meta/skills/a/SKILL.md", "The schema is grafted from\n`tonone-ai/tonone` `team/x.py` (MIT).\n")
+        ((_, line, upstream),) = provenance_lines(self.root)
+        self.assertEqual((line, upstream), (1, "tonone-ai/tonone"))
+
     def test_ignores_other_wording_and_files_outside_plugins(self):
         self.write("plugins/core/skills/a/SKILL.md", "Derived from https://github.com/x/y\n")
+        self.write("plugins/core/skills/c/SKILL.md", "This rule was adapted from the SVG convention.\n")
         self.write("docs/notes.md", PROVENANCE_LINE + "\n")
         self.assertEqual(provenance_lines(self.root), [])
 

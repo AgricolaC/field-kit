@@ -25,7 +25,8 @@ SPDX_RE = re.compile(r"^[A-Za-z0-9.+()-]+(?: (?:AND|OR|WITH) [A-Za-z0-9.+()-]+)*
 HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
 FIELD_RE = re.compile(r"^(?:[-*]\s+)?([a-z_]+):\s*(.*)$")
 BULLET_RE = re.compile(r"^[-*]\s+")
-PROVENANCE_RE = re.compile(r"\b(?:Grafted|Vendored|Adapted) from\b(.*)$")
+PROVENANCE_RE = re.compile(r"\b(?:Grafted|Vendored|Adapted|grafted) from\b(.*)$")
+OWNER_REPO_RE = re.compile(r"^\s*`([\w.-]+/[\w.-]+)`")
 UPSTREAM_END_RE = re.compile(r"\s*(?:`|\(|,|;|:|\.(?:\s|$)|\s+v\d|\s+—|\s+-\s|$)")
 
 
@@ -76,6 +77,9 @@ def notice_upstreams(text):
 
 
 def _upstream(rest):
+    quoted = OWNER_REPO_RE.match(rest)
+    if quoted and not quoted.group(1).startswith("plugins/"):
+        return quoted.group(1)
     end = UPSTREAM_END_RE.search(rest)
     return rest[: end.start()].strip()
 
@@ -93,10 +97,14 @@ def provenance_lines(root):
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        for number, line in enumerate(text.splitlines(), 1):
+        lines = text.splitlines()
+        for number, line in enumerate(lines, 1):
             match = PROVENANCE_RE.search(line)
             if match:
-                found.append((path.relative_to(root), number, _upstream(match.group(1))))
+                rest = match.group(1)
+                if not rest.strip() and number < len(lines):
+                    rest = lines[number]  # the name wrapped onto the next line
+                found.append((path.relative_to(root), number, _upstream(rest)))
     return found
 
 

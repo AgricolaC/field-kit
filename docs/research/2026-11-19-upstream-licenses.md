@@ -10,7 +10,7 @@ evidence-floor: A
 ### Decision & Scope
 - **Decision:** Identify the license, copyright holder, and redistribution notice requirements for every upstream named as a source by files under `plugins/` that is absent from root `NOTICE`, so `NOTICE` and file-level attribution can be brought into compliance.
 - **Bounds:** Started from `grep -rlE 'K-Dense|impeccable|SuperiorByteWorks|i-have-adhd|deja-vu|Grafted from|Vendored from|Adapted from' plugins` and compared against `NOTICE`.
-- **Evidence standard:** Primary sources only — each upstream repository's own `LICENSE` / `LICENSE.md` (and `NOTICE` / `NOTICE.md` where present) read at an explicit commit SHA on `2026-11-19` (Grade **A**).
+- **Evidence standard:** Primary sources only: each upstream repository's own `LICENSE` / `LICENSE.md` (and `NOTICE` / `NOTICE.md` where present) read at an explicit commit SHA on `2026-11-19` (Grade **A**).
 
 ### Load-Bearing Claims
 | Upstream | License (SPDX) | Grade | Settling Source |
@@ -39,6 +39,7 @@ files:
   - `plugins/research/skills/literature-review/SKILL.md:11`
   - `plugins/science-sim/skills/pybamm/SKILL.md:9`
   - `plugins/science-sim/skills/cantera/SKILL.md:9`
+  - `plugins/science-viz/skills/scientific-slides/scripts/generate_slide_image_ai.py:190` (script inherited from upstream `skills/scientific-slides/scripts/`; added by the fact-check)
 source: https://raw.githubusercontent.com/K-Dense-AI/scientific-agent-skills/ec59a29a03d5c40f73ab40878df04860bc00e876/LICENSE.md
 
 ### Evidence (Grade A)
@@ -131,7 +132,7 @@ repo: https://github.com/SuperiorByteWorks-LLC/agent-project
 license: Apache-2.0
 read_at: 54b2b1e6616c8bcffd5cd082ecfb616db97e7185 (commit 2026-02-18T00:34:58Z; read 2026-11-19)
 copyright: "Copyright 2026 Superior Byte Works, LLC"
-requires: "Apache-2.0 Section 4(a)-(d) AND upstream NOTICE: 'OpenCode Template / Copyright 2026 Superior Byte Works, LLC / Maintainer and original template author: Clayton Young (Boreal Bytes) / Attribution requirement for redistributions: - Keep this NOTICE file and the LICENSE file in redistributions of this project or derivative works. - Preserve existing copyright and attribution notices. / Trademark notice: - \"Superior Byte Works\" and related marks are not licensed for endorsement or branding use beyond factual attribution.'"
+requires: "(a) You must give any other recipients of the Work or Derivative Works a copy of this License; and (b) You must cause any modified files to carry prominent notices stating that You changed the files; and (c) You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work [...]; and (d) If the Work includes a \"NOTICE\" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file [...]" (LICENSE §4). Upstream NOTICE: "Attribution requirement for redistributions: - Keep this NOTICE file and the LICENSE file in redistributions of this project or derivative works. - Preserve existing copyright and attribution notices." (corrected from a paraphrase by the 2026-11-19 fact-check, Gemini 4 Argon)
 files:
   - `plugins/craft/skills/markdown-mermaid-writing/references/markdown_style_guide.md:1`
   - `plugins/craft/skills/markdown-mermaid-writing/references/mermaid_style_guide.md:1`
@@ -278,4 +279,99 @@ source: https://raw.githubusercontent.com/vishnujayvel/deja-vu/5256e4e426061087c
   The above copyright notice and this permission notice shall be included in all
   copies or substantial portions of the Software.
   ```
-- **Pinned-commit note:** `plugins/core/skills/brainstorming/references/prior-art.md:2` cites commit `ad842c1e99d3e86c0c169b1a59296c09bc1ff4db`, which returned HTTP 404 on GitHub (`github.com/vishnujayvel/deja-vu/commit/ad842c1e99d3e86c0c169b1a59296c09bc1ff4db` and `raw.githubusercontent.com/vishnujayvel/deja-vu/ad842c1e99d3e86c0c169b1a59296c09bc1ff4db/LICENSE` both returned 404 on `2026-11-19`, consistent with upstream history rewrite). Verified at upstream `HEAD` `5256e4e426061087cb56e2d28996f409d3ee5f87c`.
+- **Pinned-commit note:** `plugins/core/skills/brainstorming/references/prior-art.md:2` cites commit `ad842c1e99d3e86c0c169b1a59296c09bc1ff4db`, which returned HTTP 404 on GitHub (`github.com/vishnujayvel/deja-vu/commit/ad842c1e99d3e86c0c169b1a59296c09bc1ff4db` and `raw.githubusercontent.com/vishnujayvel/deja-vu/ad842c1e99d3e86c0c169b1a59296c09bc1ff4db/LICENSE` both returned 404 on `2026-11-19`, consistent with upstream history rewrite). Verified at upstream `HEAD` `5256e4e426061087cb5e2d28996f409d3ee5f87c`.
+
+---
+
+### Added by the 2026-11-19 fact-check and coordinator
+
+Fields below for tonone, design-measure, Floom and openfilm were read by the fact-check (Gemini 4 Argon). The two Vercel sections and the nextjs section were read by the coordinator with `curl` against the GitHub API and raw files on 2026-11-19.
+
+## tonone-ai/tonone
+
+repo: https://github.com/tonone-ai/tonone
+license: MIT
+read_at: 117b48ffd82ffc8429954da42f2bf062e84e1b26 (read 2026-11-19)
+copyright: "Copyright (c) 2026 tonone-ai"
+requires: "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software."
+files:
+  - `plugins/meta/skills/plugin-review/SKILL.md:133`
+  - `plugins/meta/skills/plugin-review/scripts/plugin_review.py:29`
+source: https://raw.githubusercontent.com/tonone-ai/tonone/117b48ffd82ffc8429954da42f2bf062e84e1b26/LICENSE
+
+## BarryThrill/design-measure
+
+repo: https://github.com/BarryThrill/design-measure
+license: MIT
+read_at: 58a6a5f4414c944ad971b22a934ea88b9b206580
+copyright: "Copyright (c) 2026 Barry Aljawari"
+requires: "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software."
+files:
+  - `plugins/design/NOTICE.md:12`
+  - `plugins/design/skills/design/SKILL.md:8`
+  - `plugins/design/skills/design/references/FINDINGS.md:2`
+  - `plugins/design/skills/design/scripts/*.mjs:3` and `selftest.sh:3` (six files, `VENDORED:` headers)
+source: https://raw.githubusercontent.com/BarryThrill/design-measure/58a6a5f4414c944ad971b22a934ea88b9b206580/LICENSE
+
+## Floom autonomous-research
+
+repo: per `plugins/research/NOTICE`
+license: Apache-2.0
+read_at: 1a3380eaffadc97d6cda117533379e28d9343caf
+copyright: "Copyright 2026 Floom"
+requires: "(a) You must give any other recipients of the Work or Derivative Works a copy of this License; [...] (c) You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work" (LICENSE §4, by reference to Apache-2.0)
+files:
+  - `plugins/research/skills/scientific-writing/scripts/verify_quotes.py:2`
+  - `plugins/research/skills/scientific-writing/scripts/verify_quotes.LICENSE:1`
+  - `plugins/research/NOTICE:1`
+source: `plugins/research/skills/scientific-writing/scripts/verify_quotes.LICENSE` (the upstream LICENSE shipped beside the file)
+
+## openfilm/openfilm
+
+repo: https://github.com/openfilm/openfilm
+license: MIT
+read_at: 120193c63329c61ae2863dd681f6c5ed31b5a9bf
+copyright: "Copyright (c) 2026 OpenFilm contributors"
+requires: "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software."
+files:
+  - `plugins/studio/scripts/lib/openfilm/PORT.md:3`
+  - `plugins/studio/scripts/lib/openfilm/LICENSE:1`
+  - `plugins/studio/NOTICE.md:1`
+source: `plugins/studio/scripts/lib/openfilm/LICENSE` (the upstream LICENSE shipped beside the port)
+
+## vercel/vercel-plugin
+
+repo: https://github.com/vercel/vercel-plugin
+license: Apache-2.0
+read_at: 250769d9353c3f38a7c41ce9b908d3ca80ab19db (2026-11-19)
+copyright: "Copyright 2026 Vercel, Inc."
+requires: "(a) You must give any other recipients of the Work or Derivative Works a copy of this License; [...] (c) You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work" (LICENSE §4, by reference to Apache-2.0)
+files:
+  - `plugins/web/skills/react-best-practices/upstream/SKILL.md:1`
+  - `plugins/web/skills/vercel-sandbox/upstream/SKILL.md:1`
+  - `plugins/web/skills/*/overlay.yaml` (the overlay format and the skill names routing-middleware, ai-gateway, auth, vercel-functions, runtime-cache, vercel-storage, ai-sdk all exist in this repository's `skills/`)
+source: https://raw.githubusercontent.com/vercel/vercel-plugin/main/LICENSE
+note: the match is by layout (`skills/vercel-sandbox/upstream/SKILL.md` exists upstream) and skill names; field-kit carries no provenance line naming this repository.
+
+## vercel-labs/agent-skills
+
+repo: https://github.com/vercel-labs/agent-skills
+license: MIT
+read_at: 1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62 (2026-10-27)
+copyright: none stated. The repository has no LICENSE file (`/LICENSE` returns 404 and the GitHub license API returns nothing); `license: MIT` and `author: vercel` appear only in each skill's frontmatter.
+requires: "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software."
+files:
+  - `plugins/web/skills/vercel-composition-patterns/SKILL.md:4`
+source: https://raw.githubusercontent.com/vercel-labs/agent-skills/1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62/skills/composition-patterns/SKILL.md
+
+## next-best-practices (web:nextjs upstream)
+
+repo: unknown
+license: NOASSERTION
+read_at: 2026-11-19
+copyright: none found
+requires: unknown
+files:
+  - `plugins/web/skills/nextjs/upstream/SKILL.md:2` (`name: next-best-practices`)
+source: not found. Searched: field-kit provenance lines; `vercel/vercel-plugin` and `vercel-labs/agent-skills` skill trees; `vercel-labs/next-skills` (tree returned no SKILL.md).
+status: BLOCKED: origin and license unknown; decide whether web:nextjs ships
