@@ -11,12 +11,15 @@ functions of the vault, the database, and a date.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import math
+import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import frontmatter
+import telemetry_port
 from srs.db import SpacedRepetitionStore
 from study.agenda import find_pursuits
 from study.params import DEFAULT_PARAMS, StudyParams
@@ -694,11 +697,9 @@ def waking_day_study(vault_root: Path, day: datetime.date,
     """Reviews, items by kind and minutes for one Waking Day, read-only.
 
     A review or grade belongs to the Waking Day that owns its timestamp
-    (pulse_store.waking_day), so work after midnight counts toward the day the
+    (telemetry_port.day_resolver), so work after midnight counts toward the day the
     operator is still living. Nothing is initialised, migrated or written.
     """
-    import pulse_store
-
     kinds = ("card", "concept", "problem")
     out: Dict[str, Any] = {
         "date": day.isoformat(), "reviews": 0, "items": {k: 0 for k in kinds},
@@ -714,9 +715,9 @@ def waking_day_study(vault_root: Path, day: datetime.date,
     # A Waking Day starts on its date and may run up to the 30 h session cap past midnight.
     low = int(datetime.datetime.combine(day, datetime.time()).timestamp())
     high = int(datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time()).timestamp()) \
-        + pulse_store.MAX_SESSION_SECONDS
+        + telemetry_port.MAX_SESSION_SECONDS
     cap_ms = max_active_card_seconds * 1000
-    with pulse_store.existing(path) as db, pulse_store.day_resolver(vault_root) as owner:
+    with _read_only(path) as db, telemetry_port.day_resolver(vault_root) as owner:
         if db is None:
             return out
         today = day.isoformat()
@@ -751,6 +752,21 @@ def waking_day_study(vault_root: Path, day: datetime.date,
                     sessions.add(r["session_id"])
             out["sessions"] = sorted(sessions)
     return out
+
+
+@contextlib.contextmanager
+def _read_only(path: Path):
+    """Open an existing store read-only; missing stays missing (as pulse_store.existing)."""
+    path = Path(path)
+    if not path.is_file():
+        yield None
+        return
+    db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+    db.row_factory = sqlite3.Row
+    try:
+        yield db
+    finally:
+        db.close()
 
 
 def _has_table(conn, name: str) -> bool:

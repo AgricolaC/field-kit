@@ -29,7 +29,7 @@ CURRENT_DIR = Path(__file__).resolve().parent
 if str(CURRENT_DIR) not in sys.path:
     sys.path.insert(0, str(CURRENT_DIR))
 
-import pulse_store
+import telemetry_port
 import vault_root
 from srs.db import SpacedRepetitionStore
 from study import agenda as ag
@@ -86,7 +86,7 @@ def local_date(now_ts: int) -> datetime.date:
 
 def operational_date(vault: Path, now_ts: int) -> datetime.date:
     """Active Waking Day owning `now_ts` (falls back to calendar date without activity.sqlite)."""
-    return datetime.date.fromisoformat(pulse_store.waking_day(vault, now_ts))
+    return datetime.date.fromisoformat(telemetry_port.waking_day(vault, now_ts))
 
 
 def day_bounds(now_ts: int) -> Tuple[int, int]:
@@ -593,10 +593,9 @@ def cmd_ledger(args) -> Dict[str, Any]:
 
 def cmd_actuals(args) -> Dict[str, Any]:
     """Read span-derived actuals without initializing or migrating any store."""
-    from day_evidence import compile_evidence
     vault = resolve_vault(getattr(args, "vault", None))
     day = datetime.date.fromisoformat(args.date) if args.date else operational_date(vault, parse_now(getattr(args, "now", None)))
-    evidence = compile_evidence(vault, day.isoformat(), day.isoformat())
+    evidence = telemetry_port.compile_evidence(vault, day.isoformat(), day.isoformat())
     return {"date": day.isoformat(), "actuals": evidence["actuals"],
             "retrieval": evidence["retrieval"], "confirmed": ledger.read_actuals(vault, day),
             "to_draft": ["deep", "build", "maintenance"], "limitations": evidence["limitations"],
@@ -1243,12 +1242,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         payload = COMMANDS[args.command](args)
-    except (CommandError, ValueError) as exc:
+    except (CommandError, ValueError, telemetry_port.TelemetryUnavailable) as exc:
         if args.json:
             print(json.dumps({"ok": False, "error": str(exc)}))
         else:
             print(f"error: {exc}", file=sys.stderr)
-        return 1
+        return 2 if isinstance(exc, telemetry_port.TelemetryUnavailable) else 1
     if args.json:
         print(json.dumps({"ok": True, **payload}, sort_keys=True, default=str))
     else:

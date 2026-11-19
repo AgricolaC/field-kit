@@ -41,14 +41,9 @@ def telemetry_imports(rel):
             if module_file(dotted, TELEMETRY_SYNC_FILES, folder)]
 
 
-# Task 2 of plan 2026-11-19-dse-3-vault-telemetry-seam routes these through
-# telemetry_port; until then each fails on its own and the rest stay checked.
-COUPLED_UNTIL_TASK_2 = ('study_cli.py', 'understory_cli.py', 'day_boundary.py', 'study/ledger.py')
-
-
 def core_modules():
     return sorted(r for r in CORE_SYNC_FILES
-                  if r.endswith('.py') and r != PORT and r not in COUPLED_UNTIL_TASK_2)
+                  if r.endswith('.py') and r != PORT)
 
 
 @unittest.skipIf(CORE_SYNC_FILES is None, 'projection manifest lives in field-kit')
@@ -77,26 +72,6 @@ class CoreIndependenceTests(unittest.TestCase):
     def test_no_core_module_imports_telemetry(self):
         problems = [p for rel in core_modules() for p in telemetry_imports(rel)]
         self.assertEqual(problems, [])
-
-    # Task 2 removes this mark.
-    @unittest.expectedFailure
-    def test_study_cli_imports_no_telemetry(self):
-        self.assertEqual(telemetry_imports('study_cli.py'), [])
-
-    # Task 2 removes this mark.
-    @unittest.expectedFailure
-    def test_understory_cli_imports_no_telemetry(self):
-        self.assertEqual(telemetry_imports('understory_cli.py'), [])
-
-    # Task 2 removes this mark.
-    @unittest.expectedFailure
-    def test_day_boundary_imports_no_telemetry(self):
-        self.assertEqual(telemetry_imports('day_boundary.py'), [])
-
-    # Task 2 removes this mark.
-    @unittest.expectedFailure
-    def test_study_ledger_imports_no_telemetry(self):
-        self.assertEqual(telemetry_imports('study/ledger.py'), [])
 
     def test_a_telemetry_import_is_reported(self):
         self.assertTrue(any('pulse_store' in p for p in telemetry_imports('pulse_daemon.py')))

@@ -28,10 +28,11 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import horizon
+import telemetry_port
 
 try:
-    import telemetry_sync
-except ImportError:
+    telemetry_sync = telemetry_port.require("telemetry_sync")
+except telemetry_port.TelemetryUnavailable:
     telemetry_sync = None  # type: ignore
 
 

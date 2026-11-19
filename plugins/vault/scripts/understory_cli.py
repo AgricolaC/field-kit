@@ -5,9 +5,11 @@ import argparse
 import json
 import datetime as dt
 import sqlite3
+import sys
 from dataclasses import asdict
 from pathlib import Path
 
+import telemetry_port
 import vault_root
 from understory_maintenance import create_backup, doctor, verify_backup
 
@@ -27,8 +29,10 @@ def main(argv=None):
             command.add_argument('--to', dest='to_day')
             command.add_argument('--mode', choices=['wake','weekly','reentry'], default='wake')
         if name == 'debrief':
-            from wake_debrief import add_arguments
-            add_arguments(command)
+            try:
+                telemetry_port.require('wake_debrief').add_arguments(command)
+            except telemetry_port.TelemetryUnavailable:
+                pass  # running `debrief` reports the missing module
         if name == 'point':
             command.add_argument('--kind', choices=['awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set'])
             command.add_argument('--at', help='Timestamp (HH:MM, YYYY-MM-DD HH:MM, YYYY-MM-DDTHH:MM, or Unix seconds)')
@@ -49,13 +53,11 @@ def main(argv=None):
     arguments = parser.parse_args(argv)
     try:
         if arguments.command == 'evidence':
-            from day_evidence import compile_evidence
-            report = compile_evidence(vault_root.require(explicit=arguments.vault), arguments.from_day, arguments.to_day, mode=arguments.mode)
+            report = telemetry_port.compile_evidence(vault_root.require(explicit=arguments.vault), arguments.from_day, arguments.to_day, mode=arguments.mode)
         elif arguments.command == 'debrief':
-            from wake_debrief import command
-            report = command(vault_root.require(explicit=arguments.vault), arguments)
+            report = telemetry_port.require('wake_debrief').command(vault_root.require(explicit=arguments.vault), arguments)
         elif arguments.command == 'point':
-            import pulse_store as store
+            store = telemetry_port.require('pulse_store')
             vault = vault_root.require(explicit=arguments.vault)
             now_ts = int(dt.datetime.now().timestamp())
             if arguments.span:
@@ -105,6 +107,12 @@ def main(argv=None):
             report = verify_backup(arguments.snapshot)
     except (OSError, ValueError, sqlite3.Error) as error:
         report = {"status": "fail", "detail": str(error)}
+    except telemetry_port.TelemetryUnavailable as error:
+        if arguments.json:
+            print(json.dumps({"status": "unavailable", "detail": str(error)}, ensure_ascii=False))
+        else:
+            print(f"{arguments.command}: {error}", file=sys.stderr)
+        return 2
     if arguments.json:
         print(json.dumps(report, indent=None if arguments.command == 'evidence' else 2, ensure_ascii=False))
     else:

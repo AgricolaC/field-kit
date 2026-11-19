@@ -20,6 +20,7 @@ CORE_SYNC_FILES = frozenset([
     "notification_manager.py",
     "semantic_engine.py",
     "vault_root.py",
+    "telemetry_port.py",
     "understory_maintenance.py",
     "understory_cli.py",
     "decision_memory.py",
