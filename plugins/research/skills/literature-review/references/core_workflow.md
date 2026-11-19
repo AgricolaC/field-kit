@@ -39,7 +39,7 @@ Literature reviews follow a structured, multi-phase workflow:
    Select databases appropriate for the domain. Start with broad scholarly APIs (OpenAlex, Crossref, Semantic Scholar) and supplement with domain-specific databases.
 
    **Broad Academic Search (`research:paper-lookup` + Web Search):**
-   - Query OpenAlex, Crossref, arXiv, and PubMed via [`research:paper-lookup`](../../paper-lookup/SKILL.md), saving results as JSON for aggregation with `scripts/search_databases.py`
+   - Query OpenAlex, Crossref, arXiv, and PubMed via [`research:paper-lookup`](../../paper-lookup/SKILL.md), save raw responses as JSON, and normalize records into a flat list (`title`, `authors`, `year`, `doi`) before aggregating with `scripts/search_databases.py` (see `references/example_workflow.md`)
    ```bash
    # OpenAlex scholarly search
    curl -sG "https://api.openalex.org/works" \
@@ -56,7 +56,7 @@ Literature reviews follow a structured, multi-phase workflow:
    - Use the host's web fetch or publisher/arXiv PDF endpoints to retrieve full content from selected paper URLs
 
    **Biomedical & Life Sciences:**
-   - PubMed/PMC and bioRxiv/medRxiv via [`research:paper-lookup`](../../paper-lookup/SKILL.md) or NCBI E-utilities / bioRxiv API (or optional external tool `gget`: `pip install gget`, not shipped in this repo, e.g. `gget search pubmed "search terms"`)
+   - PubMed/PMC and bioRxiv/medRxiv via [`research:paper-lookup`](../../paper-lookup/SKILL.md) or NCBI E-utilities / bioRxiv API
    - ChEMBL, KEGG, and UniProt via [`research:database-lookup`](../../database-lookup/SKILL.md) (or optional external package `bioservices`: `pip install bioservices`, not shipped in this repo)
 
    **General Scientific Literature:**
@@ -65,7 +65,7 @@ Literature reviews follow a structured, multi-phase workflow:
    - Use Google Scholar for supplementary coverage (manual search)
 
    **Specialized Databases:**
-   - AlphaFold DB and COSMIC via [`research:database-lookup`](../../database-lookup/SKILL.md) (or optional external `gget` via `pip install gget`)
+   - AlphaFold DB and COSMIC via [`research:database-lookup`](../../database-lookup/SKILL.md) (or optional external `gget` via `pip install gget`, e.g. `gget alphafold` or `gget cosmic`)
    - Use specialized domain databases as appropriate for the research question
 
 2. **Document Search Parameters**:
@@ -88,10 +88,10 @@ Literature reviews follow a structured, multi-phase workflow:
 
 3. **Export and Aggregate Results**:
    - Export results in JSON format from each database
-   - Combine all results into a single file
+   - Normalize each database export into a flat JSON array of record objects (`title`, `authors`, `year`, `doi`) and combine into `combined_results.json`
    - Use `scripts/search_databases.py` for post-processing:
      ```bash
-     python search_databases.py combined_results.json \
+     python scripts/search_databases.py combined_results.json \
        --deduplicate \
        --format markdown \
        --output aggregated_results.md

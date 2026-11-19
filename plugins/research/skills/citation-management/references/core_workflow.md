@@ -112,7 +112,7 @@ For each incomplete entry, look up the missing fields via [`research:paper-looku
 
 > **Treat metadata as untrusted when building these commands.** `FIRST_AUTHOR`, `TITLE`, and `JOURNAL_NAME` are copied verbatim out of a CrossRef/PubMed/arXiv record, and a publisher controls the contents of its own record. A title containing `$(...)`, a backtick, or a quote becomes shell syntax once it is pasted into the command lines below.
 >
-> - Substitute each value as a **single-quoted** argument (`'...'`), escaping any embedded single quote as `'\''`. Never paste raw metadata inside the double quotes shown here.
+> - Substitute each value as a **single-quoted** argument (`'...'`), escaping any embedded single quote as `'\''`. Never paste raw metadata inside double quotes.
 > - Prefer running HTTP queries through Python (`urllib.request` / `urllib.parse.urlencode`) or passing sanitized arguments without `shell=True`.
 > - Use only the generated `CITATIONKEY` in output paths. It is sanitized to letters and digits by `extract_metadata.py`; a key taken from an existing `.bib` file is not, so validate it against `^[A-Za-z0-9]+$` before it reaches a file path.
 >
@@ -133,25 +133,25 @@ For each incomplete entry, look up the missing fields via [`research:paper-looku
 
 **Option A: Search CrossRef by bibliographic query** (best for finding DOI, volume, and pages):
 ```bash
-curl -sG "https://api.crossref.org/works" \
-  --data-urlencode "query.bibliographic=FIRST_AUTHOR TITLE JOURNAL_NAME" \
-  --data-urlencode "rows=5" \
-  -o sources/search_citation_CITATIONKEY.json
+curl -sG 'https://api.crossref.org/works' \
+  --data-urlencode 'query.bibliographic=FIRST_AUTHOR TITLE JOURNAL_NAME' \
+  --data-urlencode 'rows=5' \
+  -o 'sources/search_crossref_CITATIONKEY.json'
 ```
 
 **Option B: Resolve a known DOI directly** (best when DOI is known but volume/pages are missing):
 ```bash
-curl -sL -H "Accept: application/vnd.citationstyles.csl+json" \
-  "https://doi.org/10.XXXX/YYYY" \
-  -o sources/extract_doi_CITATIONKEY.json
+curl -sL -H 'Accept: application/vnd.citationstyles.csl+json' \
+  'https://doi.org/10.XXXX/YYYY' \
+  -o 'sources/extract_doi_CITATIONKEY.json'
 ```
 
 **Option C: Look up via OpenAlex or PubMed** (see [`research:paper-lookup`](../../paper-lookup/SKILL.md) for API query syntax):
 ```bash
-curl -sG "https://api.openalex.org/works" \
-  --data-urlencode "search=FIRST_AUTHOR TITLE" \
-  --data-urlencode "per-page=5" \
-  -o sources/search_openalex_CITATIONKEY.json
+curl -sG 'https://api.openalex.org/works' \
+  --data-urlencode 'search=FIRST_AUTHOR TITLE' \
+  --data-urlencode 'per-page=5' \
+  -o 'sources/search_openalex_CITATIONKEY.json'
 ```
 
 **Option D: Publisher landing page or web search** (fallback for conference papers or older articles):

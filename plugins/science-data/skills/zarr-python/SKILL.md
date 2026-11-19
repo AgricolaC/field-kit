@@ -25,7 +25,7 @@ Chunked, compressed, N-dimensional array storage format designed for parallel I/
 1. **Chunk Shape Alignment**: Align chunk dimensions with primary access patterns (e.g., temporal slices vs spatial planes). Target uncompressed chunk sizes of 10 MB – 100 MB.
 2. **Compression Selection**: Use Blosc with `zstd` for high-throughput numeric data; use `lz4` when decompression speed is the bottleneck.
 3. **Specification Awareness**: Know whether working in Zarr V2 or Zarr V3 format (`zarr_format=3`). V3 introduces sharding codecs and enhanced metadata schemas.
-4. **Cloud-Native Access**: Always pass consolidated metadata (`consolidated=True`) when reading from cloud object storage to eliminate round-trip latency.
+4. **Cloud-Native Access**: In Zarr Python v3, pass `use_consolidated=True` to `zarr.open_group(...)` (or `consolidated=True` when opening via Xarray) to read consolidated metadata from cloud object storage and eliminate round-trip latency.
 
 ---
 
@@ -55,7 +55,7 @@ data[0:100, :, :] = np.random.randn(100, 512, 512).astype("float32")
 zarr.consolidate_metadata(store)
 
 # 4. Fast read with consolidated metadata
-root_read = zarr.open_group("data/experiment.zarr", mode="r")
+root_read = zarr.open_group("data/experiment.zarr", mode="r", use_consolidated=True)
 sample = root_read["sensor_readings"][0, :10, :10]
 ```
 
