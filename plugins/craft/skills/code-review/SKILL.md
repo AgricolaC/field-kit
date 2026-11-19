@@ -62,7 +62,7 @@ When invoked directly, load [`references/dispatch-manual.md`](references/dispatc
 - **Scope Creep**: Behavior present in diff that was never requested.
 - **Incorrect Implementation**: Code that attempts requirement but violates contract logic.
 
-### Two-Tier Finding Model (ADR-0010)
+### Two-Tier Finding Model
 Reviewer subagents categorize objective findings into two tiers:
 - **`[BLOCK]`**: Critical defects, security hazards, contract breakage, data loss risks, or missing acceptance criteria. Halts stage progression.
 - **`[ADVISE]`**: Heuristic code smells, style improvements, or non-blocking suggestions.

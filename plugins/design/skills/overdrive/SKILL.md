@@ -1,6 +1,6 @@
 ---
 name: overdrive
-description: Render generative art, editorial posters, canvas graphics, and WebGL/shader scenes.
+description: Render generative art, editorial posters, and canvas graphics.
 license: Complete terms in LICENSE.txt
 disable-model-invocation: true
 ---

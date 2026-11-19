@@ -14,7 +14,7 @@ Define a restrictive CSP meta tag or HTTP header preventing unauthorized script 
 ```html
 <meta http-equiv="Content-Security-Policy" content="
   default-src 'self';
-  script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;
+  script-src 'self' https://cdn.jsdelivr.net;
   style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
   font-src 'self' https://fonts.gstatic.com;
   img-src 'self' data: https:;
@@ -97,7 +97,7 @@ if (window.top !== window.self) {
 }
 ```
 
-## 5. Automated Review Security Reference (ADR-0010 Tiered Patterns)
+## 5. Automated Review Security Reference (Tiered Patterns)
 
 When writing backend or frontend code, adhere to the Two-Tier Security Invariants. `craft:code-review` audits against them:
 
