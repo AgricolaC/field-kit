@@ -376,7 +376,7 @@ with pm.Model() as models['hierarchical']:
     idatas['hierarchical'] = pm.sample(idata_kwargs={'log_likelihood': True})
 
 # Compare using LOO
-comparison = az.compare(idatas, ic='loo')
+comparison = az.compare(idatas)
 print(comparison)
 
 # Visualize comparison

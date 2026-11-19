@@ -58,20 +58,18 @@ pptx.writeFile({ fileName: "presentation.pptx" });
 
 **Best for**: Using existing PowerPoint templates or editing existing presentations.
 
-**Workflow** (all scripts live in the `pptx` skill; run them from the repository root):
-1. Start with template.pptx
-2. Render a thumbnail grid to see which layouts the template offers
+**Workflow** (run `scripts/` commands from the `scientific-slides` skill directory):
+1. Start with `template.pptx`
+2. Convert to PDF via `soffice --headless --convert-to pdf` and render slide images with `scripts/pdf_to_images.py` to see which layouts the template offers
 3. Read the existing text with `markitdown` to plan replacements
-4. Unzip the deck, edit `ppt/slides/slideN.xml` directly, and zip it back up
-5. Duplicate slides with `add_slide.py`, then drop orphaned parts with `clean.py`
-6. Validate the result and re-render thumbnails
+4. Unzip the deck, edit `ppt/slides/slideN.xml` directly (or modify via `python-pptx`), remove unused slide/media parts, and zip it back up
+5. Validate the result with `scripts/validate_presentation.py` and re-render slide images
 
-**Key Scripts** (under `skills/pptx/scripts/`):
-- `thumbnail.py`: Labeled grid of every slide — for picking template layouts and visual validation
-- `add_slide.py`: Duplicate a slide or layout with the package bookkeeping handled
-- `clean.py`: Delete slides, media, and rels that are no longer referenced
-- `office/validate.py`: Schema, relationship, and content-type checks; pass `--original` for template-derived decks
-- `office/soffice.py`: LibreOffice wrapper for converting to PDF
+**Key Scripts** (under `scripts/` in `scientific-slides`):
+- `pdf_to_images.py`: Render PDF pages (including LibreOffice-exported `.pptx` decks) to JPG/PNG for template inspection and visual validation
+- `validate_presentation.py`: Check slide count, duration guidelines, file size, and presentation structure
+- `slides_to_pdf.py`: Combine rendered slide images into a PDF
+- `generate_slide_image_ai.py`: Generate slide background or mechanism visuals
 
 Text extraction uses `markitdown` rather than a dedicated script:
 
@@ -454,14 +452,15 @@ slide.addChart(pptx.ChartType.bar, [
 
 ### Generate Thumbnails
 
-After creating presentation:
+After creating presentation (run `scripts/` commands from this skill's directory):
 
 ```bash
-# Create thumbnail grid for quick review
-python skills/pptx/scripts/thumbnail.py presentation.pptx review/thumbnails --cols 4
+# Export .pptx to PDF via LibreOffice, then extract slide images
+soffice --headless --convert-to pdf presentation.pptx
+python3 scripts/pdf_to_images.py presentation.pdf review/thumbnails
 
-# Or a single-column strip for per-slide detail
-python skills/pptx/scripts/thumbnail.py presentation.pptx review/slide --cols 1
+# Or render at higher DPI as PNG for detailed per-slide review
+python3 scripts/pdf_to_images.py presentation.pdf review/slide --dpi 200 --format png
 ```
 
 ### Inspection Checklist
@@ -502,23 +501,20 @@ If you have an existing template:
 markitdown template.pptx > inventory.md
 ```
 
-2. **Create thumbnail grid**:
+2. **Render slide images** (export to PDF first, then run from this skill's directory):
 ```bash
-python skills/pptx/scripts/thumbnail.py template.pptx template_review
+soffice --headless --convert-to pdf template.pptx
+python3 scripts/pdf_to_images.py template.pdf template_review
 ```
 
 3. **Analyze layouts** and document which slides to use
 
-4. **Duplicate the layouts you need**, then drop what you don't:
-```bash
-python skills/pptx/scripts/add_slide.py template.pptx slide2.xml -o working.pptx
-python skills/pptx/scripts/clean.py unpacked/
-```
+4. **Unpack or clone layouts**, removing slides and media you do not need (`unzip template.pptx -d unpacked/`, or edit via `python-pptx`).
 
 5. **Replace content** by editing `ppt/slides/slideN.xml` in the unzipped deck, then
-   zip it back up and check the result:
+   zip it back up and validate the result:
 ```bash
-python skills/pptx/scripts/office/validate.py output.pptx --original template.pptx
+python3 scripts/validate_presentation.py output.pptx
 ```
 
 ## Best Practices Summary
@@ -602,9 +598,9 @@ python skills/pptx/scripts/office/validate.py output.pptx --original template.pp
 - Icon libraries (Noun Project)
 - Image editing (PowerPoint built-in, external tools)
 
-**PPTX Skill Documentation**:
-- `skills/pptx/SKILL.md`: Main documentation — creation, template editing, and OOXML
-- `skills/pptx/scripts/`: Utility scripts
+**Slide Skill Documentation**:
+- `SKILL.md`: Main workflow documentation for slide creation and visual review
+- `scripts/`: Rendering and validation scripts (`pdf_to_images.py`, `validate_presentation.py`, `slides_to_pdf.py`, `generate_slide_image_ai.py`)
 
 ## Quick Reference
 

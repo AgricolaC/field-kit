@@ -433,7 +433,7 @@ search_term = "CRISPR AND sickle cell disease"
 # python scripts/verify_citations.py review_papers.md
 
 # 7. Generate final PDF
-# python scripts/generate_pdf.py review_papers.md review_papers.pdf
+# python scripts/generate_pdf.py review_papers.md review_papers.pdf --citation-style nature
 ```
 
 ---

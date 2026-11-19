@@ -14,7 +14,7 @@
 3. **Storage & Markdown Mirror Creation**:
    - Binaries (`.pdf`, `.docx`, `.pptx`, `.xlsx`) live in `attachmentFolderPath`.
    - Markdown notes (`.md`) live in `newFileFolderPath`. Never move `.md` notes into `Attachements/`.
-   - Stage the binary via `vault_cli.py ingest` and author the Markdown mirror using `vault_cli.py note create` or the host's file tools:
+   - Stage the binary via `vault_cli.py ingest` and author the Markdown mirror with full OKF frontmatter using the host's file tools (only use `vault_cli.py note create` for minimal new notes that only need `title`, `tags`, and `aliases`):
      ```bash
      python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" ingest \
        "<attachmentFolderPath>/<Author>-<Year>_<Title>.pdf" \
@@ -126,5 +126,5 @@
 
 If `vault_cli.py ingest` fails due to environment or parser errors:
 1. Extract text and page headings from the attachment using the host's file tools.
-2. Write a single fallback note via `vault_cli.py note create` or the host's file tools containing OKF frontmatter, `## Overview`, `## Kernaussagen` with page references (`[[<Source>#page=N|↗]]`), and `## Originaltext`.
+2. Write a single fallback note using the host's file tools (since `vault_cli.py note create` only sets `title`, `tags`, and `aliases`) containing OKF frontmatter, `## Overview`, `## Kernaussagen` with page references (`[[<Source>#page=N|↗]]`), and `## Originaltext`.
 3. Complete in a single pass without endless retry loops.

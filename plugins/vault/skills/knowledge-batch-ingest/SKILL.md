@@ -73,8 +73,8 @@ For each confirmed group:
 
 1. Create a checkpoint (for undo)
 2. For each file in the group:
-   - **PDF/Office:** Stage with `vault_cli.py ingest` and author the note with `vault_cli.py note create`
-   - **Markdown:** Use `vault_cli.py note set` for frontmatter properties, and `vault_cli.py note create` or the host's file tools if the body needs wikilinks
+   - **PDF/Office:** Stage with `vault_cli.py ingest`, then author the Markdown note with full OKF frontmatter using the host's file tools (use `vault_cli.py note create` only for minimal new notes that only need `title`, `tags`, `aliases`, or provenance)
+   - **Markdown:** Use `vault_cli.py note set` for frontmatter properties and edit the body with the host's file tools (never run `vault_cli.py note create` on an existing note; it overwrites the file and resets frontmatter to only `title`, `tags`, and `aliases`)
 3. Create stub notes for genuinely new entities (same rules as ingest-deep single-note categorization: no dangling wikilinks)
 4. Report progress after each file
 
@@ -112,7 +112,6 @@ Next: Run vault health check to verify graph integrity?
 3. **ONE checkpoint per group** -- each group independently reversible
 4. **Prefer existing entities** -- the entity cache enforces this across the batch
 5. **No AI slop** -- if unsure about an entity match, ask rather than guess
-6. **Report cost** -- show estimated vs. actual token cost at the end
 
 ## Siblings, explicit-only
 

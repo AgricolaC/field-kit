@@ -7,7 +7,7 @@ citation style guide. See also `database_strategies.md` and `citation_styles.md`
 
 ### PubMed / PubMed Central
 
-Access via [`research:paper-lookup`](../../paper-lookup/SKILL.md) (NCBI E-utilities) or optional external tool `gget` (`pip install gget`, not shipped in this repo):
+Access via [`research:paper-lookup`](../../paper-lookup/SKILL.md) (NCBI E-utilities):
 ```bash
 # Search PubMed via NCBI E-utilities
 curl -sG "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi" \
@@ -15,9 +15,6 @@ curl -sG "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi" \
   --data-urlencode 'term="CRISPR"[Title] AND "gene editing"[Title/Abstract]' \
   --data-urlencode "retmax=100" \
   --data-urlencode "retmode=json"
-
-# Or with optional external gget (pip install gget):
-# gget search pubmed "CRISPR gene editing" -l 100
 ```
 
 **Search tips**:
@@ -29,10 +26,10 @@ curl -sG "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi" \
 
 ### bioRxiv / medRxiv
 
-Access via the bioRxiv REST API (`https://api.biorxiv.org/details/biorxiv/...`) or optional external tool `gget` (`pip install gget`):
+Access via the bioRxiv REST API (`https://api.biorxiv.org/details/biorxiv/...`):
 ```bash
-# Optional external gget (pip install gget):
-# gget search biorxiv "CRISPR sickle cell" -l 50
+# Fetch bioRxiv preprints by date window (JSON)
+curl -s "https://api.biorxiv.org/details/biorxiv/2024-01-01/2024-12-31/0"
 ```
 
 **Important considerations**:
@@ -82,7 +79,7 @@ Expand search via citation networks:
    - Query OpenAlex (`filter=cites:<openalex_work_id>`) or Semantic Scholar (`/citations`) via [`research:paper-lookup`](../../paper-lookup/SKILL.md):
      ```bash
      curl -sG "https://api.openalex.org/works" \
-       --data-urlencode "filter=cites:W2741809807" \
+       --data-urlencode "filter=cites:<openalex_work_id>" \
        --data-urlencode "per-page=25" \
        -o sources/litreview_forward_citations.json
      ```

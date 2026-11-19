@@ -236,7 +236,7 @@ Run through these checks to confirm everything is working:
 
 - **Search existing issues:** `docs/project/issues/`
 - **Ask for help:** `docs/project/kanban/`
-- **File a bug:** [issue template](issue.md)
+- **File a bug:** [issue template](<path/to/issue.md>)
 
 ---
 

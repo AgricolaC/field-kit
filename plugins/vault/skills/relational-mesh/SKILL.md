@@ -43,7 +43,7 @@ summary: "Finalized simulation parameters for battery degradation model."
 When adding a new person to the vault:
 
 1. **Path:** `50_Personal/People/<Name>.md`.
-2. **Creation:** Create `50_Personal/People/<Name>.md` directly with the frontmatter schema below (no `person.md` template is bundled in `90_Meta/templates/`).
+2. **Creation:** Create `50_Personal/People/<Name>.md` directly with the frontmatter schema below.
 3. **Frontmatter Invariants:**
    - `type: person`
    - `orbit`: `0` (Public/Parasocial), `1` (Functional/Advisory), `2` (Peer/Circle), `3` (Core/Domestic).
@@ -51,6 +51,18 @@ When adding a new person to the vault:
    - `relationship-type`: `partner`, `immediate-family`, `close-friend`, `academic-peer`, `faculty-advisor`, `collaborator`, `extended-network`, `mentor`.
    - `cadence`: integer days (default: `partner: 1`, `family: 2`, `close-friend: 14`, `academic-peer: 14`, `faculty-advisor: 21`, `extended-network: 30`).
    - `last-contact`: `YYYY-MM-DD`.
+4. **Embedded Dataview Queries:** Include these blocks in the body of `50_Personal/People/<Name>.md` to surface interactions and tasks automatically:
+
+   ```dataview
+   TABLE date, project, summary
+   WHERE contains(people, this.file.link) OR contains(attendees, this.file.link)
+   SORT date DESC
+   ```
+
+   ```dataview
+   TASK
+   WHERE !completed AND (contains(text, this.file.name) OR contains(tags, "#discuss/" + lower(replace(this.file.name, " ", "-"))))
+   ```
 
 ---
 

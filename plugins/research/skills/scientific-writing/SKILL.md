@@ -40,7 +40,7 @@ Manuscript authoring, structural verification, and evidence-auditing framework e
 | **Scaffold Manuscript** | `python3 scripts/scaffold_manuscript.py --output-dir paper/ --document-id draft-01 --study-design randomized_trial` | Generates compliant manuscript directory & frontmatter |
 | **Lint Manuscript** | `python3 scripts/lint_manuscript.py paper/manuscript.md` | Audits passive voice overload, jargon, and section completeness |
 | **Audit Claims** | `python3 scripts/audit_claims.py paper/manuscript.md paper/claims.csv paper/source_manifest.json` | Flags unreferenced assertions and causal overreach |
-| **Check References** | `python3 scripts/check_references.py paper/references.bib` | Verifies DOI resolution, citation keys, and duplicate entries |
+| **Check References** | `python3 scripts/check_references.py paper/source_manifest.json` | Validates identifier syntax and duplicate entries in a local source manifest |
 | **Reporting Guideline** | `python3 scripts/select_reporting_guidelines.py select --study-design randomized_trial` | Outputs relevant equator-network reporting checklist |
 | **Authorship Audit** | `python3 scripts/validate_authorship.py authors.json` | Validates CRediT roles, affiliations, and conflict disclosures |
 
