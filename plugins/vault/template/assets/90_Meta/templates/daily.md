@@ -2,7 +2,9 @@
 type: daily-cockpit
 date: "{{date:YYYY-MM-DD}}"
 status: active
-study-budget: null
+day-profile: null
+day-load: null
+study-budget: null # override only; empty means derived from the day
 study-output: null
 habits: {}
 ---

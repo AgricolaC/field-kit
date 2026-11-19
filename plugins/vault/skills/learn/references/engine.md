@@ -25,8 +25,8 @@
 
 ## How a plan is built
 
-- **Minutes** = min(requested budget, median size of the last 5 sessions with a committed grade). A session's size is the planner's estimate minutes (`card` 0.25, `concept` 3, `problem` 10) of the items it graded. Fewer than 3 such sessions: 30 minutes. A budget the operator did not state also gets a floor of one block (about 20 items) when that many are plannable; a stated budget (`--minutes`, `study-budget:`) is a ceiling, and exam mode keeps its clock.
-- **Order**, strictly value-first, using the agenda's checkpoints and the value model's recall: (1) due items already seen under a checkpoint, nearest checkpoint then lowest recall; (2) concepts and problems under a checkpoint within 21 days; (3) the other due items already seen, lowest recall; (4) new items by score. Seen items that are not yet due are not planned.
+- **Daily budget & minutes:** daily budget resolves from `--minutes` -> daily note `study-budget:` (override only) -> the day's uncalibrated planned Retrieval capacity -> 45 min default, minus clock minutes already completed in the current Waking Day. Session minutes = `min(remaining_budget, median size of the last 5 sessions with a committed grade)`. A session's size is the planner's estimate minutes (`card` 0.25, `concept` 3, `problem` 10) of the items it graded; fewer than 3 such sessions defaults to 30 minutes. An unstated budget also gets a floor of one block (about 20 items) when that many are plannable; a stated budget (`--minutes`, `study-budget:`) is a ceiling, and exam mode keeps its clock. When `remaining == 0`, normal `compose` exits with `"daily budget exhausted"`; `--force` bypasses the exhausted-day cap and falls back to the evidence median (or `--minutes N` if passed).
+- **Order**, strictly value-first, using the agenda's checkpoints and the value model's recall: (1) due items already seen under a checkpoint, nearest checkpoint then lowest recall; (2) concepts and problems under a checkpoint within 21 days; (3) the other due items already seen, lowest recall; (4) new items by score (`ship` and `ember` profile days plan 0 new items). Seen items that are not yet due are not planned.
 - **Still in force:** the daily cap on new items per kind, and the love sector's 15% reserve (ADR 0026), whose new items sit ahead of other new items.
 - **Blocks:** the plan is cut into ordered blocks of about 20 items, recorded with each item's reason and the sizing in `plan_json`. A session that stops at a block boundary has done a prefix of the order.
 - **Commit:** every graded answer is committed to FSRS when it is recorded, stamped with the answer time.
@@ -36,5 +36,5 @@ Markup the engine reads:
 - Cards: `<!-- srs-begin: Deck -->` … `**Q:** … **A:** …` … `<!-- srs-end -->`
 - Problems: `<!-- srs-problem-begin: Deck -->` … `**Q:** <problem> **A:** <worked solution>` … `<!-- srs-problem-end -->`
 - Pursuits: `target-date`, `milestones` (`covers:`, `block:` for maintenance), `covers:`, `syllabus:`, `study-weight:`, `draws:`
-- Daily note: `day-kind:`, `capacity:`, `skip:`, `events:`, `study-output:`, `study-tilt:`, `actuals:`
-- Life Atlas: `commitments:`, `weekday-kinds:`, `day-kinds:`
+- Daily note: `day-profile:`, `day-load:`, `day-kind:` (legacy), `capacity:`, `skip:`, `events:`, `study-budget:`, `study-output:`, `study-tilt:`, `actuals:` (`deep-modes:`)
+- Life Atlas: `commitments:`, `day-profiles:`, `day-loads:`, `weekday-profiles:`, `weekday-loads:`, `weekday-kinds:`, `day-kinds:`

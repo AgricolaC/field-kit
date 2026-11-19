@@ -12,12 +12,12 @@ Kullanıcı profili, çalışma politikası ve kullanıcının kendi kuralları 
 1. `Vault.cmd today --json` ile bugünün notunu oluştur veya mevcut notu oku. Oluşturma işlemi mevcut notu silmez.
 2. Bugünkü koşulları, sabit yükümlülükleri ve enerjiyi sor. Uyku ve bakım konularını yalnızca kullanıcının seçtiği rutinler kapsamında sor; gözlem uydurma.
 3. `Vault.cmd study ledger --json` ile kapasiteyi, `Vault.cmd study plan --json` ile çalışma planını oku. Henüz belirlenmeyen kapasiteyi kullanıcıyla birlikte ayarla; Yaşam Atlasının veya bugünkü notun ilgili alanını düzenle.
-4. Tek somut çıktıyı ve tekrar dakikasını birlikte belirle. Günlüğün `study-output` ve `study-budget` alanlarına yaz. Gerçekten seçilmedikçe bir alışkanlığı true/false işaretleme.
+4. Tek somut çıktıyı belirle (`study-output`); `day-profile:` ve `day-load:` alanlarını yalnızca bugünün profili veya yükü hafta içi varsayılanından farklıysa yaz. `study-budget:` yalnızca kullanıcı açıkça bir dakika sayısı söylediğinde yazılır (aksi halde tekrar bütçesi günün planlanan Retrieval kapasitesinden türetilir). Gerçekten seçilmedikçe bir alışkanlığı true/false işaretleme.
 5. Kullanıcı çalışmaya hazırsa `learn` becerisine geç. Görüşmeyi çalışma yapmış olmak sayma.
 
 ## Gün Ortası
 
-Tamamlananları, kalan koşulları ve kapasiteyi sor. Gerekirse `capacity` veya `study-budget` alanını güncelle. `Vault.cmd pulse --completed "..." --energy "..." --next "..." --json` ile özeti kaydet. Yanıt yoksa sabit bir başarı/enerji cümlesi uydurma.
+Tamamlananları, kalan koşulları ve kapasiteyi sor. Gerekirse `day-profile`, `day-load`, `capacity` veya kullanıcı sayı verdiyse `study-budget` alanını güncelle. `Vault.cmd pulse --completed "..." --energy "..." --next "..." --json` ile özeti kaydet. Yanıt yoksa sabit bir başarı/enerji cümlesi uydurma.
 
 ## Akşam — “Günü kapatalım”
 
