@@ -364,14 +364,14 @@ files:
   - `plugins/web/skills/vercel-composition-patterns/SKILL.md:4`
 source: https://raw.githubusercontent.com/vercel-labs/agent-skills/1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62/skills/composition-patterns/SKILL.md
 
-## next-best-practices (web:nextjs upstream)
+## vercel-labs/openreview
 
-repo: unknown
-license: NOASSERTION
-read_at: 2026-11-19
-copyright: none found
-requires: unknown
+repo: https://github.com/vercel-labs/openreview
+license: MIT
+read_at: 672deb21e70e471e0536d5ad7a67c14b8359e97e (2026-03-06; read 2026-11-19)
+copyright: none stated. No LICENSE file in the repository; the README's "## License" section reads "MIT". `package.json` has no license field.
+requires: "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software." (MIT terms, by the README's declaration)
 files:
-  - `plugins/web/skills/nextjs/upstream/SKILL.md:2` (`name: next-best-practices`)
-source: not found. Searched: field-kit provenance lines; `vercel/vercel-plugin` and `vercel-labs/agent-skills` skill trees; `vercel-labs/next-skills` (tree returned no SKILL.md).
-status: BLOCKED: origin and license unknown; decide whether web:nextjs ships
+  - `plugins/web/skills/nextjs/upstream/SKILL.md:2` (`name: next-best-practices`; identical to upstream `.agents/skills/next-best-practices/SKILL.md` except 19 relative links rewritten to `./references/` by field-kit)
+source: https://raw.githubusercontent.com/vercel-labs/openreview/672deb21e70e471e0536d5ad7a67c14b8359e97e/README.md
+note: found through skills.sh (`/api/search?q=next-best-practices` lists `vercel-labs/openreview/next-best-practices`), on the user's lead that it came from skills.sh under MIT; confirmed by a line diff against upstream.

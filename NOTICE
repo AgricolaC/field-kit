@@ -223,3 +223,11 @@ vercel-labs/agent-skills
   License:  MIT, declared in each skill's frontmatter; the repository has no LICENSE file
 
   `plugins/web/skills/vercel-composition-patterns/`.
+
+vercel-labs/openreview
+  Copyright: none stated upstream (Vercel Labs repository)
+  Source:   https://github.com/vercel-labs/openreview (`.agents/skills/next-best-practices/`)
+  Commit:   672deb21e70e471e0536d5ad7a67c14b8359e97e
+  License:  MIT, declared in the README; the repository has no LICENSE file
+
+  `plugins/web/skills/nextjs/upstream/`. Modified by field-kit (reference links).
