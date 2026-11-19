@@ -120,14 +120,14 @@ and discussion (slides 13-14) BEFORE creating slides.
 
 ### Stage 4: Visual Validation
 
-**Generate Images** (from this skill's directory; for `.pptx`, export to PDF via LibreOffice first):
+**Generate Images** (from your project directory; for `.pptx`, export to PDF via LibreOffice first):
 ```bash
 # Convert PDF to images
-python scripts/pdf_to_images.py presentation.pdf review/slides
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf review/slides
 
 # Or convert .pptx to PDF first, then extract slide images
 soffice --headless --convert-to pdf presentation.pptx
-python scripts/pdf_to_images.py presentation.pdf review/slides
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf review/slides
 ```
 
 **Systematic Review**:

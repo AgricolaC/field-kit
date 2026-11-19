@@ -7,6 +7,10 @@ Skills speak in actions ("dispatch a subagent", "create a todo", "read a file").
 | Dispatch a subagent (`Subagent (general-purpose):` template) | `invoke_subagent` with a built-in `TypeName` — `self` for full-capability work, `research` for read-only |
 | Task tracking ("create a todo", "mark complete") | a **task artifact** — `write_to_file` with `IsArtifact: true` and `ArtifactType: "task"` (see [Task tracking](#task-tracking)). **Not** `manage_task`, which manages background processes. |
 
+## Plugin-root paths
+
+Skill commands call bundled scripts as `"${CLAUDE_PLUGIN_ROOT}/skills/<skill>/scripts/<x>.py"` and run from the project directory. Antigravity loads field-kit from `~/.gemini/config/plugins/field-kit`; whether it sets `CLAUDE_PLUGIN_ROOT` is unverified. If the variable is empty, replace it with `~/.gemini/config/plugins/field-kit/plugins/<plugin>`, where `<plugin>` owns the skill, and keep the project as the working directory.
+
 ## Subagent dispatch and lifecycle
 
 Subagents must NEVER be spawned without explicit user confirmation. Before calling `invoke_subagent`, formulate and present a structured **Sub-Agent Usage Plan** (roles, scopes, models, deliverables) to the user for explicit approval, modification, or rejection. If rejected, perform the work directly within the main session.

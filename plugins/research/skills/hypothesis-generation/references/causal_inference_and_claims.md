@@ -172,7 +172,7 @@ Allowed risk states are `assessed`, `unresolved`, and `not_applicable`. “Asses
 Run:
 
 ```bash
-python3 scripts/lint_causal_claims.py local-draft.md
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/lint_causal_claims.py" local-draft.md
 ```
 
 The linter is lexical. It can miss causal language, flag benign phrases, and cannot judge whether a design identifies an effect.

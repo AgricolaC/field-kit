@@ -42,14 +42,14 @@ Protocol for formulating evidence-bounded candidate hypotheses, discriminating p
 4. **Declare Causal Estimands & Identification**:
    - Separate associational from causal targets.
    - For causal claims, specify target population, intervention/comparator, and identification assumptions.
-   - Run lexical linting: `python3 scripts/lint_causal_claims.py draft.md`.
+   - Run lexical linting: `python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/lint_causal_claims.py" draft.md`.
 5. **Derive Discriminating Predictions & Controls**:
    - Define observables where rival hypotheses make conflicting predictions.
    - Specify positive and negative controls (negative controls must share bias pathways without activating the target mechanism).
-   - Validate matrix: `python3 scripts/validate_prediction_matrix.py matrix.csv`.
+   - Validate matrix: `python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/validate_prediction_matrix.py" matrix.csv`.
 6. **Operationalize Measurement & Preregister**:
-   - Map constructs to calibrated instruments: `python3 scripts/check_operationalization.py checklist.json`.
-   - Freeze the analysis plan and generate scaffold: `python3 scripts/generate_preregistration_scaffold.py record.json -o prereg.md`.
+   - Map constructs to calibrated instruments: `python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/check_operationalization.py" checklist.json`.
+   - Freeze the analysis plan and generate scaffold: `python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/generate_preregistration_scaffold.py" record.json -o prereg.md`.
 
 ---
 
@@ -59,13 +59,13 @@ All CLIs are local, deterministic, and dependency-free:
 
 | Task | Asset | Command |
 |---|---|---|
-| Hypothesis-record schema | `assets/hypothesis_record_template.json` | `python3 scripts/validate_hypothesis_schema.py record.json` |
-| Measurement checklist | `assets/operationalization_template.json` | `python3 scripts/check_operationalization.py checklist.json` |
-| Prediction/rival matrix | `assets/prediction_rival_matrix_template.csv` | `python3 scripts/validate_prediction_matrix.py matrix.csv` |
-| Claim-language lint | Annotated Markdown | `python3 scripts/lint_causal_claims.py draft.md` |
-| Falsification/controls | `assets/falsification_controls_template.json` | `python3 scripts/check_falsification_controls.py controls.json` |
-| Evidence/source audit | `assets/evidence_ledger_template.csv` | `python3 scripts/audit_evidence_ledger.py ledger.csv boundary.json` |
-| Preregistration scaffold | `assets/preregistration_scaffold_template.md` | `python3 scripts/generate_preregistration_scaffold.py record.json -o prereg.md` |
+| Hypothesis-record schema | `assets/hypothesis_record_template.json` | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/validate_hypothesis_schema.py" record.json` |
+| Measurement checklist | `assets/operationalization_template.json` | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/check_operationalization.py" checklist.json` |
+| Prediction/rival matrix | `assets/prediction_rival_matrix_template.csv` | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/validate_prediction_matrix.py" matrix.csv` |
+| Claim-language lint | Annotated Markdown | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/lint_causal_claims.py" draft.md` |
+| Falsification/controls | `assets/falsification_controls_template.json` | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/check_falsification_controls.py" controls.json` |
+| Evidence/source audit | `assets/evidence_ledger_template.csv` | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/audit_evidence_ledger.py" ledger.csv boundary.json` |
+| Preregistration scaffold | `assets/preregistration_scaffold_template.md` | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/generate_preregistration_scaffold.py" record.json -o prereg.md` |
 
 ---
 

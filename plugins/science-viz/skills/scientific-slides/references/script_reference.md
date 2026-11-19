@@ -12,14 +12,14 @@ Generate presentation slides or visuals using Nano Banana Pro AI.
 
 ```bash
 # Full slide (default) - generates complete slide as image
-python scripts/generate_slide_image.py "slide description" -o output.png
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/generate_slide_image.py" "slide description" -o output.png
 
 # Visual only - generates just the image/figure for embedding in PPT
-python scripts/generate_slide_image.py "visual description" -o output.png --visual-only
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/generate_slide_image.py" "visual description" -o output.png --visual-only
 
 # With reference images attached (Nano Banana Pro will see these)
-python scripts/generate_slide_image.py "Create a slide explaining this chart" -o slide.png --attach chart.png
-python scripts/generate_slide_image.py "Combine these into a comparison slide" -o compare.png --attach before.png --attach after.png
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/generate_slide_image.py" "Create a slide explaining this chart" -o slide.png --attach chart.png
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/generate_slide_image.py" "Combine these into a comparison slide" -o compare.png --attach before.png --attach after.png
 ```
 
 **Options:**
@@ -50,13 +50,13 @@ Combine multiple slide images into a single PDF.
 
 ```bash
 # Combine PNG files
-python scripts/slides_to_pdf.py slides/*.png -o presentation.pdf
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/slides_to_pdf.py" slides/*.png -o presentation.pdf
 
 # Combine specific files in order
-python scripts/slides_to_pdf.py title.png intro.png methods.png -o talk.pdf
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/slides_to_pdf.py" title.png intro.png methods.png -o talk.pdf
 
 # From directory (sorted by filename)
-python scripts/slides_to_pdf.py slides/ -o presentation.pdf
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/slides_to_pdf.py" slides/ -o presentation.pdf
 ```
 
 **Options:**
@@ -75,10 +75,10 @@ python scripts/slides_to_pdf.py slides/ -o presentation.pdf
 **generate_slide_image.py** - Generate slides or visuals with AI:
 ```bash
 # Full slide (for PDF workflow)
-python scripts/generate_slide_image.py "Title: Introduction\nContent: Key points" -o slide.png
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/generate_slide_image.py" "Title: Introduction\nContent: Key points" -o slide.png
 
 # Visual only (for PPT workflow)
-python scripts/generate_slide_image.py "Diagram description" -o figure.png --visual-only
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/generate_slide_image.py" "Diagram description" -o figure.png --visual-only
 
 # Options:
 # -o, --output       Output file path (required)
@@ -90,10 +90,10 @@ python scripts/generate_slide_image.py "Diagram description" -o figure.png --vis
 **slides_to_pdf.py** - Combine slide images into PDF:
 ```bash
 # From glob pattern
-python scripts/slides_to_pdf.py slides/*.png -o presentation.pdf
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/slides_to_pdf.py" slides/*.png -o presentation.pdf
 
 # From directory (sorted by filename)
-python scripts/slides_to_pdf.py slides/ -o presentation.pdf
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/slides_to_pdf.py" slides/ -o presentation.pdf
 
 # Options:
 # -o, --output    Output PDF path (required)
@@ -105,7 +105,7 @@ python scripts/slides_to_pdf.py slides/ -o presentation.pdf
 
 **validate_presentation.py**:
 ```bash
-python scripts/validate_presentation.py presentation.pdf --duration 15
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/validate_presentation.py" presentation.pdf --duration 15
 
 # Checks:
 # - Slide count vs. recommended range
@@ -117,7 +117,7 @@ python scripts/validate_presentation.py presentation.pdf --duration 15
 
 **pdf_to_images.py**:
 ```bash
-python scripts/pdf_to_images.py presentation.pdf output/slide --dpi 150
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf output/slide --dpi 150
 
 # Converts PDF to images for visual inspection
 # Supports: JPG, PNG

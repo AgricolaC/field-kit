@@ -102,7 +102,7 @@ preserved as qualitative context.
 Run:
 
 ```bash
-python scripts/evaluate_matrix.py scores.csv \
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-brainstorming/scripts/evaluate_matrix.py" scores.csv \
   --config criteria.json \
   --weight-delta 0.10 \
   --output matrix.json

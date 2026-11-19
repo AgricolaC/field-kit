@@ -179,7 +179,7 @@ constructed DOI only after that fails.
 Use `scripts/arxiv_atom.py` rather than re-deriving the parse:
 
 ```bash
-curl -s "https://export.arxiv.org/api/query?id_list=1706.03762" | python3 scripts/arxiv_atom.py -
+curl -s "https://export.arxiv.org/api/query?id_list=1706.03762" | python3 "${CLAUDE_PLUGIN_ROOT}/skills/paper-lookup/scripts/arxiv_atom.py" -
 ```
 
 It emits one JSON record per entry (`arxiv_id`, `version`, `title`, `abstract`, `authors`,

@@ -34,12 +34,12 @@ Publication-grade scientific illustration and technical diagram generation pipel
 
 ---
 
-## Bundled CLI Tool Suite (`scripts/`, run from this skill's directory)
+## Bundled CLI Tool Suite (`scripts/`; run from your project directory)
 
 | Tool | Command | Description |
 |---|---|---|
-| **AI Schematic Generator** | `python3 scripts/generate_schematic_ai.py "Cell signaling pathway diagram" --output schematic.png` | Calls multimodal API to generate high-resolution scientific diagrams |
-| **AI Schematic Wrapper** | `python3 scripts/generate_schematic.py "MAPK signaling pathway" --doc-type poster --output pathway.png` | Generates AI schematics with document-type quality thresholds |
+| **AI Schematic Generator** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic_ai.py" "Cell signaling pathway diagram" --output schematic.png` | Calls multimodal API to generate high-resolution scientific diagrams |
+| **AI Schematic Wrapper** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" "MAPK signaling pathway" --doc-type poster --output pathway.png` | Generates AI schematics with document-type quality thresholds |
 
 ---
 

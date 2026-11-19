@@ -114,7 +114,7 @@ Inventory actual contents instead of assuming all files exist.
 ## Bounded metadata inventory
 
 ```bash
-python3 scripts/output_inventory.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/output_inventory.py" \
   --path run-directory \
   --max-files 256 \
   --max-hdf5-files 32 \
@@ -189,7 +189,7 @@ use the reviewed restart workflow rather than toggling saving casually.
 ## Scalar and spectral summary helper
 
 ```bash
-python3 scripts/budget_summary.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/budget_summary.py" \
   --path run-directory \
   --max-files 128 \
   --max-records 200000 \

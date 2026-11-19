@@ -276,8 +276,8 @@ The bundled validator covers reviewed Cartesian CFD profiles and requires
 scientific and resource metadata in addition to FluidSim parameters:
 
 ```bash
-python3 scripts/solver_config_validator.py --example
-python3 scripts/solver_config_validator.py --config config.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/solver_config_validator.py" --example
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/solver_config_validator.py" --config config.json
 ```
 
 It rejects:

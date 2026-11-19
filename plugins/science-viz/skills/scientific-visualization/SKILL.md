@@ -29,14 +29,14 @@ Figure design, accessibility auditing, and export verification pipeline enforcin
 
 ---
 
-## Bundled CLI Tool Suite (`scripts/`, run from this skill's directory)
+## Bundled CLI Tool Suite (`scripts/`; run from your project directory)
 
 | Stage | Command | Action |
 |---|---|---|
-| **Audit Palettes** | `python3 scripts/palette_audit.py --palette viridis` | Tests color contrast ratio and colorblind distinguishability |
-| **Preview Journal Style** | `python3 scripts/style_preview.py --style nature --output preview` | Renders reference test plot under specified journal style |
-| **Inspect Image Export**| `python3 scripts/image_metadata.py fig.png` | Verifies DPI, color space (RGB vs CMYK), dimensions, and bit depth |
-| **Export Smoke Test** | `python3 scripts/figure_export.py --demo figure_demo --formats pdf,png --style default` | Renders deterministic Matplotlib export smoke-test with font settings |
+| **Audit Palettes** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-visualization/scripts/palette_audit.py" --palette viridis` | Tests color contrast ratio and colorblind distinguishability |
+| **Preview Journal Style** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-visualization/scripts/style_preview.py" --style nature --output preview` | Renders reference test plot under specified journal style |
+| **Inspect Image Export**| `python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-visualization/scripts/image_metadata.py" fig.png` | Verifies DPI, color space (RGB vs CMYK), dimensions, and bit depth |
+| **Export Smoke Test** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-visualization/scripts/figure_export.py" --demo figure_demo --formats pdf,png --style default` | Renders deterministic Matplotlib export smoke-test with font settings |
 
 ---
 

@@ -107,19 +107,19 @@ feature-, batch-, or identification-dependent and may be non-random.
 ### Safe commands
 
 ```bash
-python scripts/tabular_profile.py abundance.csv \
+python "${CLAUDE_PLUGIN_ROOT}/skills/exploratory-data-analysis/scripts/tabular_profile.py" abundance.csv \
   --root /approved/project \
   --missing-token NA \
   --max-rows 100000
 
-python scripts/missingness_leakage_audit.py abundance.csv \
+python "${CLAUDE_PLUGIN_ROOT}/skills/exploratory-data-analysis/scripts/missingness_leakage_audit.py" abundance.csv \
   --root /approved/project \
   --group-column condition \
   --entity-column subject_id \
   --split-column split \
   --time-column acquisition_time
 
-python scripts/distribution_sensitivity.py abundance.csv \
+python "${CLAUDE_PLUGIN_ROOT}/skills/exploratory-data-analysis/scripts/distribution_sensitivity.py" abundance.csv \
   --root /approved/project \
   --column intensity
 ```

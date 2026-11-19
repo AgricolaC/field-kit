@@ -191,7 +191,7 @@ Share the maximum responsibly permitted, not the maximum technically possible. U
 Generate a local draft only after the hypothesis record validates:
 
 ```bash
-python3 scripts/generate_preregistration_scaffold.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/generate_preregistration_scaffold.py" \
   local-hypothesis-record.json \
   -o local-preregistration.md
 ```

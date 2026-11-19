@@ -18,7 +18,7 @@ uv pip install \
 Run:
 
 ```bash
-python scripts/check_environment.py --require-runtime --require-aer
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/check_environment.py" --require-runtime --require-aer
 ```
 
 ## High-Level API Map

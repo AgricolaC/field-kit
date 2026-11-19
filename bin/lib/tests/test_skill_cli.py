@@ -392,6 +392,31 @@ class TestCheckFixtures(unittest.TestCase):
         self.assertTrue(any("--bogus" in f.message for f in errors), errors)
         self.assertTrue(any("--target" in f.message for f in errors), errors)
 
+    def test_relative_script_paths_must_use_plugin_root(self) -> None:
+        other_script = (
+            "import argparse\n"
+            "p = argparse.ArgumentParser()\n"
+            "p.add_argument('--target', required=True)\n"
+        )
+        _write_skill(self.tmp, "other", "# Other\n", {"x.py": other_script}, plugin="demo")
+        skill = _write_skill(
+            self.tmp,
+            "caller",
+            "Local: `python3 scripts/x.py --target a`.\n"
+            "Sibling: `python3 ../other/scripts/x.py --target a`.\n"
+            "Repo root: `python3 plugins/demo/skills/other/scripts/x.py --target c`.\n"
+            "Portable: `python3 \"${CLAUDE_PLUGIN_ROOT}/skills/other/scripts/x.py\" --target d`.\n"
+            "Vault runtime: `python3 .understory/scripts/x.py`.\n",
+            {"x.py": other_script},
+            plugin="demo",
+        )
+        findings = check_skill(skill, require_plugin_root=True)
+        portability = [f for f in findings if "CLAUDE_PLUGIN_ROOT" in f.message and f.kind == "error"]
+        self.assertEqual([f.line for f in portability], [1, 2, 3], findings)
+        self.assertIn("${CLAUDE_PLUGIN_ROOT}/skills/caller/scripts/x.py", portability[0].message)
+        self.assertIn("${CLAUDE_PLUGIN_ROOT}/skills/other/scripts/x.py", portability[1].message)
+        self.assertEqual(len([f for f in check_skill(skill) if "CLAUDE_PLUGIN_ROOT" in f.message]), 0)
+
     def test_unresolved_script_path_lists_tried_bases(self) -> None:
         skill = _write_skill(
             self.tmp,
@@ -489,8 +514,8 @@ class TestCheckSkillCliExecutable(unittest.TestCase):
         ok_skill = _write_skill(
             self.tmp,
             "ok-sub",
-            "Run `python3 scripts/sub.py go`.\n"
-            "Run `python3 scripts/gen.py \"hi\" --out out.png`.\n",
+            "Run `python3 \"${CLAUDE_PLUGIN_ROOT}/skills/ok-sub/scripts/sub.py\" go`.\n"
+            "Run `python3 \"${CLAUDE_PLUGIN_ROOT}/skills/ok-sub/scripts/gen.py\" \"hi\" --out out.png`.\n",
             {"sub.py": sub_script, "gen.py": SIMPLE_SCRIPT},
         )
         res_ok = subprocess.run(
@@ -527,7 +552,7 @@ class TestCheckSkillCliExecutable(unittest.TestCase):
         _write_skill(
             self.tmp,
             "active",
-            "Run `python3 scripts/gen.py \"hi\" -o out.png`.\n",
+            "Run `python3 \"${CLAUDE_PLUGIN_ROOT}/skills/active/scripts/gen.py\" \"hi\" -o out.png`.\n",
             {"gen.py": SIMPLE_SCRIPT},
             plugin="core",
         )

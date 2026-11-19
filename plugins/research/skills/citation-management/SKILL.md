@@ -33,9 +33,9 @@ For paper discovery and literature search across 18 scholarly APIs (arXiv, OpenA
 Convert identifiers (DOI, PMID, PMCID, arXiv ID, URL) into complete metadata. CrossRef is the primary source for DOIs.
 
 ```bash
-python scripts/doi_to_bibtex.py 10.1038/s41586-021-03819-2        # quick, single DOI
-python scripts/extract_metadata.py --pmid 34265844                 # DOI/PMID/PMCID/arXiv/URL
-python scripts/extract_metadata.py --input identifiers.txt --output citations.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/citation-management/scripts/doi_to_bibtex.py" 10.1038/s41586-021-03819-2        # quick, single DOI
+python "${CLAUDE_PLUGIN_ROOT}/skills/citation-management/scripts/extract_metadata.py" --pmid 34265844                 # DOI/PMID/PMCID/arXiv/URL
+python "${CLAUDE_PLUGIN_ROOT}/skills/citation-management/scripts/extract_metadata.py" --input identifiers.txt --output citations.bib
 ```
 
 A URL with no DOI in its path is resolved through the `citation_doi` meta tag publishers embed on article pages. Every producer in this skill emits the same citation key for the same paper, so entries from different sources deduplicate against each other.
@@ -53,8 +53,8 @@ APIs routinely return incomplete records. Run this **after** extraction and **be
 ## Phase 3: BibTeX formatting
 
 ```bash
-python scripts/format_bibtex.py references.bib --output clean.bib --deduplicate
-python scripts/format_bibtex.py references.bib --output clean.bib --rekey --deduplicate
+python "${CLAUDE_PLUGIN_ROOT}/skills/citation-management/scripts/format_bibtex.py" references.bib --output clean.bib --deduplicate
+python "${CLAUDE_PLUGIN_ROOT}/skills/citation-management/scripts/format_bibtex.py" references.bib --output clean.bib --rekey --deduplicate
 ```
 
 Writing is opt-in: without `--output` (or `--in-place`) the result goes to stdout and the input file is left alone. Use `--rekey` when merging results from several sources, so the same paper collapses to one entry.
@@ -64,10 +64,10 @@ Writing is opt-in: without `--output` (or `--in-place`) the result goes to stdou
 ## Phase 4: Citation validation
 
 ```bash
-python scripts/validate_citations.py references.bib --report report.json
-python scripts/validate_citations.py references.bib --venue nature
-python scripts/validate_citations.py references.bib --manuscript paper.tex
-python scripts/validate_citations.py references.bib --check-dois     # slow; hits CrossRef
+python "${CLAUDE_PLUGIN_ROOT}/skills/citation-management/scripts/validate_citations.py" references.bib --report report.json
+python "${CLAUDE_PLUGIN_ROOT}/skills/citation-management/scripts/validate_citations.py" references.bib --venue nature
+python "${CLAUDE_PLUGIN_ROOT}/skills/citation-management/scripts/validate_citations.py" references.bib --manuscript paper.tex
+python "${CLAUDE_PLUGIN_ROOT}/skills/citation-management/scripts/validate_citations.py" references.bib --check-dois     # slow; hits CrossRef
 ```
 
 Exits non-zero on high-severity errors — missing required fields, malformed years, unresolved citations. Venue reference-count figures are editorial rules of thumb, not submission requirements.

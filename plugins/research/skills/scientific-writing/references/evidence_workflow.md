@@ -84,10 +84,10 @@ inconclusive findings. Never convert absence of evidence into evidence of no eff
 Run:
 
 ```bash
-python3 scripts/validate_manifest.py source_manifest.json --kind source --require-verified
-python3 scripts/audit_claims.py manuscript.md claims.csv source_manifest.json
-python3 scripts/check_consistency.py consistency_manifest.json
-python3 scripts/check_references.py source_manifest.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-writing/scripts/validate_manifest.py" source_manifest.json --kind source --require-verified
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-writing/scripts/audit_claims.py" manuscript.md claims.csv source_manifest.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-writing/scripts/check_consistency.py" consistency_manifest.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-writing/scripts/check_references.py" source_manifest.json
 ```
 
 Tool output contains IDs and line numbers, not manuscript or source text. A passing
@@ -96,7 +96,7 @@ machine audit supports review; it does not replace human scientific judgment.
 For a separate exact-text check against local UTF-8 `.txt` sources, optionally run:
 
 ```bash
-python3 scripts/verify_quotes.py quote-evidence.json --source-root texts --json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-writing/scripts/verify_quotes.py" quote-evidence.json --source-root texts --json
 ```
 
 The manifest uses `field-kit.quote-evidence/1` and binds each source file by its raw

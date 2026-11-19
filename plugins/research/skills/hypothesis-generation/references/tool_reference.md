@@ -29,8 +29,8 @@ No exit code means a hypothesis is true, novel, ethical, safe, feasible, support
 Asset: `assets/hypothesis_record_template.json`
 
 ```bash
-python3 scripts/validate_hypothesis_schema.py local-record.json
-python3 scripts/validate_hypothesis_schema.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/validate_hypothesis_schema.py" local-record.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/validate_hypothesis_schema.py" \
   local-record.json -o local-validation.json
 ```
 
@@ -60,7 +60,7 @@ The validator does not read the evidence ledger, test measurements, appraise sou
 Asset: `assets/operationalization_template.json`
 
 ```bash
-python3 scripts/check_operationalization.py local-operationalization.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/check_operationalization.py" local-operationalization.json
 ```
 
 Each measurement item records:
@@ -91,8 +91,8 @@ prediction_id,hypothesis_id,rival_hypothesis_ids,conditions,observable,expected_
 Use semicolons inside ID-list cells:
 
 ```bash
-python3 scripts/validate_prediction_matrix.py local-matrix.csv
-python3 scripts/validate_prediction_matrix.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/validate_prediction_matrix.py" local-matrix.csv
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/validate_prediction_matrix.py" \
   local-matrix.csv --record local-record.json
 ```
 
@@ -109,7 +109,7 @@ The validator cannot determine whether two predictions are scientifically distin
 ## 4. Causal-versus-associational Markdown lint
 
 ```bash
-python3 scripts/lint_causal_claims.py local-draft.md
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/lint_causal_claims.py" local-draft.md
 ```
 
 Use one claim per annotated line:
@@ -149,8 +149,8 @@ The linter flags a bounded causal lexicon and annotation consistency. It is not 
 Asset: `assets/falsification_controls_template.json`
 
 ```bash
-python3 scripts/check_falsification_controls.py local-controls.json
-python3 scripts/check_falsification_controls.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/check_falsification_controls.py" local-controls.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/check_falsification_controls.py" \
   local-controls.json --record local-record.json
 ```
 
@@ -180,10 +180,10 @@ source_id,claim_ids,title,authors_or_organization,publication_date,source_type,i
 ```
 
 ```bash
-python3 scripts/audit_evidence_ledger.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/audit_evidence_ledger.py" \
   local-evidence.csv local-search-boundary.json
 
-python3 scripts/audit_evidence_ledger.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/audit_evidence_ledger.py" \
   local-evidence.csv local-search-boundary.json \
   --record local-record.json
 ```
@@ -212,7 +212,7 @@ The final state still requires a qualified human and supports only a bounded sta
 Asset: `assets/preregistration_scaffold_template.md`
 
 ```bash
-python3 scripts/generate_preregistration_scaffold.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/generate_preregistration_scaffold.py" \
   local-record.json -o local-preregistration.md
 ```
 
@@ -230,16 +230,16 @@ It never uploads, registers, timestamps externally, or submits the result.
 ## Suggested local sequence
 
 ```bash
-python3 scripts/validate_hypothesis_schema.py local-record.json
-python3 scripts/check_operationalization.py local-operationalization.json
-python3 scripts/validate_prediction_matrix.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/validate_hypothesis_schema.py" local-record.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/check_operationalization.py" local-operationalization.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/validate_prediction_matrix.py" \
   local-predictions.csv --record local-record.json
-python3 scripts/check_falsification_controls.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/check_falsification_controls.py" \
   local-controls.json --record local-record.json
-python3 scripts/audit_evidence_ledger.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/audit_evidence_ledger.py" \
   local-evidence.csv local-search-boundary.json --record local-record.json
-python3 scripts/lint_causal_claims.py local-draft.md
-python3 scripts/generate_preregistration_scaffold.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/lint_causal_claims.py" local-draft.md
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/hypothesis-generation/scripts/generate_preregistration_scaffold.py" \
   local-record.json -o local-preregistration.md
 ```
 

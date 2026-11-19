@@ -52,10 +52,10 @@ of their battery and time.
 
 ### Step 1 — Probe before promising
 
-Run from this skill's directory (pass `--vault /path/to/vault` if invoking outside the vault):
+Run from your project or vault directory (pass `--vault /path/to/vault` if invoking outside the vault):
 
 ```bash
-python3 scripts/fetch_transcript.py --probe
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/media-transcript/scripts/fetch_transcript.py" --probe
 ```
 
 If a needed tier is MISSING, surface the exact `brew install` line the probe prints and
@@ -65,13 +65,13 @@ stop. **Never install tooling without asking.** See [asr-setup.md](references/as
 
 ```bash
 # Captions only (tiers 1-2). Exits 3 if the source has none.
-python3 scripts/fetch_transcript.py "<URL>" --json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/media-transcript/scripts/fetch_transcript.py" "<URL>" --json
 
 # Authorise local ASR after the operator agrees to the wall-clock cost.
-python3 scripts/fetch_transcript.py "<URL>" --asr --download-model
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/media-transcript/scripts/fetch_transcript.py" "<URL>" --asr --download-model
 
 # Local file, explicit output, non-English source.
-python3 scripts/fetch_transcript.py ./talk.mp4 --asr --lang de
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/media-transcript/scripts/fetch_transcript.py" ./talk.mp4 --asr --lang de
 ```
 
 Useful flags: `--vault` (override auto-detection), `--folder` (default `Sources`),

@@ -27,8 +27,8 @@ curl -sG "https://api.crossref.org/works" \
 # - Export normalized records into combined_results.json (schema: see core_workflow.md, step 3;
 #   doi "" when null, year as a string, source and citations on every record)
 
-# 4. Aggregate and process results (run from the literature-review skill directory)
-python scripts/search_databases.py combined_results.json \
+# 4. Aggregate and process results (from your project directory)
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/search_databases.py" combined_results.json \
   --deduplicate \
   --rank citations \
   --year-start 2015 \
@@ -51,16 +51,16 @@ python scripts/search_databases.py combined_results.json \
 # - Clear conclusions
 
 # 7. Verify all citations
-python scripts/verify_citations.py crispr_sickle_cell_review.md
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/verify_citations.py" crispr_sickle_cell_review.md
 
 # Review the citation report
 cat crispr_sickle_cell_review_citation_report.json
 
 # Fix any failed citations and re-verify
-python scripts/verify_citations.py crispr_sickle_cell_review.md
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/verify_citations.py" crispr_sickle_cell_review.md
 
-# 8. Generate professional PDF (from this skill's directory)
-python scripts/generate_pdf.py crispr_sickle_cell_review.md crispr_sickle_cell_review.pdf \
+# 8. Generate professional PDF (from your project directory)
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/generate_pdf.py" crispr_sickle_cell_review.md crispr_sickle_cell_review.pdf \
   --citation-style nature
 
 # 9. Review final PDF and markdown outputs

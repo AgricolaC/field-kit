@@ -58,7 +58,7 @@ pptx.writeFile({ fileName: "presentation.pptx" });
 
 **Best for**: Using existing PowerPoint templates or editing existing presentations.
 
-**Workflow** (run `scripts/` commands from the `scientific-slides` skill directory):
+**Workflow** (run from your project directory):
 1. Start with `template.pptx`
 2. Convert to PDF via `soffice --headless --convert-to pdf` and render slide images with `scripts/pdf_to_images.py` to see which layouts the template offers
 3. Read the existing text with `markitdown` to plan replacements
@@ -451,15 +451,15 @@ slide.addChart(pptx.ChartType.bar, [
 
 ### Generate Thumbnails
 
-After creating presentation (run `scripts/` commands from this skill's directory):
+After creating presentation (run from your project directory):
 
 ```bash
 # Export .pptx to PDF via LibreOffice, then extract slide images
 soffice --headless --convert-to pdf presentation.pptx
-python3 scripts/pdf_to_images.py presentation.pdf review/thumbnails
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf review/thumbnails
 
 # Or render at higher DPI as PNG for detailed per-slide review
-python3 scripts/pdf_to_images.py presentation.pdf review/slide --dpi 200 --format png
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf review/slide --dpi 200 --format png
 ```
 
 ### Inspection Checklist
@@ -500,10 +500,10 @@ If you have an existing template:
 markitdown template.pptx > inventory.md
 ```
 
-2. **Render slide images** (export to PDF first, then run from this skill's directory):
+2. **Render slide images** (export to PDF first, then run from your project directory):
 ```bash
 soffice --headless --convert-to pdf template.pptx
-python3 scripts/pdf_to_images.py template.pdf template_review
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" template.pdf template_review
 ```
 
 3. **Analyze layouts** and document which slides to use
@@ -513,7 +513,7 @@ python3 scripts/pdf_to_images.py template.pdf template_review
 5. **Replace content** by editing `ppt/slides/slideN.xml` in the unzipped deck, then
    zip it back up and validate the result:
 ```bash
-python3 scripts/validate_presentation.py output.pptx
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/validate_presentation.py" output.pptx
 ```
 
 ## Best Practices Summary

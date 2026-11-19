@@ -1085,14 +1085,41 @@ def skill_markdown_files(skill_dir: Path) -> list[Path]:
     return sorted(p for p in skill_dir.rglob("*.md") if p.is_file())
 
 
+def portability_finding(cmd: Command, py_path: Path | None, plugin_dir: Path | None) -> Finding | None:
+    """A resolved script called by a relative path runs only from one directory.
+
+    Commands must run from the user's project, so outputs land there and not in the
+    installed plugin. Scripts are called as ${CLAUDE_PLUGIN_ROOT}/<path in plugin>.
+    The vault runtime projection (.understory/scripts) runs inside the vault and is exempt.
+    """
+    rel = cmd.script_rel
+    if py_path is None or plugin_dir is None or "$" in rel or rel.startswith(".understory/"):
+        return None
+    try:
+        inside = py_path.resolve().relative_to(plugin_dir.resolve()).as_posix()
+    except ValueError:
+        return None
+    return Finding(
+        cmd.file,
+        cmd.line,
+        rel,
+        "error",
+        f'relative script path; run from the project directory and call "${{CLAUDE_PLUGIN_ROOT}}/{inside}"',
+    )
+
+
 def check_skill(
     skill_dir: Path,
     *,
     spec_cache: dict[Path, ParserSpec | None] | None = None,
     plugin_dir: Path | None = None,
     repo_root: Path | None = None,
+    require_plugin_root: bool = False,
 ) -> list[Finding]:
-    """Check all documented commands in a skill directory."""
+    """Check all documented commands in a skill directory.
+
+    With require_plugin_root, a script called by a relative path is an error.
+    """
     skill_dir = Path(skill_dir)
     plugin_dir, repo_root = infer_roots(skill_dir, plugin_dir=plugin_dir, repo_root=repo_root)
     cache = spec_cache if spec_cache is not None else {}
@@ -1113,6 +1140,10 @@ def check_skill(
             if path_finding is not None:
                 findings.append(path_finding)
                 continue
+            if require_plugin_root:
+                portable = portability_finding(cmd, py_path, plugin_dir)
+                if portable is not None:
+                    findings.append(portable)
             spec: ParserSpec | None = None
             if py_path is not None and py_path.is_file():
                 if py_path not in cache:

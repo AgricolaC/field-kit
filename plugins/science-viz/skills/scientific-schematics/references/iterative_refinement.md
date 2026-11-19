@@ -172,25 +172,25 @@ for iteration in results['iterations']:
 
 ```bash
 # Basic usage (default threshold 7.5/10)
-python scripts/generate_schematic.py "diagram description" -o output.png
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" "diagram description" -o output.png
 
 # Specify document type for appropriate quality threshold
-python scripts/generate_schematic.py "diagram" -o out.png --doc-type journal      # 8.5/10
-python scripts/generate_schematic.py "diagram" -o out.png --doc-type conference   # 8.0/10
-python scripts/generate_schematic.py "diagram" -o out.png --doc-type poster       # 7.0/10
-python scripts/generate_schematic.py "diagram" -o out.png --doc-type presentation # 6.5/10
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" "diagram" -o out.png --doc-type journal      # 8.5/10
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" "diagram" -o out.png --doc-type conference   # 8.0/10
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" "diagram" -o out.png --doc-type poster       # 7.0/10
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" "diagram" -o out.png --doc-type presentation # 6.5/10
 
 # Custom max iterations (1-2)
-python scripts/generate_schematic.py "complex diagram" -o diagram.png --iterations 2
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" "complex diagram" -o diagram.png --iterations 2
 
 # Verbose output (see all API calls and reviews)
-python scripts/generate_schematic.py "flowchart" -o flow.png -v
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" "flowchart" -o flow.png -v
 
 # Provide API key via flag
-python scripts/generate_schematic.py "diagram" -o out.png --api-key "sk-or-v1-..."
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" "diagram" -o out.png --api-key "sk-or-v1-..."
 
 # Combine options
-python scripts/generate_schematic.py "neural network" -o nn.png --doc-type journal --iterations 2 -v
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" "neural network" -o nn.png --doc-type journal --iterations 2 -v
 ```
 
 ### Setup and Cost
@@ -256,7 +256,7 @@ figure written here would go stale.
 
 ### Example 1: CONSORT Flowchart
 ```bash
-python scripts/generate_schematic.py \
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" \
   "CONSORT participant flow diagram for randomized controlled trial. \
    Start with 'Assessed for eligibility (n=500)' at top. \
    Show 'Excluded (n=150)' with reasons: age<18 (n=80), declined (n=50), other (n=20). \
@@ -270,7 +270,7 @@ python scripts/generate_schematic.py \
 
 ### Example 2: Neural Network Architecture
 ```bash
-python scripts/generate_schematic.py \
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" \
   "Transformer encoder-decoder architecture diagram. \
    Left side: Encoder stack with input embedding, positional encoding, \
    multi-head self-attention, add & norm, feed-forward, add & norm. \
@@ -285,7 +285,7 @@ python scripts/generate_schematic.py \
 
 ### Example 3: Biological Pathway
 ```bash
-python scripts/generate_schematic.py \
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" \
   "MAPK signaling pathway diagram. \
    Start with EGFR receptor at cell membrane (top). \
    Arrow down to RAS (with GTP label). \
@@ -301,7 +301,7 @@ python scripts/generate_schematic.py \
 
 ### Example 4: System Architecture
 ```bash
-python scripts/generate_schematic.py \
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-schematics/scripts/generate_schematic.py" \
   "IoT system architecture block diagram. \
    Bottom layer: Sensors (temperature, humidity, motion) in green boxes. \
    Middle layer: Microcontroller (ESP32) in blue box. \

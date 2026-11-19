@@ -29,12 +29,12 @@ Zero-shot foundation model for time series forecasting developed by Google Resea
 
 ---
 
-## Bundled CLI Tool Suite (`scripts/`, run from this skill's directory)
+## Bundled CLI Tool Suite (`scripts/`; run from your project directory)
 
 | Stage | Command | Action |
 |---|---|---|
-| **System Check** | `python3 scripts/check_system.py` | Audits PyTorch/JAX installation, CUDA memory, and model cache |
-| **Forecast CSV** | `python3 scripts/forecast_csv.py series.csv --horizon 24 --output forecast.csv` | Generates point estimates and 10–90% quantile intervals from CSV |
+| **System Check** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/timesfm-forecasting/scripts/check_system.py"` | Audits PyTorch/JAX installation, CUDA memory, and model cache |
+| **Forecast CSV** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/timesfm-forecasting/scripts/forecast_csv.py" series.csv --horizon 24 --output forecast.csv` | Generates point estimates and 10–90% quantile intervals from CSV |
 
 ---
 

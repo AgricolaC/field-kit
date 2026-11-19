@@ -29,13 +29,13 @@ Venue-specific manuscript scaffolding, formatting audit, and LaTeX template conf
 
 ---
 
-## Bundled CLI Tool Suite (`scripts/`, run from this skill's directory)
+## Bundled CLI Tool Suite (`scripts/`; run from your project directory)
 
 | Stage | Command | Action |
 |---|---|---|
-| **Query Requirements** | `python3 scripts/query_template.py --venue neurips` | Outputs page limits, font size, margin, and section requirements |
-| **Scaffold Project** | `python3 scripts/customize_template.py --template nature_article.tex --output my_paper.tex --title "My Research"` | Customizes bundled LaTeX template with title and author metadata |
-| **Validate Compliance** | `python3 scripts/validate_format.py --file paper.pdf --venue neurips-2026 --content-pages 9` | Inspects PDF page count, fonts, and metadata against venue presets |
+| **Query Requirements** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/venue-templates/scripts/query_template.py" --venue neurips` | Outputs page limits, font size, margin, and section requirements |
+| **Scaffold Project** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/venue-templates/scripts/customize_template.py" --template nature_article.tex --output my_paper.tex --title "My Research"` | Customizes bundled LaTeX template with title and author metadata |
+| **Validate Compliance** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/venue-templates/scripts/validate_format.py" --file paper.pdf --venue neurips-2026 --content-pages 9` | Inspects PDF page count, fonts, and metadata against venue presets |
 
 ---
 

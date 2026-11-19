@@ -166,11 +166,11 @@ Different presentation contexts require different approaches. For comprehensive 
 
 ```bash
 # Generate slides
-python scripts/generate_slide_image.py "Title: Introduction..." -o slides/01.png
-python scripts/generate_slide_image.py "Title: Methods..." -o slides/02.png
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/generate_slide_image.py" "Title: Introduction..." -o slides/01.png
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/generate_slide_image.py" "Title: Methods..." -o slides/02.png
 
 # Combine to PDF
-python scripts/slides_to_pdf.py slides/*.png -o presentation.pdf
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/slides_to_pdf.py" slides/*.png -o presentation.pdf
 ```
 
 **Advantages**:
@@ -248,14 +248,14 @@ Implement iterative improvement through visual inspection. For complete workflow
 - PowerPoint: Export as PDF
 - Beamer: Compile LaTeX source
 
-**Step 2: Convert to Images** (from this skill's directory; for `.pptx`, export to PDF first):
+**Step 2: Convert to Images** (from your project directory; for `.pptx`, export to PDF first):
 ```bash
 # Using the pdf_to_images script
-python scripts/pdf_to_images.py presentation.pdf review/slide --dpi 150
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf review/slide --dpi 150
 
 # Or convert .pptx to PDF via LibreOffice, then extract images
 soffice --headless --convert-to pdf presentation.pptx
-python scripts/pdf_to_images.py presentation.pdf review/slide --dpi 150
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf review/slide --dpi 150
 ```
 
 **Step 3: Systematic Inspection**
@@ -335,7 +335,7 @@ For 15-minute talk:
 **Automated Validation**:
 ```bash
 # Validate slide count, timing, file size
-python scripts/validate_presentation.py presentation.pdf --duration 15
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/validate_presentation.py" presentation.pdf --duration 15
 
 # Generates report on:
 # - Slide count vs. recommended range

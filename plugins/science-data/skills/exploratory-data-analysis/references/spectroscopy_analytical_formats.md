@@ -118,18 +118,18 @@ blanks, or delete peaks.
 For an approved values-only export:
 
 ```bash
-python scripts/tabular_profile.py spectrum.csv \
+python "${CLAUDE_PLUGIN_ROOT}/skills/exploratory-data-analysis/scripts/tabular_profile.py" spectrum.csv \
   --root /approved/project \
   --max-rows 100000
 
-python scripts/missingness_leakage_audit.py spectrum.csv \
+python "${CLAUDE_PLUGIN_ROOT}/skills/exploratory-data-analysis/scripts/missingness_leakage_audit.py" spectrum.csv \
   --root /approved/project \
   --group-column sample_group \
   --entity-column sample_id \
   --split-column split \
   --time-column acquisition_time
 
-python scripts/distribution_sensitivity.py spectrum.csv \
+python "${CLAUDE_PLUGIN_ROOT}/skills/exploratory-data-analysis/scripts/distribution_sensitivity.py" spectrum.csv \
   --root /approved/project \
   --column intensity
 ```

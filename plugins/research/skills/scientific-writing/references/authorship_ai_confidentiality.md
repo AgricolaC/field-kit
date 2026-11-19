@@ -103,7 +103,7 @@ formal positions from discussion documents, webinars, comments, and case advice.
 Populate `authorship.json`, then run:
 
 ```bash
-python3 scripts/validate_authorship.py authorship.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-writing/scripts/validate_authorship.py" authorship.json
 ```
 
 The validator checks human authorship gates, exact CRediT role names, guarantors, final

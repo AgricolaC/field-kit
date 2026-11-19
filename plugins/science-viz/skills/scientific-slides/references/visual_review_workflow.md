@@ -78,10 +78,10 @@ The script uses PyMuPDF, a self-contained Python library - no poppler or other s
 uv pip install pymupdf
 ```
 
-**Basic Conversion** (run `scripts/` commands from this skill's directory):
+**Basic Conversion** (run from your project directory):
 ```bash
 # Convert all slides to JPEG images
-python scripts/pdf_to_images.py presentation.pdf slide --dpi 150
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf slide --dpi 150
 
 # Creates: slide-001.jpg, slide-002.jpg, slide-003.jpg, ...
 ```
@@ -89,28 +89,28 @@ python scripts/pdf_to_images.py presentation.pdf slide --dpi 150
 **High-Resolution Conversion**:
 ```bash
 # Higher quality for detailed inspection (300 DPI)
-python scripts/pdf_to_images.py presentation.pdf slide --dpi 300
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf slide --dpi 300
 
 # PNG format (lossless, larger files)
-python scripts/pdf_to_images.py presentation.pdf slide --dpi 150 --format png
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf slide --dpi 150 --format png
 ```
 
 **Convert Specific Slides**:
 ```bash
 # Slides 5-10 only
-python scripts/pdf_to_images.py presentation.pdf slide --dpi 150 --first 5 --last 10
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf slide --dpi 150 --first 5 --last 10
 
 # Single slide
-python scripts/pdf_to_images.py presentation.pdf slide --dpi 150 --first 3 --last 3
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf slide --dpi 150 --first 3 --last 3
 ```
 
 **Output Options**:
 ```bash
 # Different output directory
-python scripts/pdf_to_images.py presentation.pdf review/slide --dpi 150
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf review/slide --dpi 150
 
 # Custom naming
-python scripts/pdf_to_images.py presentation.pdf output/presentation --dpi 150
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf output/presentation --dpi 150
 ```
 
 ### Method 2: Converting PowerPoint (.pptx) via LibreOffice
@@ -120,7 +120,7 @@ For PowerPoint presentations, export to PDF with LibreOffice and then run `pdf_t
 ```bash
 # Export .pptx to PDF, then render slides to images
 soffice --headless --convert-to pdf presentation.pptx
-python scripts/pdf_to_images.py presentation.pdf slides/slide --dpi 150
+python "${CLAUDE_PLUGIN_ROOT}/skills/scientific-slides/scripts/pdf_to_images.py" presentation.pdf slides/slide --dpi 150
 ```
 
 **Advantages**:

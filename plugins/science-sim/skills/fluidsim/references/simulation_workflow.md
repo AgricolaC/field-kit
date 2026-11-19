@@ -35,15 +35,15 @@ Every plan must explicitly bound:
 The bundled JSON schema requires these fields. Start from:
 
 ```bash
-python3 scripts/solver_config_validator.py --example
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/solver_config_validator.py" --example
 ```
 
 Save the reviewed JSON locally, then:
 
 ```bash
-python3 scripts/solver_config_validator.py --config config.json
-python3 scripts/grid_resource_estimator.py --config config.json
-python3 scripts/simulation_dry_run.py --config config.json --output run.py
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/solver_config_validator.py" --config config.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/grid_resource_estimator.py" --config config.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/simulation_dry_run.py" --config config.json --output run.py
 ```
 
 The generator does not import FluidSim or run anything. The generated script
@@ -110,8 +110,8 @@ Use a dedicated empty output root under a quota. Keep:
 Inspect before analysis:
 
 ```bash
-python3 scripts/output_inventory.py --path fluidsim-runs
-python3 scripts/budget_summary.py --path fluidsim-runs
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/output_inventory.py" --path fluidsim-runs
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/budget_summary.py" --path fluidsim-runs
 ```
 
 Confirm exact filenames and growth. FluidSim 0.9 defaults to
@@ -207,7 +207,7 @@ disabled. Loading a state object is not the same as approving a restart.
 First compare metadata:
 
 ```bash
-python3 scripts/restart_compatibility.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/restart_compatibility.py" \
   --source state_phys_t001.000.nc \
   --target-config restart-config.json
 ```

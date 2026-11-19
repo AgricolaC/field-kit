@@ -73,14 +73,14 @@ has already explicitly configured that variable.
 
 ## Run and inspect
 
-From the skill directory, point `battery-env/bin/python` at the environment created above:
+From your project directory, point `battery-env/bin/python` at the environment created above:
 
 ```bash
-battery-env/bin/python scripts/simulate_battery.py assets/chen2020-protocol.json \
+battery-env/bin/python "${CLAUDE_PLUGIN_ROOT}/skills/pybamm/scripts/simulate_battery.py" "${CLAUDE_PLUGIN_ROOT}/skills/pybamm/assets/chen2020-protocol.json" \
   --output battery-reference
 
 # measured.csv is user data with time_s,voltage_V,current_A columns.
-battery-env/bin/python scripts/simulate_battery.py protocol.json \
+battery-env/bin/python "${CLAUDE_PLUGIN_ROOT}/skills/pybamm/scripts/simulate_battery.py" protocol.json \
   --measured measured.csv --mesh-points 30 --output battery-comparison
 ```
 

@@ -46,10 +46,10 @@ search EQUATOR for a current extension [SW-S06].
 Use the offline registry:
 
 ```bash
-python3 scripts/select_reporting_guidelines.py select --study-design randomized_trial
-python3 scripts/select_reporting_guidelines.py select --study-design randomized_trial --protocol
-python3 scripts/select_reporting_guidelines.py select --study-design diagnostic_accuracy --ai
-python3 scripts/select_reporting_guidelines.py select --study-design prediction_model --ai --llm
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-writing/scripts/select_reporting_guidelines.py" select --study-design randomized_trial
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-writing/scripts/select_reporting_guidelines.py" select --study-design randomized_trial --protocol
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-writing/scripts/select_reporting_guidelines.py" select --study-design diagnostic_accuracy --ai
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-writing/scripts/select_reporting_guidelines.py" select --study-design prediction_model --ai --llm
 ```
 
 The result is a candidate set. A human must confirm:
@@ -77,7 +77,7 @@ For each topic, record:
 Then run:
 
 ```bash
-python3 scripts/select_reporting_guidelines.py check reporting_coverage.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/scientific-writing/scripts/select_reporting_guidelines.py" check reporting_coverage.json
 ```
 
 A pass means every bundled topic has an allowed status and location or rationale. It
