@@ -57,6 +57,12 @@ class VaultTemplateTests(unittest.TestCase):
             self.assertNotIn(private, text)
         self.assertIn('Türkçe', text)
 
+    def test_default_build_ships_the_full_engine(self):
+        from projection import EXPECTED_SYNC_FILES
+        manifest = json.loads((self.vault / '.understory/release.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['engine_files'], sorted(EXPECTED_SYNC_FILES))
+        self.assertEqual(manifest['language'], 'tr')
+
     def test_builder_refuses_nonempty_destination(self):
         result = subprocess.run([sys.executable, str(SCRIPTS / 'template_builder.py'), '--output', str(self.vault)], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
@@ -250,6 +256,46 @@ Bir olayın tüm örnek uzayı üzerindeki normalize ölçüsüdür.
         result = self.run_setup('install')
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(sentinel.exists())
+
+
+PRIVATE_STRINGS = ('/Users/berkcalisir', 'berkcalisir', 'finasteride', 'PoliTO Exam Sprint', 'Sunday scalp soak', 'Silk bonnet')
+TELEMETRY_NAMES = ('pulse_', 'wake_debrief', 'day_evidence', 'ingest_biometrics', 'telemetry_sync', 'test_telemetry')
+
+
+class CoreTemplateTests(unittest.TestCase):
+    """A template built with CORE_SYNC_FILES carries no telemetry engine and no private string."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(SCRIPTS))
+        from projection import CORE_SYNC_FILES
+        from template_builder import build_release
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.vault = Path(cls._tmp.name) / 'core'
+        cls.manifest = build_release(cls.vault, engine_files=CORE_SYNC_FILES)
+        cls.core = CORE_SYNC_FILES
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def files(self):
+        return sorted(p.relative_to(self.vault).as_posix() for p in self.vault.rglob('*') if p.is_file())
+
+    def test_manifest_lists_only_the_core_engine(self):
+        self.assertEqual(self.manifest['engine_files'], sorted(self.core))
+        self.assertIn('.understory/scripts/telemetry_port.py', self.manifest['files'])
+
+    def test_no_telemetry_file_or_test_lands_in_the_output(self):
+        leaked = [rel for rel in self.files()
+                  if rel.endswith('.plist') or any(name in Path(rel).name for name in TELEMETRY_NAMES)]
+        self.assertEqual(leaked, [])
+
+    def test_no_private_string_in_any_file(self):
+        found = [f'{rel}: {s}' for rel in self.files()
+                 for s in PRIVATE_STRINGS
+                 if s in (self.vault / rel).read_bytes().decode('utf-8', errors='replace')]
+        self.assertEqual(found, [])
 
 
 if __name__ == '__main__':

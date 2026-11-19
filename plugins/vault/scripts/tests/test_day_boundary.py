@@ -247,6 +247,12 @@ milestones:
         self.assertIn("- **Biogenic**: [[60_Projects/sleep/PURSUIT|Sleep Stabilization]] — Wind-down lock", content)
         self.assertIn("- **Technical**: [[60_Projects/field-kit/PURSUIT|field-kit Workbench]] — Architecture deepening", content)
 
+    def test_atlas_without_a_roster_yields_one_neutral_line(self):
+        expected = ['- _No active pursuits found. Add rows to the "## I. Active Focal Roster" table in 00_Life_Atlas.md._']
+        self.assertEqual(DayBoundaryEngine.parse_life_atlas_roster(self.vault), expected)
+        (self.vault / "00_Life_Atlas.md").write_text("# Life Atlas\n## II. Horizons\nNothing here.\n", encoding="utf-8")
+        self.assertEqual(DayBoundaryEngine.parse_life_atlas_roster(self.vault), expected)
+
     def test_sync_life_atlas_fallback_updates_block_and_preserves_bounds(self):
         proj_dir = self.vault / "60_Projects" / "sleep"
         proj_dir.mkdir(parents=True, exist_ok=True)

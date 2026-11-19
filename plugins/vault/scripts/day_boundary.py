@@ -90,13 +90,7 @@ class DayBoundaryEngine:
 
         if not roster_lines:
             roster_lines.append(
-                "- **Biogenic (Health)**: [[60_Projects/sleep/PURSUIT|Sleep Architecture Stabilization]]"
-            )
-            roster_lines.append(
-                "- **Academic**: [[30_Academic Operations/PoliTO/PURSUIT|PoliTO Exam Sprint]]"
-            )
-            roster_lines.append(
-                "- **Technical**: [[60_Projects/field-kit/PURSUIT|field-kit Workbench]]"
+                '- _No active pursuits found. Add rows to the "## I. Active Focal Roster" table in 00_Life_Atlas.md._'
             )
         return roster_lines
 
