@@ -573,6 +573,43 @@ class StudyCliTest(unittest.TestCase):
         self.assertEqual(cock["sizing"]["day_budget"], 60.0)
         self.assertEqual(cock["sizing"]["floor_items"], 20)
 
+    def test_ship_and_ember_days_plan_no_new_items_and_report_profile_load(self):
+        from study.params import DEFAULT_PARAMS
+        self.run_cli("sync")
+        # Mark one card as due (reps=1, state=2, due_timestamp < NOW), leaving other cards/concepts/problems new
+        with self.db() as conn:
+            due_cid = conn.execute("SELECT card_id FROM srs_cards WHERE kind='card' LIMIT 1").fetchone()[0]
+            conn.execute(
+                "UPDATE srs_cards SET state=2, reps=1, stability=2.0, difficulty=5.0, "
+                "last_review_timestamp=?, due_timestamp=? WHERE card_id=?",
+                (NOW - 86400 * 5, NOW - 60, due_cid),
+            )
+            conn.commit()
+
+        before_caps = dict(DEFAULT_PARAMS.max_new_per_day)
+        _write(self.vault, f"40_Journal/{_iso(0)}.md", "---\nday-profile: ship\n---\n")
+        code, ship_plan = self.run_cli("compose", "--mode", "auto")
+        self.assertEqual(code, 0, ship_plan)
+        self.assertEqual(ship_plan["profile"], "ship")
+        self.assertEqual(ship_plan["load"], "cruise")
+        slots = [s for b in ship_plan["bundles"] for s in b["slots"]]
+        self.assertTrue(slots)
+        self.assertTrue(all(not s["new"] for s in slots), slots)
+        self.assertEqual(DEFAULT_PARAMS.max_new_per_day, before_caps)
+
+        _write(self.vault, f"40_Journal/{_iso(0)}.md", "---\nday-profile: study\n---\n")
+        code, study_plan = self.run_cli("compose", "--mode", "auto")
+        self.assertEqual(code, 0, study_plan)
+        self.assertEqual(study_plan["profile"], "study")
+        study_slots = [s for b in study_plan["bundles"] for s in b["slots"]]
+        self.assertTrue(any(s["new"] for s in study_slots), study_slots)
+
+        _write(self.vault, f"40_Journal/{_iso(0)}.md", "---\nday-kind: campus\n---\n")
+        code, legacy_plan = self.run_cli("plan")
+        self.assertEqual(code, 0, legacy_plan)
+        self.assertIsNone(legacy_plan["profile"])
+        self.assertIsNone(legacy_plan["load"])
+
 
 if __name__ == "__main__":
     unittest.main()

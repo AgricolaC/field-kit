@@ -109,7 +109,12 @@ class Context:
         self.vault = resolve_vault(getattr(args, "vault", None))
         self.now_ts = parse_now(getattr(args, "now", None))
         self.today = local_date(self.now_ts)
-        self.params = params
+        self.shape = ledger.day_shape(self.vault, self.today, params)
+        self.params = (
+            dataclasses.replace(params, max_new_per_day={k: 0 for k in params.max_new_per_day})
+            if self.shape["no_new_items"]
+            else params
+        )
         self.store = SpacedRepetitionStore(vault_root=self.vault)
         st.ensure_study_schema(self.store)
 
@@ -309,6 +314,8 @@ def plan_payload(ctx: Context, plan: SessionPlan, agenda=None) -> Dict[str, Any]
     payload = {
         "session_id": plan.session_id,
         "mode": plan.mode,
+        "profile": ctx.shape["profile"],
+        "load": ctx.shape["load"],
         "seed": plan.seed,
         "budget_minutes": round(plan.budget_minutes, 2),
         "est_minutes": round(sum(b.est_minutes for b in plan.bundles), 2),
