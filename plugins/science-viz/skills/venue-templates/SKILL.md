@@ -29,13 +29,13 @@ Venue-specific manuscript scaffolding, formatting audit, and LaTeX template conf
 
 ---
 
-## Bundled CLI Tool Suite (`scripts/`)
+## Bundled CLI Tool Suite (`scripts/`, run from this skill's directory)
 
 | Stage | Command | Action |
 |---|---|---|
 | **Query Requirements** | `python3 scripts/query_template.py --venue neurips` | Outputs page limits, font size, margin, and section requirements |
-| **Scaffold Project** | `python3 scripts/customize_template.py --venue nature -o paper/` | Unpacks official `.cls`/`.bst` assets and starters into target directory |
-| **Validate Compliance** | `python3 scripts/validate_format.py --venue neurips paper/main.tex` | Lints page counts, banned packages, and anonymization leaks |
+| **Scaffold Project** | `python3 scripts/customize_template.py --template nature_article.tex --output my_paper.tex --title "My Research"` | Customizes bundled LaTeX template with title and author metadata |
+| **Validate Compliance** | `python3 scripts/validate_format.py --file paper.pdf --venue neurips-2026 --content-pages 9` | Inspects PDF page count, fonts, and metadata against venue presets |
 
 ---
 

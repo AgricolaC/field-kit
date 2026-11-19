@@ -248,13 +248,14 @@ Implement iterative improvement through visual inspection. For complete workflow
 - PowerPoint: Export as PDF
 - Beamer: Compile LaTeX source
 
-**Step 2: Convert to Images**
+**Step 2: Convert to Images** (from this skill's directory; for `.pptx`, export to PDF first):
 ```bash
 # Using the pdf_to_images script
 python scripts/pdf_to_images.py presentation.pdf review/slide --dpi 150
 
-# Or use pptx skill's thumbnail tool
-python skills/pptx/scripts/thumbnail.py presentation.pptx review/thumb
+# Or convert .pptx to PDF via LibreOffice, then extract images
+soffice --headless --convert-to pdf presentation.pptx
+python scripts/pdf_to_images.py presentation.pdf review/slide --dpi 150
 ```
 
 **Step 3: Systematic Inspection**

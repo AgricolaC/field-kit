@@ -9,7 +9,7 @@
 When an existing Markdown note needs systematic integration into the Obsidian knowledge graph, follow these steps:
 
 ### Step 1: Content & Entity Analysis
-1. Read the target note using `read_file`.
+1. Read the target note using `vault_cli.py note read "<path>" --json` or the host's file tools.
 2. Extract key semantic entities:
    - **Topics (Themen)**: Broad knowledge domains and navigational hubs (e.g. `[[Philosophy]]`, `[[Agentic AI]]`, `[[Project Management]]`).
    - **Concepts (Konzepte)**: Specific theories, mechanisms, or principles (e.g. `[[Categorical Imperative]]`, `[[Prompt Injection]]`, `[[Zettelkasten Method]]`).
@@ -18,7 +18,7 @@ When an existing Markdown note needs systematic integration into the Obsidian kn
 
 ### Step 2: Semantic Graph Search & Bilingual Property Alignment
 For each identified topic, concept, or person:
-1. Execute `semantic_search` within the vault.
+1. Search the vault via the `vault_search` MCP tool (or `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<query>" --vault "<vault_path>" --json`).
 2. **Prioritize Existing Nodes**: Always reuse existing notes and established topic hubs rather than spawning fragmented duplicates.
 3. **Bilingual Frontmatter Mapping**: Detect whether the vault or target note uses German or English frontmatter keys:
 
@@ -58,7 +58,7 @@ Shall I apply these properties and generate the confirmed stub notes?
 
 ### Step 4: Apply Updates & Create Stub Notes
 Upon confirmation:
-1. Call `update_frontmatter` on the target note:
+1. Update the target note's frontmatter via `vault_cli.py note set "<path>" --key "<key>" --val '<json_list>' --vault "<vault_path>"` (or the host's file tools):
    - Never overwrite existing populated fields.
    - Format Wikilink lists as YAML arrays: `["[[Topic A]]", "[[Topic B]]"]`.
 2. For each confirmed new entity, generate a stub note in `Inbox/` (see Section 2).

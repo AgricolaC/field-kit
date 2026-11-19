@@ -36,14 +36,14 @@ LaTeX Beamer presentation framework for conference talks, dissertation defenses,
 
 ---
 
-## Bundled CLI Tool Suite (`scripts/`)
+## Bundled CLI Tool Suite (`scripts/`, run from this skill's directory)
 
 | Stage | Command | Action |
 |---|---|---|
 | **Validate Slides** | `python3 scripts/validate_presentation.py slides.tex` | Lints Beamer syntax, frame overfull boxes, and missing assets |
-| **Compile PDF** | `python3 scripts/slides_to_pdf.py slides.tex` | Compiles LaTeX Beamer presentation with XeLaTeX/latexmk |
-| **Export Frames** | `python3 scripts/pdf_to_images.py slides.pdf -o frames/` | Renders individual slide frames to PNG for visual inspection |
-| **AI Illustration** | `python3 scripts/generate_slide_image_ai.py --prompt "..."` | Generates thematic visual background or mechanism icon |
+| **Combine Slide Images** | `python3 scripts/slides_to_pdf.py frames/slide-001.png frames/slide-002.png -o slides.pdf` | Combines slide images into a single PDF presentation |
+| **Export Frames** | `python3 scripts/pdf_to_images.py slides.pdf frames/slide --format png` | Renders individual slide frames to PNG for visual inspection |
+| **AI Illustration** | `python3 scripts/generate_slide_image_ai.py "Title slide visual for CRISPR talk" --output slide_bg.png` | Generates thematic visual background or mechanism icon |
 
 ---
 

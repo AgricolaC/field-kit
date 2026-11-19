@@ -38,8 +38,8 @@ Outline the structure before generating slides:
 
 ### Step 4: Generate
 Invoke the appropriate document generator:
-- **Adhoc PPTX:** Emit slides with title, subtitle, bullets, table/image, and layout hints using `create_pptx`.
-- **Corporate Template PPTX:** Always call `plan_presentation` before `create_pptx` to transform content through template slots.
+- **Adhoc PPTX:** Build slides programmatically with title, subtitle, bullets, table/image, and layout hints.
+- **Corporate Template PPTX:** Map the approved slide outline into template slots before generating slides.
 - **Documents & Workbooks:** Generate structured DOCX briefs or XLSX models matching the slide narrative.
 
 ### Step 5: Deliver

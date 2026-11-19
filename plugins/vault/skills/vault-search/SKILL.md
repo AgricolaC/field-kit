@@ -12,16 +12,16 @@ Find notes and section excerpts in the Obsidian vault by meaning and conceptual 
 
 ## Usage
 
-Run the search CLI from the repository root:
+Run the search CLI (pass `--vault "<vault_path>"` when invoking outside the vault root):
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<natural language query>" --top-k 5
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<natural language query>" --vault "<vault_path>" --top-k 5
 ```
 
 Or for structured JSON output:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<natural language query>" --json
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<natural language query>" --vault "<vault_path>" --json
 ```
 
 ### Topological Graph Context Expansion
@@ -30,10 +30,10 @@ Augment semantic search results with multi-hop incoming backlinks and outgoing w
 
 ```bash
 # Expand 1-hop neighborhood (default)
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<query>" --expand-graph
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<query>" --vault "<vault_path>" --expand-graph
 
 # Expand multi-hop neighborhood with custom depth
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<query>" --expand-graph --graph-depth 2 --json
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<query>" --vault "<vault_path>" --expand-graph --graph-depth 2 --json
 ```
 
 When `--expand-graph` is enabled, each search hit includes:

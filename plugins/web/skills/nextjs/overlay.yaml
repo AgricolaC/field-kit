@@ -87,10 +87,8 @@ validate:
     skipIfFileContains: export\s+(const\s+)?metadata|generateMetadata
   -
     pattern: export\s+(default\s+)?function\s+middleware
-    message: 'middleware() is renamed to proxy() in Next.js 16 — rename the function and the file to proxy.ts. Run Skill(routing-middleware) for proxy.ts migration guidance.'
+    message: 'middleware() is renamed to proxy() in Next.js 16 — rename the function and the file to proxy.ts.'
     severity: recommended
-    upgradeToSkill: routing-middleware
-    upgradeWhy: 'Guides migration from middleware.ts to proxy.ts with correct file placement, runtime config, and request interception patterns.'
   -
     pattern: revalidateTag\(\s*['"][^'"]+['"]\s*\)
     message: 'Single-arg revalidateTag(tag) is deprecated in Next.js 16 — pass a cacheLife profile: revalidateTag(tag, "max")'
@@ -137,35 +135,25 @@ validate:
     pattern: 'from\s+[''""](next-auth|@auth/core)[''""]|NextAuth\(|getServerSession\('
     message: 'Legacy auth pattern detected. Modern Vercel apps should use Clerk, Descope, or Auth0 for managed authentication.'
     severity: recommended
-    upgradeToSkill: auth
-    upgradeWhy: 'Migrate from next-auth/manual JWT to a managed auth provider (Clerk, Descope, Auth0) for better Vercel integration.'
     skipIfFileContains: '@clerk/|@descope/|@auth0/'
   -
     pattern: 'NextApiRequest|NextApiResponse|export\s+default\s+function\s+handler'
     message: 'Pages Router API handler detected. Use App Router route handlers with named HTTP exports instead.'
     severity: recommended
-    upgradeToSkill: vercel-functions
-    upgradeWhy: 'Migrate from Pages Router API routes to App Router route handlers with Web Request/Response API.'
     skipIfFileContains: 'export\s+(async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)'
   -
     pattern: 'from\s+[''""](lru-cache|node-cache|memory-cache)[''""]|new\s+(LRUCache|NodeCache)\('
     message: 'In-process cache detected. Serverless deployments lose process memory between invocations.'
     severity: recommended
-    upgradeToSkill: runtime-cache
-    upgradeWhy: 'Replace process-memory caches with Vercel Runtime Cache for shared, region-aware caching.'
   -
     pattern: 'from\s+[''""](express|fastify|koa|hapi)[''""]|require\s*\(\s*[''""](express|fastify|koa|hapi)[''""]'
     message: 'Express/Fastify/Koa/Hapi server framework detected in a Next.js project. Use Next.js route handlers or proxy.ts for request handling instead.'
     severity: recommended
-    upgradeToSkill: routing-middleware
-    upgradeWhy: 'Replace custom server frameworks with Next.js proxy.ts for request interception and route handlers for API endpoints.'
     skipIfFileContains: 'proxy\.ts|from\s+[''""](next/server)[''""]|@vercel/functions'
   -
     pattern: 'from\s+[''""](typeorm|sequelize|mikro-orm|objection|bookshelf|knex)[''""]|require\s*\(\s*[''""](typeorm|sequelize|mikro-orm|objection|bookshelf|knex)[''""]'
     message: 'Heavy ORM detected. Consider using lightweight serverless-native alternatives like Drizzle, Prisma, or direct Neon for better cold start performance.'
     severity: recommended
-    upgradeToSkill: vercel-storage
-    upgradeWhy: 'Migrate from heavy ORMs to serverless-native database clients (Drizzle + Neon, Prisma, or @neondatabase/serverless) for faster cold starts.'
     skipIfFileContains: 'from\s+[''""](drizzle-orm|@neondatabase|@prisma/client|prisma)[''""]'
   -
     pattern: 'fonts\.googleapis\.com|from\s+[''""](fontsource|@fontsource)[''""]|<link[^>]*fonts\.googleapis'
@@ -175,50 +163,6 @@ validate:
     upgradeWhy: 'Guides migration from external font loaders to next/font with Geist Sans/Mono for zero-CLS font optimization.'
     skipIfFileContains: 'next/font'
 chainTo:
-  -
-    pattern: 'export\s+(default\s+)?function\s+middleware'
-    targetSkill: routing-middleware
-    message: 'middleware() is renamed to proxy() in Next.js 16 — loading Routing Middleware guidance for proxy.ts migration.'
-  -
-    pattern: "from\\s+['\"]@vercel/(postgres|kv)['\"]"
-    targetSkill: vercel-storage
-    message: 'Sunset storage package detected — loading Vercel Storage guidance for Neon/Upstash migration.'
-  -
-    pattern: "from\\s+['\"]@ai-sdk/(anthropic|openai)['\"]"
-    targetSkill: ai-gateway
-    message: 'Direct AI provider SDK import — loading AI Gateway guidance for unified model routing with failover and cost tracking.'
-  -
-    pattern: 'from\s+[''""](next-auth|@auth/core)[''""]|NextAuth\(|getServerSession\('
-    targetSkill: auth
-    message: 'Legacy auth pattern detected — loading managed authentication guidance (Clerk, Descope, Auth0).'
-  -
-    pattern: 'NextApiRequest|NextApiResponse|export\s+default\s+function\s+handler'
-    targetSkill: vercel-functions
-    message: 'Pages Router API handler detected — loading Vercel Functions guidance for App Router migration.'
-  -
-    pattern: 'from\s+[''""](lru-cache|node-cache|memory-cache)[''""]|new\s+(LRUCache|NodeCache)\('
-    targetSkill: runtime-cache
-    message: 'In-process cache detected — loading Runtime Cache guidance for serverless-compatible caching.'
-  -
-    pattern: 'fetch\s*\(\s*[''""](https?://)?(api\.openai\.com|api\.anthropic\.com|api\.cohere\.ai)'
-    targetSkill: ai-gateway
-    message: 'Raw AI provider fetch URL detected — loading AI Gateway guidance for unified routing, failover, and OIDC auth.'
-    skipIfFileContains: '@ai-sdk/|from\s+[''""](ai)[''""]|ai-gateway|gateway\('
-  -
-    pattern: 'jwt\.(sign|verify|decode)\(|from\s+[''""](jsonwebtoken)[''""]|new\s+SignJWT\(|jwtVerify\('
-    targetSkill: auth
-    message: 'Manual JWT token handling detected — loading Auth guidance for managed authentication (Clerk, Descope, Auth0).'
-    skipIfFileContains: 'clerkMiddleware|@clerk/|@auth0/|@descope/|from\s+[''""](next-auth)[''""]'
-  -
-    pattern: 'from\s+[''"]@/components/ui/|from\s+[''"]@/components/ui[''""]'
-    targetSkill: shadcn
-    message: 'shadcn/ui component imports detected — loading shadcn guidance for component composition, theming, and registry patterns.'
-    skipIfFileContains: 'shadcn|components\.json'
-  -
-    pattern: 'from\s+[''""](styled-components|@emotion/(react|styled)|@mui/material)[''""]'
-    targetSkill: shadcn
-    message: 'CSS-in-JS library detected — loading shadcn/ui guidance for Tailwind CSS + Radix UI component patterns (Vercel recommended).'
-    skipIfFileContains: '@/components/ui|shadcn'
   -
     pattern: 'getInitialProps'
     targetSkill: nextjs
@@ -249,11 +193,6 @@ chainTo:
     targetSkill: nextjs
     message: 'next/document is Pages Router only — loading Next.js guidance for App Router layout.tsx with html/body structure.'
     skipIfFileContains: 'app/layout\.|app/.*layout\.'
-  -
-    pattern: 'pages/api/'
-    targetSkill: vercel-functions
-    message: 'Pages Router API route (pages/api/) detected — loading Vercel Functions guidance for App Router route handlers with named HTTP exports.'
-    skipIfFileContains: 'export\s+(async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)'
 retrieval:
   aliases:
     - next.js

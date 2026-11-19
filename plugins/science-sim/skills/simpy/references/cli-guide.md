@@ -1,6 +1,6 @@
 # Bundled CLI guide
 
-Verified 2026-07-23 for skill version 1.1 and SimPy 4.1.2.
+Verified 2026-07-23 for skill version 1.1 and SimPy 4.1.2. Run all `scripts/` commands below from this skill's directory.
 
 The scripts implement one transparent finite-horizon exponential
 arrival/exponential service multi-server queue. They are examples and diagnostics,
@@ -84,9 +84,9 @@ reached.
 ## Basic template
 
 ```bash
-python skills/simpy/scripts/basic_simulation_template.py --help
-python skills/simpy/scripts/basic_simulation_template.py
-python skills/simpy/scripts/basic_simulation_template.py \
+python scripts/basic_simulation_template.py --help
+python scripts/basic_simulation_template.py
+python scripts/basic_simulation_template.py \
   --config queue.json --output run.json
 ```
 
@@ -105,7 +105,7 @@ report = run_simulation(config, replication=0)
 ## Bounded queue scenario and trace
 
 ```bash
-python skills/simpy/scripts/bounded_queue_scenario.py \
+python scripts/bounded_queue_scenario.py \
   --config queue.json \
   --output scenario.json \
   --trace-output trace.jsonl \
@@ -156,8 +156,8 @@ Additional experiment bounds:
 - `replications * max_entities <= 2,000,000`.
 
 ```bash
-python skills/simpy/scripts/replication_runner.py --help
-python skills/simpy/scripts/replication_runner.py \
+python scripts/replication_runner.py --help
+python scripts/replication_runner.py \
   --config experiment.json --output intervals.json
 ```
 
@@ -175,8 +175,8 @@ formal proof of independent substreams. See `simulation-methodology.md`.
 Validation performs no simulation:
 
 ```bash
-python skills/simpy/scripts/validate_simulation_config.py queue.json
-python skills/simpy/scripts/validate_simulation_config.py \
+python scripts/validate_simulation_config.py queue.json
+python scripts/validate_simulation_config.py \
   experiment.json --schema replication
 ```
 
@@ -198,15 +198,15 @@ Unknown keys such as the following are rejected:
 Summarize a trace without importing or executing its originating model:
 
 ```bash
-python skills/simpy/scripts/event_trace_summary.py trace.jsonl
+python scripts/event_trace_summary.py trace.jsonl
 ```
 
 Summarize ResourceMonitor CSV:
 
 ```bash
-python skills/simpy/scripts/resource_monitor.py \
+python scripts/resource_monitor.py \
   --samples resource.csv --output monitor.json
-python skills/simpy/scripts/event_trace_summary.py resource.csv
+python scripts/event_trace_summary.py resource.csv
 ```
 
 Accepted trace fields are exactly:

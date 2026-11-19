@@ -14,12 +14,11 @@
 3. **Storage & Markdown Mirror Creation**:
    - Binaries (`.pdf`, `.docx`, `.pptx`, `.xlsx`) live in `attachmentFolderPath`.
    - Markdown notes (`.md`) live in `newFileFolderPath`. Never move `.md` notes into `Attachements/`.
-   - Create Markdown mirror using `ingest_document`:
-     ```
-     ingest_document
-       source_path="<attachmentFolderPath>/<Author>-<Year>_<Title>.pdf"
-       output_path="<newFileFolderPath>/<Author>-<Year>_<Title>.md"
-       header_content="<OKF Frontmatter Verbatim>"
+   - Stage the binary via `vault_cli.py ingest` and author the Markdown mirror using `vault_cli.py note create` or the host's file tools:
+     ```bash
+     python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" ingest \
+       "<attachmentFolderPath>/<Author>-<Year>_<Title>.pdf" \
+       --output-dir "<newFileFolderPath>" --json
      ```
 
 ---
@@ -112,20 +111,20 @@
 
 ## Step 5: Bidirectional Backlink Synchronization
 
-1. Read source frontmatter: `get_frontmatter path="<Source-Path>"`.
+1. Read source frontmatter via `vault_cli.py note read "<Source-Path>" --json` (or the host's file tools).
 2. Compose complete `related:` list merging existing entries with all newly created note wikilinks (`"[[New-Note]]"`).
-3. Execute REPLACE via `update_frontmatter` (always include old + new to prevent data loss):
-   ```
-   update_frontmatter
-     path="<Source-Path>"
-     updates={"related": ["[[existing]]", "[[new-zettel-1]]", "[[new-zettel-2]]"]}
+3. Update `related` via `vault_cli.py note set` (always include old + new entries to prevent data loss):
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" note set "<Source-Path>" \
+     --key "related" --val '["[[existing]]", "[[new-zettel-1]]", "[[new-zettel-2]]"]' \
+     --vault "<vault_path>" --json
    ```
 
 ---
 
 ## Emergency Fallback Path
 
-If `ingest_document` and `ingest_deep` both fail due to environment/provider errors:
-1. Extract text and page headings from `<attached_document>`.
-2. Write a single fallback note via `write_file` containing OKF frontmatter, `## Overview`, `## Kernaussagen` with page references (`[[<Source>#page=N|↗]]`), and `## Originaltext`.
-3. Complete in a single tool call without endless retry loops.
+If `vault_cli.py ingest` fails due to environment or parser errors:
+1. Extract text and page headings from the attachment using the host's file tools.
+2. Write a single fallback note via `vault_cli.py note create` or the host's file tools containing OKF frontmatter, `## Overview`, `## Kernaussagen` with page references (`[[<Source>#page=N|↗]]`), and `## Originaltext`.
+3. Complete in a single pass without endless retry loops.

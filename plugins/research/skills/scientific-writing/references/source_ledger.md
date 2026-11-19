@@ -2,7 +2,7 @@
 
 Research date: **2026-07-24**
 
-Method: targeted `parallel-cli search` and `parallel-cli extract` queries restricted to
+Method: targeted searches and source extraction using the external `parallel-cli` tool (not shipped in this repo), restricted to
 official guideline organizations, standards bodies, government sites, and original
 statement publications. No search-result artifacts are bundled. Re-check every source
 and the target journal immediately before submission because policies can change.

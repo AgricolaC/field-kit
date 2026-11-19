@@ -29,16 +29,16 @@ Bounded, deterministic, local exploratory data profiling for scientific datasets
 
 ---
 
-## Bundled CLI Tool Suite (`scripts/`)
+## Bundled CLI Tool Suite (`scripts/`, run from this skill's directory)
 
 | Analysis Task | Command | Focus |
 |---|---|---|
-| **Tabular Profile** | `python3 scripts/tabular_profile.py --input data.csv -o profile.json` | Schema, types, quantiles, null counts |
-| **Missingness & Leakage** | `python3 scripts/missingness_leakage_audit.py --input data.csv --target y` | Missingness mechanisms, target correlation |
-| **Distribution Sensitivity**| `python3 scripts/distribution_sensitivity.py --input data.csv --col val` | Skewness, outliers, power/log transform tests |
-| **Sequence Inspection** | `python3 scripts/sequence_inspector.py --input seqs.fasta` | Streaming length, alphabet, GC content |
-| **Image Metadata** | `python3 scripts/image_inspector.py --input img.tiff` | Container/page metadata without pixel decode |
-| **Full EDA Scaffold** | `python3 scripts/eda_analyzer.py --input data.csv -o report.json` | Comprehensive multi-stage EDA report |
+| **Tabular Profile** | `python3 scripts/tabular_profile.py data.csv --output profile.json` | Schema, types, quantiles, null counts |
+| **Missingness & Leakage** | `python3 scripts/missingness_leakage_audit.py data.csv --split-column split` | Missingness mechanisms, split leakage |
+| **Distribution Sensitivity**| `python3 scripts/distribution_sensitivity.py data.csv --column val` | Skewness, outliers, robust vs classical summaries |
+| **Sequence Inspection** | `python3 scripts/sequence_inspector.py seqs.fasta` | Streaming length, alphabet, GC content |
+| **Image Metadata** | `python3 scripts/image_inspector.py img.tiff` | Container/page metadata without pixel decode |
+| **Full EDA Scaffold** | `python3 scripts/eda_analyzer.py data.csv --output report.json` | Comprehensive multi-stage EDA report |
 
 ---
 

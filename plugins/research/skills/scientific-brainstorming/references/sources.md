@@ -359,6 +359,6 @@ Parallel CLI searches used focused academic and official-domain queries for:
   research integrity, and disclosure;
 - WHO and U.S. dual-use policy status.
 
-Canonical sources were then fetched with `parallel-cli extract` using focused
+Canonical sources were then fetched with the external `parallel-cli` tool (not shipped in this repo) using focused
 objectives for bibliographic metadata, methods, findings, limitations, and
 current policy status. No research JSON artifacts were saved in the skill.

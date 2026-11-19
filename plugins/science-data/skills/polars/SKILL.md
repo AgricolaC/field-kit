@@ -22,7 +22,7 @@ High-performance DataFrame library built on Apache Arrow for multi-threaded, mem
 
 ## Operating Protocol
 
-1. **Lazy by Default**: Always prefer `scan_csv`, `scan_parquet`, `scan_ipc` over `read_*`. Build execution graphs and trigger execution with `.collect()` (or `.collect(streaming=True)` for larger-than-RAM sets).
+1. **Lazy by Default**: Always prefer `scan_csv`, `scan_parquet`, `scan_ipc` over `read_*`. Build execution graphs and trigger execution with `.collect()` (or `.collect(engine="streaming")` for larger-than-RAM sets).
 2. **Expression Composition**: Never loop rows or use Python functions with `map_elements` if an expression exists. Compose operations using `pl.col()`, `.when().then().otherwise()`, and `.over()` window functions.
 3. **Memory Economy**: Inspect schema before reading (`pl.scan_parquet(...).collect_schema()`). Project columns (`.select()`) and push predicates (`.filter()`) as early as possible.
 4. **Schema Discipline**: Validate column types, handle nulls explicitly (`.fill_null()`, `.is_not_null()`), and avoid implicit conversions.
@@ -54,7 +54,7 @@ query = (
 )
 
 # 3. Collect with streaming execution if needed
-df = query.collect(streaming=True)
+df = query.collect(engine="streaming")
 ```
 
 ---
