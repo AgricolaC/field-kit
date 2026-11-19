@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 4-phase pipeline: metadata extraction → enrichment → BibTeX formatting → validation. (For paper discovery and literature search, use [`research:paper-lookup`](../paper-lookup/SKILL.md)).
 
-> Grafted from K-Dense scientific-agent-skills `citation-management` v2.2. Stripped: K-Dense attribution footer, Google Scholar as primary source (demoted to supplement). Preserved: metadata extraction, enrichment, formatting, validation workflows, bundled scripts, security notes, API credential table. Bundled scripts in `scripts/`.
+> Grafted from K-Dense scientific-agent-skills `citation-management` v2.2. Attribution: K-Dense Inc., MIT; see NOTICE. Stripped: Google Scholar as primary source (demoted to supplement). Preserved: metadata extraction, enrichment, formatting, validation workflows, bundled scripts, security notes, API credential table. Bundled scripts in `scripts/`.
 
 ---
 

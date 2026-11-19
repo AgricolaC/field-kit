@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # PyBaMM battery experiments
 
-> Grafted from K-Dense scientific-agent-skills `pybamm`. Stripped: CI/license boilerplate, attribution footer. Preserved: core procedural methodology, verification scripts, domain references.
+> Grafted from K-Dense scientific-agent-skills `pybamm`. Attribution: K-Dense Inc., MIT; see NOTICE. Stripped: CI boilerplate. Preserved: core procedural methodology, verification scripts, domain references.
 
 ---
 

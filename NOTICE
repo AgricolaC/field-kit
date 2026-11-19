@@ -57,6 +57,46 @@ claude-plugins-official
   command). field-kit's `meta:writing-skills` already covers that ground; taking
   it would duplicate rather than complement.
 
+impeccable
+  Copyright 2025 Paul Bakaus
+  Source:   https://github.com/pbakaus/impeccable
+  Commit:   831cabee8b4bc1a2b66e5ae22003e9a19b57d464
+  License:  Apache-2.0 — https://www.apache.org/licenses/LICENSE-2.0
+
+  Adapted into `plugins/design/skills/design/`, `adapt/` and `audit/`; file-level
+  detail in `plugins/design/NOTICE.md`.
+
+SuperiorByteWorks-LLC/agent-project
+  Copyright 2026 Superior Byte Works, LLC
+  Maintainer and original template author: Clayton Young (Boreal Bytes)
+  Source:   https://github.com/SuperiorByteWorks-LLC/agent-project
+  Commit:   54b2b1e6616c8bcffd5cd082ecfb616db97e7185
+  License:  Apache-2.0 — https://www.apache.org/licenses/LICENSE-2.0
+
+  Adapted into `plugins/craft/skills/markdown-mermaid-writing/` (style guides,
+  `references/diagrams/`, `templates/`). Modified by field-kit. Upstream NOTICE:
+  "Superior Byte Works" and related marks are not licensed for endorsement or
+  branding use beyond factual attribution.
+
+Floom autonomous-research
+  Copyright 2026 Floom
+  Commit:   1a3380eaffadc97d6cda117533379e28d9343caf
+  License:  Apache-2.0 — https://www.apache.org/licenses/LICENSE-2.0
+
+  `plugins/research/skills/scientific-writing/scripts/verify_quotes.py`, with its
+  license beside it (`verify_quotes.LICENSE`); see `plugins/research/NOTICE`.
+
+vercel/vercel-plugin
+  Copyright 2026 Vercel, Inc.
+  Source:   https://github.com/vercel/vercel-plugin
+  Commit:   250769d9353c3f38a7c41ce9b908d3ca80ab19db (read 2026-11-19)
+  License:  Apache-2.0 — https://www.apache.org/licenses/LICENSE-2.0
+
+  Upstream skill copies and overlay format in
+  `plugins/web/skills/react-best-practices/` and `vercel-sandbox/`. Modified by
+  field-kit (overlay entries for skills not shipped were removed). Identified by
+  layout and skill names; no field-kit file recorded the source.
+
 ================================================================================
 MIT License
 ================================================================================
@@ -125,3 +165,61 @@ overnight-hillclimb
 
   Vendored into `plugins/shelf/skills/overnight-hillclimb/`.
 
+K-Dense scientific-agent-skills
+  Copyright (c) 2025 K-Dense Inc.
+  Source:   https://github.com/K-Dense-AI/scientific-agent-skills
+  Commit:   ec59a29a03d5c40f73ab40878df04860bc00e876 (read 2026-11-19)
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Grafted into `plugins/research/skills/citation-management/`,
+  `literature-review/`, `plugins/science-sim/skills/cantera/`, `pybamm/`, and
+  `plugins/science-viz/skills/scientific-slides/scripts/generate_slide_image_ai.py`.
+
+i-have-adhd
+  Copyright (c) 2026 Ayoub Ghriss
+  Source:   https://github.com/ayghri/i-have-adhd
+  Commit:   1ecea1993b7fce257ffbd686c070948b5e07eda6 (read 2026-11-19)
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Adapted into `plugins/core/skills/action-first/`.
+
+deja-vu
+  Copyright (c) 2026 Vishnu Jayavel
+  Source:   https://github.com/vishnujayvel/deja-vu
+  Commit:   5256e4e426061087cb5e2d28996f409d3ee5f87c (read 2026-11-19)
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Adapted into `plugins/core/skills/brainstorming/references/prior-art.md`.
+
+tonone-ai/tonone
+  Copyright (c) 2026 tonone-ai
+  Source:   https://github.com/tonone-ai/tonone
+  Commit:   117b48ffd82ffc8429954da42f2bf062e84e1b26 (read 2026-11-19)
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  The `Finding` schema in `plugins/meta/skills/plugin-review/scripts/plugin_review.py`.
+
+BarryThrill/design-measure
+  Copyright (c) 2026 Barry Aljawari
+  Source:   https://github.com/BarryThrill/design-measure
+  Commit:   58a6a5f4414c944ad971b22a934ea88b9b206580
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Vendored into `plugins/design/skills/design/scripts/` and `references/FINDINGS.md`;
+  see `plugins/design/NOTICE.md`.
+
+openfilm/openfilm
+  Copyright (c) 2026 OpenFilm contributors
+  Source:   https://github.com/openfilm/openfilm
+  Commit:   120193c63329c61ae2863dd681f6c5ed31b5a9bf
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Ported into `plugins/studio/scripts/lib/openfilm/`, with its LICENSE beside it.
+
+vercel-labs/agent-skills
+  Copyright: none stated upstream; skills declare `author: vercel`
+  Source:   https://github.com/vercel-labs/agent-skills
+  Commit:   1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62 (read 2026-11-19)
+  License:  MIT, declared in each skill's frontmatter; the repository has no LICENSE file
+
+  `plugins/web/skills/vercel-composition-patterns/`.
