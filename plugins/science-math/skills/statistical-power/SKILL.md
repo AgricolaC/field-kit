@@ -29,14 +29,15 @@ Prospective experimental design framework for calculating required sample sizes,
 
 ---
 
-## Bundled Helper Modules (`scripts/`, run from this skill's directory)
+## Bundled Helper Modules (`scripts/`)
 
-`power.py` and `simulate_power.py` are importable Python modules (`sample_size`, `power`, `mde`, `power_curve`, `simulate_power`, `find_sample_size`); running either script directly executes its built-in smoke tests and worked examples:
+`scripts/power.py` and `scripts/simulate_power.py` are importable Python modules with no CLI parser (add `scripts/` to `sys.path` or run Python from `scripts/`):
 
-| Analysis Task | Invocation | Action |
+| Analysis Task | Python Usage | Action |
 |---|---|---|
-| **Analytical Sample Size & MDE** | `python3 scripts/power.py` | Runs built-in smoke tests for t-test, ANOVA, proportions, correlation, and MDE |
-| **Simulation-Based Power** | `python3 scripts/simulate_power.py` | Runs worked Monte Carlo examples (two-group, logistic, linear mixed) |
+| **Analytical Sample Size** | `from power import sample_size; sample_size("t_ind", effect_size=0.5, power=0.80)` | Computes required per-group $N$ for two-sample t-test |
+| **Minimum Detectable Effect** | `from power import mde; mde("anova", nobs=120, k_groups=3, power=0.80)` | Computes smallest detectable effect size ($f$) given fixed budget $N$ |
+| **Simulation-Based Power** | `from simulate_power import simulate_power, example_linear_mixed_repeated; simulate_power(example_linear_mixed_repeated(), n=30, n_sims=1000)` | Simulates empirical rejection rate across synthetic populations |
 
 ---
 
