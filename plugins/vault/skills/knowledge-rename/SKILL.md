@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Attachment Renaming Protocol
 
-Standardize attachment filenames (PDFs, images, office documents) according to Obsidian vault conventions and automatically update all referencing Wikilinks via Obsidian's file rename API.
+Standardize attachment filenames (PDFs, images, office documents) according to Obsidian vault conventions and update all referencing Wikilinks across affected notes.
 
 ---
 
@@ -35,22 +35,22 @@ Schema: `Context-Description.ext`
 2. Read the file content or enclosing note context.
 3. Infer the canonical standard name.
 4. Present proposed name to user.
-5. Upon confirmation, execute `move_file` (automatically updating all inbound Wikilinks).
+5. Upon confirmation, rename the file with the host's file tools and update any referencing Wikilinks in affected notes.
 
 ### Batch Renaming
 1. User requests batch renaming across the attachments folder.
-2. Call `list_files` in the attachments directory.
+2. List the files in the attachments directory using the host's file tools.
 3. For each non-standard or hash-named attachment:
    - If embedded in a note: derive name from enclosing context.
    - If PDF/doc: extract author, year, title metadata from document header.
    - If image: derive descriptive label from visual context.
 4. Present old-to-new proposal table.
-5. Upon user confirmation, execute batch `move_file` operations.
+5. Upon user confirmation, execute the batch renames with the host's file tools and update referencing Wikilinks.
 
 ---
 
 ## 3. Invariants & Rules
 
 1. **User Gate**: Always present the proposal table and obtain confirmation before mutating filenames.
-2. **Link Preservation**: Always use `move_file` so all Wikilinks in notes remain unbroken.
+2. **Link Preservation**: Update all referencing Wikilinks whenever an attachment is renamed so links in notes remain unbroken.
 3. **Character Sanitization**: Disallow invalid filename characters (`?`, `!`, `/`, `\`, `*`, `"`, `<`, `>`). Replace spaces with hyphens.

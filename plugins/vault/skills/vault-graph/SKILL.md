@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Vault Graph & Network Topology Analysis
 
-Analyze note graph structures, cluster formations, and structural knowledge gaps across an Obsidian vault. Operates 100% offline using co-located vector embeddings and wikilink graph topology from `.understory/vectors.sqlite`.
+Analyze note graph structures, cluster formations, and structural knowledge gaps across an Obsidian vault using co-located vector embeddings and wikilink graph topology from `.understory/vectors.sqlite`.
 
 **Reads:** `.understory/vectors.sqlite` (chunks and wikilinks).
 **Produces:** `.understory/community_clusters.json`, `.understory/god_nodes.json`, and `.understory/knowledge_graph.json`.
@@ -24,7 +24,7 @@ Omit `--json` for human-readable terminal output.
 
 ### Interactive D3.js Visualization Export
 
-Export a 100% offline, self-contained interactive force-directed graph to explore in any browser:
+Export a self-contained HTML interactive force-directed graph to explore in any browser (loads D3 v7 from CDN at `https://d3js.org/d3.v7.min.js`):
 
 ```bash
 # Export to default (.understory/knowledge_graph.html)

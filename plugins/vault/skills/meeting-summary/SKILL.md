@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Meeting Summary Protocol
 
-Generate a structured, compact meeting summary from an active transcript note (`{activeNote}`) with exact block-reference citations (`^block-N`), readable in under 1 minute. Adhere strictly to the transcribed statements without external interpretations or embellishments.
+Generate a structured, compact meeting summary from an active transcript note with exact block-reference citations (`^block-N`), readable in under 1 minute. Adhere strictly to the transcribed statements without external interpretations or embellishments.
 
 ---
 
@@ -34,13 +34,11 @@ Structure the summary by topic/agenda item:
 
 ## 3. Frontmatter Template Handling
 
-Check the vault setting `vaultIngest.templates.meetingSummaryTemplate` (vault-relative path):
-
-1. **If template setting is configured**:
-   - Call `read_file path="<setting-path>"` to extract the YAML frontmatter block.
+1. **If the vault includes a meeting summary template note**:
+   - Read it with the host's file tools or `vault_cli.py note read` to extract the YAML frontmatter block.
    - Populate: `description`, `timestamp`, `related`, `moc`, `concepts`, `project`, `tags`.
 
-2. **If template setting is empty**, use the default schema:
+2. **Otherwise**, use the default schema:
 
 ```yaml
 ---

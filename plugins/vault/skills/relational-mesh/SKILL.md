@@ -1,10 +1,10 @@
 ---
 name: relational-mesh
-description: "Manage personal relationships, contact cards, touchpoint cadences, and meeting backlink mesh per ADR-0016. Explicit-only; invoke with /relational-mesh <person>."
+description: "Manage personal relationships, contact cards, touchpoint cadences, and meeting backlink mesh. Explicit-only; invoke with /relational-mesh <person>."
 disable-model-invocation: true
 ---
 
-# Relational Mesh Protocol (ADR-0016)
+# Relational Mesh Protocol
 
 Operational protocol for managing contacts, meeting rollups, cadences, and relational graph hygiene in `50_Personal/People/`.
 
@@ -12,7 +12,7 @@ Operational protocol for managing contacts, meeting rollups, cadences, and relat
 
 ## 1. Core Principles & Seam Architecture
 
-1. **Zero-Friction Invariant (ADR-0016):** The machine absorbs 100% of backlink indexing and interaction rollups. Never manually copy-paste meeting notes or timestamps into person markdown files.
+1. **Zero-Friction Invariant:** The machine absorbs 100% of backlink indexing and interaction rollups. Never manually copy-paste meeting notes or timestamps into person markdown files.
 2. **Single Source of Truth:** Interaction logs live where the interaction occurred (`40_Journal/` for daily encounters or `30_Academic Operations/` / `60_Projects/` for formal meetings).
 3. **Automated Cadence Alerts:** Cadences (`cadence: <N>`) are audited deterministically via `python3 .understory/scripts/horizon.py`.
 
@@ -43,7 +43,7 @@ summary: "Finalized simulation parameters for battery degradation model."
 When adding a new person to the vault:
 
 1. **Path:** `50_Personal/People/<Name>.md`.
-2. **Template:** Use `90_Meta/templates/person.md`.
+2. **Creation:** Create `50_Personal/People/<Name>.md` directly with the frontmatter schema below (no `person.md` template is bundled in `90_Meta/templates/`).
 3. **Frontmatter Invariants:**
    - `type: person`
    - `orbit`: `0` (Public/Parasocial), `1` (Functional/Advisory), `2` (Peer/Circle), `3` (Core/Domestic).

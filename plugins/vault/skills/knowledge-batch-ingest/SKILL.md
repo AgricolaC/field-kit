@@ -11,8 +11,6 @@ disable-model-invocation: true
 Integrate multiple notes and documents from a folder in one workflow.
 Token-efficient: shares entity lookups across files (search once, link many).
 
-FEATURE-2005, EPIC-020.
-
 ## Step 1: ASK THE USER
 
 Ask: "How would you like to handle this batch?"
@@ -25,10 +23,10 @@ Wait for the user's answer.
 
 ## Step 2: SCAN (deterministic, no LLM cost)
 
-Use `list_files` on the target folder. For each file:
+Use the host's file tools to list files in the target folder. For each file:
 
 1. Check file type (markdown, PDF, DOCX, XLSX, PPTX)
-2. For markdown: read frontmatter with `read_file` (first 20 lines only)
+2. For markdown: inspect frontmatter with the host's file tools or `vault_cli.py note read` (first 20 lines only)
 3. Check which properties are already set (topics, concepts, description, etc.)
 
 4. Detect duplicates: if a note with the same title already exists in the vault
@@ -41,19 +39,17 @@ Found {N} files in {folder}:
 - {B} Office documents
 - {C} already integrated (skipping)
 - {D} potential duplicates (will flag)
-
-Estimated cost: ~${N * 0.10}-${N * 0.15} (entity cache reduces redundant searches)
 ```
 
 ## Step 3: ANALYZE AND GROUP
 
 For each file that needs integration:
 
-1. Read the content (markdown: `read_file`, documents: `read_document`)
+1. Read the content (markdown: the host's file tools or `vault_cli.py note read`; documents: `vault_cli.py ingest` or the host's file tools)
 2. Identify entities (topics, concepts, persons)
-3. **Entity cache:** Before calling `semantic_search`, check the cache:
+3. **Entity cache:** Before calling `vault_search` (vault MCP tool) or `vault_cli.py search`, check the cache:
    - Cache hit: Reuse the previous search result (0 tokens)
-   - Cache miss: Run `semantic_search`, store result in cache
+   - Cache miss: Run `vault_search`, store result in cache
 4. Group files by their primary topic/cluster
 
 Present groups to the user (in group-review mode):
@@ -77,8 +73,8 @@ For each confirmed group:
 
 1. Create a checkpoint (for undo)
 2. For each file in the group:
-   - **PDF/Office:** Use `ingest_document` (attaches full text automatically)
-   - **Markdown:** Use `update_frontmatter` for properties, `write_file` only if body needs wikilinks
+   - **PDF/Office:** Stage with `vault_cli.py ingest` and author the note with `vault_cli.py note create`
+   - **Markdown:** Use `vault_cli.py note set` for frontmatter properties, and `vault_cli.py note create` or the host's file tools if the body needs wikilinks
 3. Create stub notes for genuinely new entities (same rules as ingest-deep single-note categorization: no dangling wikilinks)
 4. Report progress after each file
 
@@ -95,7 +91,7 @@ After all groups are processed:
 Batch ingest complete:
 - {N} files integrated
 - {M} stub notes created
-- {K} entities reused from cache (saved ~{K * 0.02} tokens)
+- {K} entities reused from cache
 - {G} groups, each with a checkpoint for undo
 
 Next: Run vault health check to verify graph integrity?
@@ -105,7 +101,7 @@ Next: Run vault health check to verify graph integrity?
 
 - In-memory only, not persisted between sessions
 - Key: normalized entity name (lowercase, trimmed)
-- Value: { path: string, exists: boolean } from semantic_search result
+- Value: { path: string, exists: boolean } from `vault_search` result
 - Invalidate entry when a stub note is created for that entity
 - Max 1000 entries (unlikely to exceed in one batch)
 
