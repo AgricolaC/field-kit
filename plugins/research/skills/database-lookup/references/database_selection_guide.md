@@ -87,7 +87,7 @@ Match the user's intent to the right database(s). Many queries benefit from hitt
 | Nucleotide sequences (European archive) | ENA | SRA, NCBI Gene |
 | Genome assemblies, raw reads (European) | ENA | SRA, Ensembl |
 | Cross-references from sequence accessions | ENA (xref) | NCBI Gene, UniProt |
-| Viral sequence datasets with NCBI Virus-style filters | `gget virus` deterministic layer | SRA, ENA, NCBI Protein |
+| Viral sequence datasets with NCBI Virus-style filters | Optional external tool `gget virus` (`pip install gget`) | SRA, ENA, NCBI Protein |
 | Genome annotations, tracks | UCSC Genome Browser | Ensembl |
 | 3D protein structures (experimental) | PDB (RCSB) | EMDB |
 | 3D protein structures (predicted) | AlphaFold DB | PDB |
@@ -106,7 +106,7 @@ Match the user's intent to the right database(s). Many queries benefit from hitt
 
 **Organism/species matters.** Most biology databases cover multiple organisms. If the user's query is about a specific organism, pass it explicitly — don't assume human. Common patterns: Ensembl uses `{species}` in the URL path (e.g. `homo_sapiens`), STRING/BioGRID/QuickGO use NCBI taxon IDs (`species=9606` for human, `10090` for mouse), UniProt uses `organism_id:9606` in search queries, KEGG uses organism codes (`hsa`, `mmu`). GTEx and Human Protein Atlas are human-only. Check the reference file for each database's specific parameter.
 
-**Viral sequence retrieval is high risk.** For NCBI Virus-style requests with filters such as host, geography, collection dates, sequence length, completeness, ambiguous bases, segment, lab passage, source database, or protein annotation, prefer the `gget` skill's `gget virus` deterministic retrieval layer over hand-assembling browser or API workflows. If you must use SRA/ENA/NCBI APIs directly, document which filters were enforced server-side and which were validated locally, then reconcile final accession counts.
+**Viral sequence retrieval is high risk.** For NCBI Virus-style requests with filters such as host, geography, collection dates, sequence length, completeness, ambiguous bases, segment, lab passage, source database, or protein annotation, use the optional external `gget` tool (`pip install gget`, not shipped in this repo) via `gget virus` when installed, rather than hand-assembling browser workflows. If you must use SRA/ENA/NCBI APIs directly, document which filters were enforced server-side and which were validated locally, then reconcile final accession counts.
 
 ### Disease & Clinical
 | User is asking about... | Primary database(s) | Also consider |

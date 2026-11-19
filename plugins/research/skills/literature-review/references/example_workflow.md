@@ -10,24 +10,23 @@ Complete workflow for a biomedical literature review:
 # 1. Create review document from template
 cp assets/review_template.md crispr_sickle_cell_review.md
 
-# 2. Start with parallel-web for broad academic search
-parallel-cli search "CRISPR Cas9 sickle cell disease gene therapy efficacy" \
-  -q "CRISPR" -q "sickle cell" -q "gene therapy" \
-  --json --max-results 10 --excerpt-max-chars-total 27000 \
-  --include-domains "scholar.google.com,arxiv.org,pubmed.ncbi.nlm.nih.gov,semanticscholar.org,biorxiv.org,nature.com,science.org,cell.com,pnas.org,nih.gov" \
-  -o sources/litreview_crispr_scd-academic.json
+# 2. Broad scholarly search via OpenAlex and Crossref (see research:paper-lookup)
+curl -sG "https://api.openalex.org/works" \
+  --data-urlencode "search=CRISPR Cas9 sickle cell disease gene therapy efficacy" \
+  --data-urlencode "per-page=25" \
+  -o sources/litreview_crispr_scd-openalex.json
 
-parallel-cli search "CRISPR sickle cell disease clinical trials treatment" \
-  -q "CRISPR" -q "sickle cell" \
-  --json --max-results 10 --excerpt-max-chars-total 27000 \
-  -o sources/litreview_crispr_scd-general.json
+curl -sG "https://api.crossref.org/works" \
+  --data-urlencode "query=CRISPR sickle cell disease clinical trials treatment" \
+  --data-urlencode "rows=25" \
+  -o sources/litreview_crispr_scd-crossref.json
 
-# 3. Search specialized databases using appropriate skills
-# - Use gget skill for PubMed, bioRxiv
-# - Use direct API access for arXiv, Semantic Scholar
-# - Export results in JSON format
+# 3. Search biomedical and preprint databases
+# - PubMed via NCBI E-utilities (or optional external tool gget: pip install gget)
+# - Direct API access for arXiv, Semantic Scholar, bioRxiv
+# - Export normalized records into combined_results.json
 
-# 4. Aggregate and process results (combine parallel-cli + database results)
+# 4. Aggregate and process results (run from the literature-review skill directory)
 python scripts/search_databases.py combined_results.json \
   --deduplicate \
   --rank citations \
@@ -38,7 +37,7 @@ python scripts/search_databases.py combined_results.json \
   --summary
 
 # 5. Screen results and extract data
-# - Use parallel-cli extract to fetch full content from promising URLs
+# - Fetch full text from promising open-access URLs / PMCIDs using host web fetch
 # - Manually screen titles, abstracts, full texts
 # - Extract key data into the review document
 # - Organize by themes

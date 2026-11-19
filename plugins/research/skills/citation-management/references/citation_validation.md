@@ -755,25 +755,27 @@ title = {Study of H\textsubscript{2}O}  % H₂O
 
 1. **Identify the missing fields** by scanning the BibTeX entry for empty or absent `volume`, `pages`, `number`, `doi` fields.
 
-2. **Search for the missing metadata using web search** (parallel-web skill):
+2. **Search for the missing metadata via CrossRef or web search** (see [`research:paper-lookup`](../../paper-lookup/SKILL.md)):
    ```bash
-   # Search by author + title to find complete citation info
-   parallel-cli search "AUTHOR_NAME PAPER_TITLE JOURNAL volume pages DOI" \
-     --json --max-results 10 \
+   # Search CrossRef by author + title to find complete citation info
+   curl -sG "https://api.crossref.org/works" \
+     --data-urlencode "query.bibliographic=AUTHOR_NAME PAPER_TITLE JOURNAL" \
+     --data-urlencode "rows=5" \
      -o sources/search_citation_CITATIONKEY.json
    ```
 
-3. **If DOI is known, extract from DOI resolver page**:
+3. **If DOI is known, resolve metadata from the DOI resolver**:
    ```bash
-   parallel-cli extract "https://doi.org/DOI_HERE" --json \
-     --objective "extract volume, issue number, page range, publication date" \
+   curl -sL -H "Accept: application/vnd.citationstyles.csl+json" \
+     "https://doi.org/DOI_HERE" \
      -o sources/extract_doi_CITATIONKEY.json
    ```
 
-4. **If DOI is unknown, search for it**:
+4. **If DOI is unknown, query OpenAlex**:
    ```bash
-   parallel-cli search "AUTHOR_NAME PAPER_TITLE JOURNAL_NAME DOI" \
-     --json --max-results 10 \
+   curl -sG "https://api.openalex.org/works" \
+     --data-urlencode "search=AUTHOR_NAME PAPER_TITLE JOURNAL_NAME" \
+     --data-urlencode "per-page=5" \
      -o sources/search_find_doi_CITATIONKEY.json
    ```
 

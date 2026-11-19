@@ -33,17 +33,19 @@ Chunked, compressed, N-dimensional array storage format designed for parallel I/
 
 ```python
 import zarr
+from zarr.storage import LocalStore
+from zarr.codecs import BloscCodec, BloscShuffle
 import numpy as np
 
 # 1. Create chunked, compressed array
-store = zarr.DirectoryStore("data/experiment.zarr")
+store = LocalStore("data/experiment.zarr")
 root = zarr.group(store=store)
-data = root.create_dataset(
+data = root.create_array(
     "sensor_readings",
     shape=(10000, 512, 512),
     chunks=(100, 256, 256),
     dtype="float32",
-    compressor=zarr.Blosc(cname="zstd", clevel=5, shuffle=zarr.Blosc.BITSHUFFLE)
+    compressors=BloscCodec(cname="zstd", clevel=5, shuffle=BloscShuffle.bitshuffle)
 )
 
 # 2. Append or write slices
@@ -53,7 +55,7 @@ data[0:100, :, :] = np.random.randn(100, 512, 512).astype("float32")
 zarr.consolidate_metadata(store)
 
 # 4. Fast read with consolidated metadata
-root_read = zarr.open_consolidated("data/experiment.zarr", mode="r")
+root_read = zarr.open_group("data/experiment.zarr", mode="r")
 sample = root_read["sensor_readings"][0, :10, :10]
 ```
 
@@ -63,7 +65,7 @@ sample = root_read["sensor_readings"][0, :10, :10]
 
 - [`references/api_reference.md`](references/api_reference.md) — Array creation, slicing, groups, and attributes.
 - [`references/chunking_and_compression.md`](references/chunking_and_compression.md) — Chunk geometry optimization, Blosc/zstd compressor selection, sharding.
-- [`references/storage_backends.md`](references/storage_backends.md) — DirectoryStore, ZipStore, S3/fsspec integration, and consolidated metadata.
+- [`references/storage_backends.md`](references/storage_backends.md): LocalStore, ZipStore, S3/fsspec integration, and consolidated metadata.
 - [`references/performance_and_patterns.md`](references/performance_and_patterns.md) — Parallel writes, thread safety, and cache tuning.
 - [`references/integration.md`](references/integration.md) — Interoperability with Dask, Xarray, and PyTorch dataloaders.
 - [`references/v3_migration.md`](references/v3_migration.md) — Zarr V3 specification changes, migration guide, and compatibility shims.

@@ -6,7 +6,7 @@ Machine-readable ledger: `assets/source_ledger.csv`.
 
 ## Search boundary
 
-Research used `parallel-cli` search against official or primary domains with focused queries for:
+Research used the external `parallel-cli` tool (not shipped in this repo) to search official or primary domains with focused queries for:
 
 - NIH rigor, reproducibility, and the 2026 replication initiative;
 - Cochrane PICO and the original well-built clinical-question article;

@@ -7,14 +7,17 @@ citation style guide. See also `database_strategies.md` and `citation_styles.md`
 
 ### PubMed / PubMed Central
 
-Access via `gget` skill:
+Access via [`research:paper-lookup`](../../paper-lookup/SKILL.md) (NCBI E-utilities) or optional external tool `gget` (`pip install gget`, not shipped in this repo):
 ```bash
-# Search PubMed
-gget search pubmed "CRISPR gene editing" -l 100
+# Search PubMed via NCBI E-utilities
+curl -sG "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi" \
+  --data-urlencode "db=pubmed" \
+  --data-urlencode 'term="CRISPR"[Title] AND "gene editing"[Title/Abstract]' \
+  --data-urlencode "retmax=100" \
+  --data-urlencode "retmode=json"
 
-# Search with filters
-# Use PubMed Advanced Search Builder to construct complex queries
-# Then execute via gget or direct Entrez API
+# Or with optional external gget (pip install gget):
+# gget search pubmed "CRISPR gene editing" -l 100
 ```
 
 **Search tips**:
@@ -26,9 +29,10 @@ gget search pubmed "CRISPR gene editing" -l 100
 
 ### bioRxiv / medRxiv
 
-Access via `gget` skill:
+Access via the bioRxiv REST API (`https://api.biorxiv.org/details/biorxiv/...`) or optional external tool `gget` (`pip install gget`):
 ```bash
-gget search biorxiv "CRISPR sickle cell" -l 50
+# Optional external gget (pip install gget):
+# gget search biorxiv "CRISPR sickle cell" -l 50
 ```
 
 **Important considerations**:
@@ -62,35 +66,34 @@ Access via direct API (requires API key, or use free tier):
 
 ### Specialized Biomedical Databases
 
-Use appropriate skills:
-- **ChEMBL**: `bioservices` skill for chemical bioactivity
-- **UniProt**: `gget` or `bioservices` skill for protein information
-- **KEGG**: `bioservices` skill for pathways and genes
-- **COSMIC**: `gget` skill for cancer mutations
-- **AlphaFold**: `gget alphafold` for protein structures
-- **PDB**: `gget` or direct API for experimental structures
+Use [`research:database-lookup`](../../database-lookup/SKILL.md) for direct REST API queries (or optional external Python packages `gget` via `pip install gget` and `bioservices` via `pip install bioservices`, not shipped in this repo):
+- **ChEMBL**: ChEMBL REST API (or optional `bioservices`) for chemical bioactivity
+- **UniProt**: UniProt REST API (or optional `gget` / `bioservices`) for protein information
+- **KEGG**: KEGG REST API (or optional `bioservices`) for pathways and genes
+- **COSMIC**: COSMIC downloads (or optional `gget cosmic`) for cancer mutations
+- **AlphaFold**: AlphaFold DB API (or optional `gget alphafold`) for protein structures
+- **PDB**: RCSB PDB REST API for experimental structures
 
 ### Citation Chaining
 
 Expand search via citation networks:
 
 1. **Forward citations** (papers citing key papers):
-   - Use `parallel-cli search` to find papers citing a specific work:
+   - Query OpenAlex (`filter=cites:<openalex_work_id>`) or Semantic Scholar (`/citations`) via [`research:paper-lookup`](../../paper-lookup/SKILL.md):
      ```bash
-     parallel-cli search "papers citing [Author et al. Year] [paper title]" \
-       -q "citing" -q "[key author]" \
-       --json --max-results 10 --excerpt-max-chars-total 27000 \
-       --include-domains "scholar.google.com,semanticscholar.org,arxiv.org,pubmed.ncbi.nlm.nih.gov" \
+     curl -sG "https://api.openalex.org/works" \
+       --data-urlencode "filter=cites:W2741809807" \
+       --data-urlencode "per-page=25" \
        -o sources/litreview_forward_citations.json
      ```
    - Use Google Scholar "Cited by"
-   - Use Semantic Scholar or OpenAlex APIs
    - Identifies newer research building on seminal work
 
 2. **Backward citations** (references from key papers):
-   - Use `parallel-cli extract` to fetch full text of key papers and extract their reference lists:
+   - Query Crossref (`/works/<doi>`) or OpenAlex `referenced_works` via [`research:paper-lookup`](../../paper-lookup/SKILL.md) and fetch full text with the host's web fetch tool:
      ```bash
-     parallel-cli extract "https://doi.org/10.xxxx/yyyy" --json
+     curl -s "https://api.crossref.org/works/10.xxxx/yyyy" \
+       -o sources/litreview_backward_refs.json
      ```
    - Extract references from included papers
    - Identify highly cited foundational work

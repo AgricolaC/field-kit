@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Systematic literature review following PRISMA methodology — seven phases from scoping to verified output.
 
-> Grafted from K-Dense scientific-agent-skills `literature-review` v1.10. Stripped: `parallel-cli` dependency, `scientific-schematics` mandatory figure requirement, `brand-guidelines`/`internal-comms` BYOK integrations, K-Dense attribution footer. Preserved: 7-phase methodology, PRISMA guidance, citation style references, verification tooling. Bundled scripts in `scripts/`.
+> Grafted from K-Dense scientific-agent-skills `literature-review` v1.10. Stripped: external `parallel-cli` dependency (not shipped), `scientific-schematics` mandatory figure requirement, `brand-guidelines`/`internal-comms` BYOK integrations, K-Dense attribution footer. Preserved: 7-phase methodology, PRISMA guidance, citation style references, verification tooling. Bundled scripts in `scripts/`.
 
 ---
 

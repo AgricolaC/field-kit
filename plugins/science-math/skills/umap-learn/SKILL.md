@@ -39,8 +39,9 @@ Manifold learning and non-linear dimensionality reduction framework preserving b
 import umap
 from sklearn.preprocessing import StandardScaler
 
-# 1. Scale input features
-X_scaled = StandardScaler().fit_transform(X)
+# 1. Fit scaler on training features only
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
 
 # 2. Fit UMAP manifold model with fixed seed
 reducer = umap.UMAP(
@@ -52,8 +53,8 @@ reducer = umap.UMAP(
 )
 embedding = reducer.fit_transform(X_scaled)
 
-# 3. Project new unseen test samples into same manifold
-test_embedding = reducer.transform(StandardScaler().fit_transform(X_test))
+# 3. Project new unseen test samples using the training scaler
+test_embedding = reducer.transform(scaler.transform(X_test))
 ```
 
 ---

@@ -28,7 +28,7 @@ Probabilistic programming framework for Bayesian statistical modeling, hierarchi
    - Bulk and Tail Effective Sample Size $\text{ESS} > 400$ ($> 100$ per chain).
    - Zero divergent transitions. Any divergence requires reparameterization (e.g. non-centered parameterization) or increasing `target_accept` ($\ge 0.95$).
 3. **Posterior Predictive Validation**: Simulate from the posterior (`pm.sample_posterior_predictive()`) to confirm the model reproduces the observed distribution features.
-4. **Model Comparison**: Compare models using leave-one-out cross-validation (`az.compare(..., ic="loo")`). Never select models purely based on in-sample log-likelihood.
+4. **Model Comparison**: Compare models using leave-one-out cross-validation (`az.compare(...)`, which compares models on PSIS-LOO ELPD in ArviZ 1.x). Never select models purely based on in-sample log-likelihood.
 
 ---
 

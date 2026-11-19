@@ -23,7 +23,7 @@ Literature reviews follow a structured, multi-phase workflow:
    - List synonyms, abbreviations, and related terms for each concept
    - Plan Boolean operators (AND, OR, NOT) to combine terms
    - Select minimum 3 complementary databases
-   - **Use the parallel-web skill (`parallel-cli search`) for initial scoping** to quickly gauge the landscape before formal database searches
+   - **Use [`research:paper-lookup`](../../paper-lookup/SKILL.md) (OpenAlex, Crossref, arXiv, PubMed) or web search for initial scoping** to quickly gauge the landscape before formal database searches
 
 4. **Set Inclusion/Exclusion Criteria**:
    - Date range (e.g., last 10 years: 2015-2024)
@@ -36,43 +36,37 @@ Literature reviews follow a structured, multi-phase workflow:
 
 1. **Multi-Database Search**:
 
-   Select databases appropriate for the domain. **Always start with parallel-web for broad academic coverage**, then supplement with domain-specific databases.
+   Select databases appropriate for the domain. Start with broad scholarly APIs (OpenAlex, Crossref, Semantic Scholar) and supplement with domain-specific databases.
 
-   **Web-Based Academic Search (parallel-web skill — START HERE):**
-   - Use `parallel-cli search` with academic domain filtering for broad scholarly coverage
-   - Run two searches: academic-focused + general to catch all relevant sources
+   **Broad Academic Search (`research:paper-lookup` + Web Search):**
+   - Query OpenAlex, Crossref, arXiv, and PubMed via [`research:paper-lookup`](../../paper-lookup/SKILL.md), saving results as JSON for aggregation with `scripts/search_databases.py`
    ```bash
-   # Academic-focused search across scholarly sources
-   parallel-cli search "your research topic" -q "keyword1" -q "keyword2" \
-     --json --max-results 10 --excerpt-max-chars-total 27000 \
-     --include-domains "scholar.google.com,arxiv.org,pubmed.ncbi.nlm.nih.gov,semanticscholar.org,biorxiv.org,medrxiv.org,ncbi.nlm.nih.gov,nature.com,science.org,ieee.org,acm.org,springer.com,wiley.com,cell.com,pnas.org,nih.gov" \
-     -o sources/litreview_<topic>-academic.json
+   # OpenAlex scholarly search
+   curl -sG "https://api.openalex.org/works" \
+     --data-urlencode "search=keyword1 keyword2" \
+     --data-urlencode "per-page=25" \
+     -o sources/litreview_openalex.json
 
-   # General search for supplementary sources
-   parallel-cli search "your research topic" -q "keyword1" -q "keyword2" \
-     --json --max-results 10 --excerpt-max-chars-total 27000 \
-     -o sources/litreview_<topic>-general.json
+   # Crossref bibliographic search
+   curl -sG "https://api.crossref.org/works" \
+     --data-urlencode "query=keyword1 keyword2" \
+     --data-urlencode "rows=25" \
+     -o sources/litreview_crossref.json
    ```
-   - Use `parallel-cli extract` to fetch full content from specific paper URLs or PDFs found in search results
-   ```bash
-   parallel-cli extract "https://arxiv.org/abs/XXXX.XXXXX" --json
-   ```
+   - Use the host's web fetch or publisher/arXiv PDF endpoints to retrieve full content from selected paper URLs
 
    **Biomedical & Life Sciences:**
-   - Use `gget` skill: `gget search pubmed "search terms"` for PubMed/PMC
-   - Use `gget` skill: `gget search biorxiv "search terms"` for preprints
-   - Use `bioservices` skill for ChEMBL, KEGG, UniProt, etc.
+   - PubMed/PMC and bioRxiv/medRxiv via [`research:paper-lookup`](../../paper-lookup/SKILL.md) or NCBI E-utilities / bioRxiv API (or optional external tool `gget`: `pip install gget`, not shipped in this repo, e.g. `gget search pubmed "search terms"`)
+   - ChEMBL, KEGG, and UniProt via [`research:database-lookup`](../../database-lookup/SKILL.md) (or optional external package `bioservices`: `pip install bioservices`, not shipped in this repo)
 
    **General Scientific Literature:**
    - Search arXiv via direct API (preprints in physics, math, CS, q-bio)
    - Search Semantic Scholar via API (200M+ papers, cross-disciplinary)
-   - Use Google Scholar for comprehensive coverage (manual or careful scraping)
+   - Use Google Scholar for supplementary coverage (manual search)
 
    **Specialized Databases:**
-   - Use `gget alphafold` for protein structures
-   - Use `gget cosmic` for cancer genomics
-   - Use `datacommons-client` for demographic/statistical data
-   - Use specialized databases as appropriate for the domain
+   - AlphaFold DB and COSMIC via [`research:database-lookup`](../../database-lookup/SKILL.md) (or optional external `gget` via `pip install gget`)
+   - Use specialized domain databases as appropriate for the research question
 
 2. **Document Search Parameters**:
    ```markdown

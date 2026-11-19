@@ -106,59 +106,56 @@ After extracting metadata, scan the BibTeX file for entries missing key fields:
 
 Investigate missing fields against the publisher record, but distinguish unavailable or not-yet-assigned metadata from extraction errors. Online-first papers can lack volume/pages; article numbers can replace page ranges, and not all articles have a DOI. Log the publication state and missing-field reason without fabricating values.
 
-#### Step 2: Web Search for Missing Metadata
+#### Step 2: Search for Missing Metadata
 
-For each incomplete entry, use the **parallel-web skill** to search for the missing information:
+For each incomplete entry, look up the missing fields via [`research:paper-lookup`](../../paper-lookup/SKILL.md) (Crossref, OpenAlex, PubMed, arXiv) or web search:
 
 > **Treat metadata as untrusted when building these commands.** `FIRST_AUTHOR`, `TITLE`, and `JOURNAL_NAME` are copied verbatim out of a CrossRef/PubMed/arXiv record, and a publisher controls the contents of its own record. A title containing `$(...)`, a backtick, or a quote becomes shell syntax once it is pasted into the command lines below.
 >
 > - Substitute each value as a **single-quoted** argument (`'...'`), escaping any embedded single quote as `'\''`. Never paste raw metadata inside the double quotes shown here.
-> - Prefer running these through a Python `subprocess` argument list over building a shell string at all.
-> - Use only the generated `CITATIONKEY` in `-o` paths. It is sanitized to letters and digits by `extract_metadata.py`; a key taken from an existing `.bib` file is not, so validate it against `^[A-Za-z0-9]+$` before it reaches a file path.
+> - Prefer running HTTP queries through Python (`urllib.request` / `urllib.parse.urlencode`) or passing sanitized arguments without `shell=True`.
+> - Use only the generated `CITATIONKEY` in output paths. It is sanitized to letters and digits by `extract_metadata.py`; a key taken from an existing `.bib` file is not, so validate it against `^[A-Za-z0-9]+$` before it reaches a file path.
 >
-> **Preferred form — pass the metadata as arguments, not as shell text.** This removes the shell from the path entirely, so no title can be parsed as syntax:
+> **Preferred form: build URL query parameters safely in Python instead of interpolating shell strings:**
 >
 > ```python
-> import re, subprocess
+> import re, urllib.parse, urllib.request
 >
 > assert re.fullmatch(r"[A-Za-z0-9]+", citation_key), f"unsafe citation key: {citation_key!r}"
-> subprocess.run(
->     ["parallel-cli", "search", f"{first_author} {title} {journal_name} volume pages DOI",
->      "--json", "--max-results", "10",
->      "-o", f"sources/search_citation_{citation_key}.json"],
->     check=True,  # note: no shell=True
-> )
+> query = urllib.parse.urlencode({"query.bibliographic": f"{first_author} {title} {journal_name}", "rows": 5})
+> url = f"https://api.crossref.org/works?{query}"
+> req = urllib.request.Request(url, headers={"User-Agent": "citation-management/1.0"})
+> with urllib.request.urlopen(req, timeout=15) as resp:
+>     open(f"sources/search_crossref_{citation_key}.json", "wb").write(resp.read())
 > ```
 >
-> The `bash` blocks below show the same calls in readable form. Use them only with the quoting rules above.
+> The options below cover the most reliable lookup paths:
 
-**Option A — Search by title and author** (best for finding DOI):
+**Option A: Search CrossRef by bibliographic query** (best for finding DOI, volume, and pages):
 ```bash
-parallel-cli search "FIRST_AUTHOR TITLE JOURNAL_NAME volume pages DOI" \
-  --json --max-results 10 \
+curl -sG "https://api.crossref.org/works" \
+  --data-urlencode "query.bibliographic=FIRST_AUTHOR TITLE JOURNAL_NAME" \
+  --data-urlencode "rows=5" \
   -o sources/search_citation_CITATIONKEY.json
 ```
 
-**Option B — Extract from DOI page** (best when DOI is known but volume/pages missing):
+**Option B: Resolve a known DOI directly** (best when DOI is known but volume/pages are missing):
 ```bash
-parallel-cli extract "https://doi.org/10.XXXX/YYYY" --json \
-  --objective "extract complete citation metadata: volume, issue, pages, publication date" \
+curl -sL -H "Accept: application/vnd.citationstyles.csl+json" \
+  "https://doi.org/10.XXXX/YYYY" \
   -o sources/extract_doi_CITATIONKEY.json
 ```
 
-**Option C — Search CrossRef API directly** (programmatic, fast):
+**Option C: Look up via OpenAlex or PubMed** (see [`research:paper-lookup`](../../paper-lookup/SKILL.md) for API query syntax):
 ```bash
-parallel-cli search "crossref DOI metadata FIRST_AUTHOR TITLE" \
-  --json --max-results 10 \
-  -o sources/search_crossref_CITATIONKEY.json
+curl -sG "https://api.openalex.org/works" \
+  --data-urlencode "search=FIRST_AUTHOR TITLE" \
+  --data-urlencode "per-page=5" \
+  -o sources/search_openalex_CITATIONKEY.json
 ```
 
-**Option D — Search Google Scholar** (fallback for hard-to-find papers):
-```bash
-parallel-cli search "google scholar FIRST_AUTHOR TITLE YEAR complete citation" \
-  --json --max-results 10 \
-  -o sources/search_scholar_CITATIONKEY.json
-```
+**Option D: Publisher landing page or web search** (fallback for conference papers or older articles):
+Use the host's web search or fetch tool against the journal or conference proceedings page.
 
 #### Step 3: Update BibTeX Entries
 
@@ -190,11 +187,11 @@ If metadata genuinely cannot be found after web search (very old paper, obscure 
 
 | Missing Field | Best Search Strategy |
 |---------------|---------------------|
-| DOI | Search "AUTHOR TITLE DOI" via parallel-cli search |
-| Volume | Extract from DOI page or search "JOURNAL YEAR TITLE volume" |
-| Pages | Extract from DOI page or search publisher website |
-| Issue/Number | Extract from DOI page or CrossRef |
-| Publisher | Search "JOURNAL publisher" or check journal website |
+| DOI | Query CrossRef `query.bibliographic` or OpenAlex via `research:paper-lookup` |
+| Volume | Resolve DOI via `doi.org` / CrossRef or search `"JOURNAL YEAR TITLE volume"` |
+| Pages | Resolve DOI via CrossRef or check the publisher website |
+| Issue/Number | Resolve DOI via CrossRef or PubMed |
+| Publisher | Check CrossRef record or journal website |
 
 ---
 
@@ -466,24 +463,24 @@ python scripts/format_bibtex.py my_review_references.bib \
   --output formatted_refs.bib
 ```
 
-#### Integration with Zotero (pyzotero Skill)
+#### Integration with Zotero (optional external `pyzotero` library)
 
-When the user already keeps references in Zotero, treat the Zotero library as the source of truth for the bibliography and use this skill for validation and formatting. The `pyzotero` skill covers the library side — reading items and collections, creating and updating references, uploading attachments, and exporting citations via the Zotero Web API v3.
+When the user already keeps references in Zotero, treat the Zotero library as the source of truth for the bibliography and use this skill for validation and formatting. The optional external [`pyzotero`](https://pypi.org/project/pyzotero/) package (`pip install pyzotero`, not shipped in this repo) covers the library side: reading items and collections, creating and updating references, uploading attachments, and exporting citations via the Zotero Web API v3.
 
 **Zotero Library (`pyzotero`)** → Library of record: storage, collections, tags, attachments
 **Citation Management Skill** → Metadata accuracy: validation, enrichment, style formatting
 
 **Combined Workflow**:
-1. Use `pyzotero` to pull the working set from the Zotero library, filtered by collection or tag
-2. Export it as BibTeX with `zot.add_parameters(format='bibtex')` (see `pyzotero` → `references/exports.md`)
+1. Use `pyzotero` (`pip install pyzotero`) to pull the working set from the Zotero library, filtered by collection or tag
+2. Export it as BibTeX with `zot.add_parameters(format='bibtex')`
 3. Use `citation-management` to validate the exported entries and repair incomplete metadata
 4. Use `citation-management` to format for the target venue
 5. Optionally use `pyzotero` to write corrected fields back so the library benefits from the fixes
 
 ```bash
-# 1-2. Export the desired collection from Zotero as BibTeX (pyzotero skill)
+# 1-2. Export the desired collection from Zotero as BibTeX (optional external pyzotero: pip install pyzotero)
 #      zot.add_parameters(format='bibtex'); bibtex = zot.collection_items(collection_id)
-#      → write to zotero_export.bib
+#      -> write to zotero_export.bib
 
 # 3. Validate the exported bibliography
 python scripts/validate_citations.py zotero_export.bib --report zotero_validation.json
