@@ -186,18 +186,18 @@ python scripts/slides_to_pdf.py slides/*.png -o presentation.pdf
 - General scientific talks
 - Pitch presentations
 
-#### PowerPoint via PPTX Skill
+#### PowerPoint via python-pptx
 
 **Best for**: Editable slides, custom designs, template-based workflows
 
-**Reference**: See `skills/pptx/SKILL.md` for complete documentation
+**Reference**: `assets/powerpoint_design_guide.md` and the python-pptx documentation (no PPTX skill ships with field-kit)
 
 Use Nano Banana Pro with `--visual-only` to generate images, then build PPTX with text.
 
 **Key Resources**:
 - `assets/powerpoint_design_guide.md`: Complete PowerPoint design guide
-- PPTX skill's `SKILL.md`: Programmatic creation with PptxGenJS, plus template editing
-- PPTX skill's scripts: `thumbnail.py`, `add_slide.py`, `clean.py`, `office/validate.py`
+- `python-pptx` for programmatic creation and template editing
+- `scripts/validate_presentation.py` and `scripts/pdf_to_images.py` (after a LibreOffice PDF export) for checks and previews
 
 **Workflow**:
 1. Generate visuals with `generate_slide_image.py --visual-only`

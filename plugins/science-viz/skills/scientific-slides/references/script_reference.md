@@ -1,8 +1,8 @@
 # Bundled Script Reference
 
 Arguments, options, and usage for `generate_slide_image.py`, `slides_to_pdf.py`,
-`validate_presentation.py`, and `pdf_to_images.py`, plus the pptx-skill scripts and
-external tools this skill relies on.
+`validate_presentation.py`, and `pdf_to_images.py`, plus the external tools this
+skill relies on.
 
 ## Nano Banana Pro Script Reference
 
@@ -124,14 +124,6 @@ python scripts/pdf_to_images.py presentation.pdf output/slide --dpi 150
 # Adjustable DPI
 # Page range selection
 ```
-
-### PPTX Skill Scripts
-
-From `skills/pptx/scripts/`:
-- `thumbnail.py`: Create thumbnail grids
-- `rearrange.py`: Duplicate and reorder slides
-- `inventory.py`: Extract text content
-- `replace.py`: Update text programmatically
 
 ### External Tools
 

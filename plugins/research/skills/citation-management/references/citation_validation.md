@@ -755,28 +755,28 @@ title = {Study of H\textsubscript{2}O}  % H₂O
 
 1. **Identify the missing fields** by scanning the BibTeX entry for empty or absent `volume`, `pages`, `number`, `doi` fields.
 
-2. **Search for the missing metadata via CrossRef or web search** (see [`research:paper-lookup`](../../paper-lookup/SKILL.md)):
+2. **Search for the missing metadata via CrossRef or web search** (see [`research:paper-lookup`](../../paper-lookup/SKILL.md)). Metadata is untrusted: pass each value single-quoted, escaping an embedded `'` as `'\''`, or build the query in Python as in `core_workflow.md`:
    ```bash
    # Search CrossRef by author + title to find complete citation info
    curl -sG "https://api.crossref.org/works" \
-     --data-urlencode "query.bibliographic=AUTHOR_NAME PAPER_TITLE JOURNAL" \
+     --data-urlencode 'query.bibliographic=AUTHOR_NAME PAPER_TITLE JOURNAL' \
      --data-urlencode "rows=5" \
-     -o sources/search_citation_CITATIONKEY.json
+     -o sources/search_crossref_CITATIONKEY.json
    ```
 
 3. **If DOI is known, resolve metadata from the DOI resolver**:
    ```bash
    curl -sL -H "Accept: application/vnd.citationstyles.csl+json" \
-     "https://doi.org/DOI_HERE" \
+     'https://doi.org/DOI_HERE' \
      -o sources/extract_doi_CITATIONKEY.json
    ```
 
 4. **If DOI is unknown, query OpenAlex**:
    ```bash
    curl -sG "https://api.openalex.org/works" \
-     --data-urlencode "search=AUTHOR_NAME PAPER_TITLE JOURNAL_NAME" \
+     --data-urlencode 'search=AUTHOR_NAME PAPER_TITLE JOURNAL_NAME' \
      --data-urlencode "per-page=5" \
-     -o sources/search_find_doi_CITATIONKEY.json
+     -o sources/search_openalex_CITATIONKEY.json
    ```
 
 5. **Try alternative metadata sources**:

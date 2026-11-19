@@ -11,19 +11,10 @@ Hardening web applications, PWAs, and hybrid clients against Cross-Site Scriptin
 
 Send a restrictive HTTP `Content-Security-Policy` response header preventing unauthorized script injection and asset exfiltration (note that `frame-ancestors` only works as an HTTP header and is ignored in `<meta>` tags). Use per-response nonces with `'strict-dynamic'` rather than allowlisting an entire CDN origin, or pin exact versioned script URLs with Subresource Integrity (SRI):
 
+Send it as a single header line; do not fold it across lines:
+
 ```http
-Content-Security-Policy:
-  default-src 'self';
-  script-src 'nonce-<random-base64>' 'strict-dynamic';
-  style-src 'self' https://fonts.googleapis.com;
-  font-src 'self' https://fonts.gstatic.com;
-  img-src 'self' data: https:;
-  connect-src 'self' https://api.revenuecat.com https://api.stripe.com;
-  media-src 'self' blob: data:;
-  object-src 'none';
-  frame-ancestors 'none';
-  base-uri 'self';
-  form-action 'self';
+Content-Security-Policy: default-src 'self'; script-src 'nonce-<random-base64>' 'strict-dynamic'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.revenuecat.com https://api.stripe.com; media-src 'self' blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 ```
 
 ## 2. XSS Prevention & Safe DOM Insertion

@@ -35,7 +35,7 @@ Schema: `Context-Description.ext`
 2. Read the file content or enclosing note context.
 3. Infer the canonical standard name.
 4. Present proposed name to user.
-5. Upon confirmation, rename the file with the host's file tools, search Markdown notes for `[[old-name` and `![[old-name`, and update all matching references.
+5. Upon confirmation, rename the file with the host's file tools, search Markdown notes for every link to the full old filename with its extension (`old-name.pdf`), whether it is a wikilink or embed (`[[old-name.pdf]]`, `![[old-name.pdf]]`, `[[Folder/old-name.pdf]]`) or a Markdown link (`](old-name.pdf)` or a path ending in it), and update all matching references.
 
 ### Batch Renaming
 1. User requests batch renaming across the attachments folder.
@@ -45,12 +45,12 @@ Schema: `Context-Description.ext`
    - If PDF/doc: extract author, year, title metadata from document header.
    - If image: derive descriptive label from visual context.
 4. Present old-to-new proposal table.
-5. Upon user confirmation, execute the batch renames with the host's file tools, search Markdown notes for `[[old-name` and `![[old-name`, and update all matching references.
+5. Upon user confirmation, execute the batch renames with the host's file tools, search Markdown notes for every link to the full old filename with its extension (`old-name.pdf`), whether it is a wikilink or embed (`[[old-name.pdf]]`, `![[old-name.pdf]]`, `[[Folder/old-name.pdf]]`) or a Markdown link (`](old-name.pdf)` or a path ending in it), and update all matching references.
 
 ---
 
 ## 3. Invariants & Rules
 
 1. **User Gate**: Always present the proposal table and obtain confirmation before mutating filenames.
-2. **Link Preservation**: Search for `[[old-name` and `![[old-name` and update every matching Wikilink or embed whenever an attachment is renamed so links in notes remain unbroken.
+2. **Link Preservation**: Search for every link to the full old filename with its extension (wikilinks, embeds, folder-prefixed links and Markdown links) and update each one whenever an attachment is renamed so links in notes remain unbroken.
 3. **Character Sanitization**: Disallow invalid filename characters (`?`, `!`, `/`, `\`, `*`, `"`, `<`, `>`). Replace spaces with hyphens.

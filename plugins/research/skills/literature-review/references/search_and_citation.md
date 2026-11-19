@@ -28,7 +28,8 @@ curl -sG "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi" \
 
 Access via the bioRxiv REST API (`https://api.biorxiv.org/details/biorxiv/...`):
 ```bash
-# Fetch bioRxiv preprints by date window (JSON)
+# Fetch bioRxiv preprints by date window (JSON). The API has no keyword search:
+# filter the results locally, or search Europe PMC / OpenAlex by topic.
 curl -s "https://api.biorxiv.org/details/biorxiv/2024-01-01/2024-12-31/0"
 ```
 

@@ -22,9 +22,10 @@ curl -sG "https://api.crossref.org/works" \
   -o sources/litreview_crispr_scd-crossref.json
 
 # 3. Search biomedical and preprint databases
-# - PubMed via NCBI E-utilities (or optional external tool gget: pip install gget)
+# - PubMed via NCBI E-utilities (research:paper-lookup)
 # - Direct API access for arXiv, Semantic Scholar, bioRxiv
-# - Export normalized records into combined_results.json
+# - Export normalized records into combined_results.json (schema: see core_workflow.md, step 3;
+#   doi "" when null, year as a string, source and citations on every record)
 
 # 4. Aggregate and process results (run from the literature-review skill directory)
 python scripts/search_databases.py combined_results.json \

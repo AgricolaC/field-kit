@@ -7,14 +7,14 @@ This document provides comprehensive guidance for searching multiple literature 
 ### Biomedical & Life Sciences
 
 #### PubMed / PubMed Central
-- **Access**: `research:paper-lookup` (NCBI E-utilities), WebFetch, or optional external `gget` (`pip install gget`, not shipped)
+- **Access**: `research:paper-lookup` (NCBI E-utilities) or WebFetch
 - **Coverage**: 35M+ citations in biomedical literature
 - **Best for**: Clinical studies, biomedical research, genetics, molecular biology
 - **Search tips**: Use MeSH terms, Boolean operators (AND, OR, NOT), field tags [Title], [Author]
 - **Example**: `"CRISPR"[Title] AND "gene editing"[Title/Abstract] AND 2020:2024[Publication Date]`
 
 #### bioRxiv / medRxiv
-- **Access**: bioRxiv/medRxiv REST API (`api.biorxiv.org`) or optional external `gget` (`pip install gget`, not shipped)
+- **Access**: bioRxiv/medRxiv REST API (`api.biorxiv.org`; no keyword search, so filter results locally or search Europe PMC or OpenAlex)
 - **Coverage**: Preprints in biology and medicine
 - **Best for**: Latest unpublished research, cutting-edge findings
 - **Note**: Not peer-reviewed; verify findings with caution
@@ -415,10 +415,9 @@ Many databases suggest related articles:
 # Example workflow using shipped research skills and direct APIs
 
 # 1. Search PubMed via NCBI E-utilities (see research:paper-lookup)
-#    or optional external tool gget (pip install gget)
 search_term = "CRISPR AND sickle cell disease"
 
-# 2. Search bioRxiv via api.biorxiv.org (or optional external gget)
+# 2. Search bioRxiv via api.biorxiv.org (date windows only; filter locally by keyword)
 
 # 3. Search arXiv for computational papers
 # Search arXiv with: cat:q-bio AND "CRISPR" AND "sickle cell"

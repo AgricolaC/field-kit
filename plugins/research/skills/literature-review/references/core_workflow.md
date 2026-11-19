@@ -39,7 +39,7 @@ Literature reviews follow a structured, multi-phase workflow:
    Select databases appropriate for the domain. Start with broad scholarly APIs (OpenAlex, Crossref, Semantic Scholar) and supplement with domain-specific databases.
 
    **Broad Academic Search (`research:paper-lookup` + Web Search):**
-   - Query OpenAlex, Crossref, arXiv, and PubMed via [`research:paper-lookup`](../../paper-lookup/SKILL.md), save raw responses as JSON, and normalize records into a flat list (`title`, `authors`, `year`, `doi`) before aggregating with `scripts/search_databases.py` (see `references/example_workflow.md`)
+   - Query OpenAlex, Crossref, arXiv, and PubMed via [`research:paper-lookup`](../../paper-lookup/SKILL.md), save raw responses as JSON, and normalize records into one JSON array of records with these keys on every record: `title` (string), `authors` (one string), `year` (four-digit string, `""` if unknown), `doi` (string, `""` when the API returns null), `source` (database name), and `citations` (integer, `0` if unknown) for `--rank citations`, before aggregating with `scripts/search_databases.py` (see `references/example_workflow.md`)
    ```bash
    # OpenAlex scholarly search
    curl -sG "https://api.openalex.org/works" \
@@ -88,7 +88,7 @@ Literature reviews follow a structured, multi-phase workflow:
 
 3. **Export and Aggregate Results**:
    - Export results in JSON format from each database
-   - Normalize each database export into a flat JSON array of record objects (`title`, `authors`, `year`, `doi`) and combine into `combined_results.json`
+   - Normalize each database export into one JSON array of records with these keys on every record: `title` (string), `authors` (one string), `year` (four-digit string, `""` if unknown), `doi` (string, `""` when the API returns null), `source` (database name), and `citations` (integer, `0` if unknown) for `--rank citations`, and combine into `combined_results.json`
    - Use `scripts/search_databases.py` for post-processing:
      ```bash
      python scripts/search_databases.py combined_results.json \

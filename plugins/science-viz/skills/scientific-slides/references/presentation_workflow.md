@@ -51,9 +51,9 @@ and discussion (slides 13-14) BEFORE creating slides.
 
 **Choose Implementation Method**:
 
-**Option A: PowerPoint (via PPTX skill)**
+**Option A: PowerPoint (python-pptx)**
 1. Read `assets/powerpoint_design_guide.md`
-2. Read `skills/pptx/SKILL.md`
+2. Build slides with `python-pptx` (`pip install python-pptx`; no PPTX skill ships with field-kit)
 3. Choose approach (programmatic or template-based)
 4. Create master slides with consistent design
 5. Build presentation following outline
@@ -67,7 +67,7 @@ and discussion (slides 13-14) BEFORE creating slides.
 
 **Design Considerations** (Make It Visually Appealing):
 - **Select MODERN color palette**: Match your topic (biotech=vibrant, physics=sleek, health=warm)
-  - Use pptx skill's color palette examples (Teal & Coral, Bold Red, Deep Purple & Emerald, etc.)
+  - Use the color palettes in `assets/powerpoint_design_guide.md`
   - NOT just default blue/gray themes
   - 3-5 colors with high contrast
 - **Choose clean fonts**: Sans-serif, large sizes (24pt+ body)

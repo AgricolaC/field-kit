@@ -18,7 +18,7 @@ Execute deep sense-making for research PDFs, webclips, transcripts, and long-for
 1. Stage Source via CLI (vault_cli.py ingest)
 2. Triage & User Topic Confirmation
 3. Select Output Mode (Sense-Making Note vs. Atomic Zettels)
-4. Author Derived Notes (vault_cli.py note create)
+4. Author Derived Notes (new notes only; never overwrite)
 5. Sync Bidirectional Backlinks
 ```
 
@@ -45,7 +45,9 @@ Ask the user to confirm the derivation target:
 - **Multi-Zettel:** N atomic mechanism notes (1 idea per card).
 
 ### 4. Author Derived Notes
-Create derived notes using `vault_cli.py note create`:
+Check first whether the target note exists. `vault_cli.py note create` writes a new file with only `title`, `tags` and `aliases` in its frontmatter and replaces any file already at that path, so use it only for a note that does not exist yet. To supplement an existing note, or to write full OKF frontmatter, edit the file with the host's file tools.
+
+For a new note:
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" note create "<vault_path>/Concept.md" \
   --title "Concept Title" \

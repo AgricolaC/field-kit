@@ -25,13 +25,11 @@
 
 ## Step 1: Ingest Triage & User Decision
 
-1. **Call `ingest_triage`**:
-   - Pass `source_uri="vault://<path>"` and `query="<2-5 key topics>"`.
-   - Receive Triage card: Cluster-Match, Domain Diversity, Semantic Related Notes, Memory Facts, History Chats.
+1. **Triage the source**: run `vault_cli.py search "<2-5 key topics>" --vault "<vault_path>" --json` (or the `vault_search` MCP tool) to find related notes and clusters. No single triage tool exists; build the card from these results: related notes, cluster match, and gaps.
 2. **Present Recommendation in Chat**:
    - State explicit verdict: `Empfehlung: <Ingest | Spaeter | Verwerfen>`.
    - Detail direct touchpoints (`[[Wikilinks]]`), knowledge gaps, and potential echo-chamber risks.
-3. **Ask Confirmation (`ask_followup_question`)**:
+3. **Ask Confirmation** (ask the user in chat):
    - Prompt: `"Wie weiter mit dieser Quelle?"` with options `["Ingest (Empfehlung folgen)", "Spaeter", "Verwerfen"]`.
    - **Mandatory Halt**: Do not execute subsequent steps before user response.
 
@@ -46,9 +44,9 @@
    | 1 | LLMs als Ghosts | Single-context-Wesen ohne Memory zwischen Sessions. |
    | 2 | Jagged Intelligence | Punktuelle Spitzenleistung neben krassem Versagen. |
    ```
-2. **Select Topics (`ask_followup_question`)**:
+2. **Select Topics** (ask the user in chat):
    - Prompt user for topics (supports "Alle", comma list `1,3,5`, or range `2-6`).
-3. **Select Output Mode (`ask_followup_question`)**:
+3. **Select Output Mode** (ask the user in chat):
    - Options:
      - `Eine Sense-Making-Note` (bundles all selected topics into 1 comprehensive note, `type: - note`).
      - `Mehrere Zettel` (atomic zettel per topic, `type: - zettel`).
@@ -79,7 +77,7 @@
 ## Step 4: Authoring Derived Notes
 
 1. **Naming**: Autonomous concept titles without source prefixes (e.g. `Jagged Intelligence.md`, not `Karpathy - Zettel 2 - Jagged Intelligence.md`).
-2. **Collision Check**: If file exists, ask via `ask_followup_question` whether to supplement or append author suffix (`<Title> (<Author>).md`).
+2. **Collision Check**: If the file exists, ask the user whether to supplement it or to append an author suffix (`<Title> (<Author>).md`). Supplement with the host's file tools; never run `note create` on an existing file, because it replaces it.
 3. **Auto-Loop Execution**:
    - Write all $N$ notes continuously in one loop without mid-run pauses.
    - For **Sense-Making**:

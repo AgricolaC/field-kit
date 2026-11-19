@@ -2,7 +2,7 @@
 
 ## Overview
 
-This guide provides comprehensive instructions for creating professional scientific presentations using PowerPoint, with emphasis on integration with the pptx skill for programmatic creation and best practices for scientific content.
+This guide provides comprehensive instructions for creating professional scientific presentations using PowerPoint, with emphasis on programmatic creation with python-pptx and best practices for scientific content.
 
 **CRITICAL**: Avoid dry, text-heavy presentations. Scientific slides should be:
 - **Visually engaging**: High-quality images, figures, diagrams on EVERY slide
@@ -262,7 +262,6 @@ Consider your subject matter and audience:
 - **Medicine/Healthcare**: Teal (#5EA8A7), Coral (#FE4447), White (#FFFFFF)
 - **Environmental Science**: Sage (#87A96B), Terracotta (#E07A5F), Cream (#F4F1DE)
 
-See full palette options in pptx skill SKILL.md (lines 76-94).
 
 **Step 1: Plan Design System** (With Modern Palette)
 ```javascript
@@ -660,5 +659,5 @@ Effective PowerPoint presentations for science require:
 5. Visual validation
 6. Accessibility considerations
 
-Use the pptx skill for programmatic creation and the visual review workflow to ensure professional quality before presenting.
+Use python-pptx for programmatic creation and the visual review workflow to ensure professional quality before presenting.
 
