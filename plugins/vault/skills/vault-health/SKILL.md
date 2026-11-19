@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Vault Health Batch Protocol
 
-Run health checks and confirmed repairs across an Obsidian vault (orphaned notes, dead wikilinks, expired claims, duplicate principles) via `vault_cli.py lint` (or the `vault_health_summary` MCP tool).
+Run health checks and confirmed repairs across an Obsidian vault (orphaned notes, dead wikilinks, expired claims, duplicate principles) via `vault_cli.py lint`. Always run `vault_cli.py lint` first; `vault_health_summary` only reads the last lint run's `.understory/conflicts.json` and reports clean when that file is missing.
 
 **Reads:** Vault markdown notes and `.understory/vectors.sqlite`.
 **Produces:** `.understory/conflicts.json` and, upon user approval, repairs dead links in-place.

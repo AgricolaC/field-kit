@@ -34,7 +34,7 @@ Structure the summary by topic/agenda item:
 
 ## 3. Frontmatter Template Handling
 
-1. **If the vault includes a meeting summary template note**:
+1. **If the vault includes a meeting summary template note** (check `.obsidian/templates.json` or search the vault's templates folder with the host's file tools):
    - Read it with the host's file tools or `vault_cli.py note read` to extract the YAML frontmatter block.
    - Populate: `description`, `timestamp`, `related`, `moc`, `concepts`, `project`, `tags`.
 

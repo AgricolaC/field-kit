@@ -13,7 +13,7 @@ Maintain a clean, non-contradictory, evolving set of principles, claims, and des
 ## Hybrid Zero-API Model
 
 1. **Storage & Fast Search**: SQLite database at `.understory/principles.sqlite` (with FTS5 full-text index).
-2. **Deterministic Scripts**: Python scripts in `plugins/vault/scripts/` handle schema creation, content hashing, and fast link matching (and the `vault_query_principles` MCP tool queries them).
+2. **Deterministic Scripts**: Python scripts in `${CLAUDE_PLUGIN_ROOT}/scripts/` handle schema creation, content hashing, and fast link matching, while the `vault_query_principles` MCP tool queries `.understory/principles.sqlite`.
 3. **Agent Semantic Reasoning**: AGY / Claude / Grok (in-session chat compute) extracts claims, compares nuanced assertions, and detects philosophical or technical contradictions without external API costs.
 
 ## Capabilities
