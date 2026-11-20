@@ -50,15 +50,15 @@ class TranscriptionUnavailable(RuntimeError):
 
 # Keyboard rows: day boundaries and work first, then the count taps.
 KEYBOARD = (('Awake', 'Sleep'), ('Hard work start', 'Done'), ('Off the rails', 'Joint'),
-            ('Water', 'Supplements', 'Brush'), ('Skin care', 'Push-ups', 'Squats'))
+            ('Water', 'Supplements', 'Brush'), ('Skin care', 'Push-ups', 'Squats'), ('Ready tomorrow',))
 KIND_LABELS = {'awake': 'Awake', 'sleep': 'Sleep', 'hard_work_start': 'Hard work start', 'off_the_rails': 'Off the rails',
                'done': 'Done', 'joint': 'Joint', 'water': 'Water', 'supplements': 'Supplements', 'brush': 'Brush',
-               'skin_care': 'Skin care', 'pushup_set': 'Push-ups', 'squat_set': 'Squats'}
+               'skin_care': 'Skin care', 'pushup_set': 'Push-ups', 'squat_set': 'Squats', 'ready_tomorrow': 'Ready tomorrow'}
 BUTTONS = {label: kind for kind, label in KIND_LABELS.items()}
 assert sorted(BUTTONS) == sorted(label for row in KEYBOARD for label in row)
 HELP_TEXT = (
     "Buttons: Awake, Sleep, Hard work start, Done, Off the rails, Joint,\n"
-    "Water, Supplements, Brush, Skin care, Push-ups, Squats\n"
+    "Water, Supplements, Brush, Skin care, Push-ups, Squats, Ready tomorrow\n"
     "Sleep means phone down, lights out. Awake means out of bed.\n"
     "One tap: Water = 500 mL, Brush = 2 min, Skin care = one AM or PM routine,\n"
     "Supplements = the full daily stack, Push-ups = 10 reps, Squats = 15 reps.\n"
@@ -70,6 +70,7 @@ HELP_TEXT = (
     "• done 11:30 | /done 11:30\n"
     "• off the rails 14:00 | /off_the_rails 14:00\n"
     "• joint 22:15 | /joint 22:15\n"
+    "• ready tomorrow 21:40 | /ready_tomorrow 21:40\n"
     "• water 14:00 | brush 23:10 | skin care 08:40 | supplements 13:00 | push-ups 18:00 | squats 18:05\n"
     "• work 09:00-11:30 | /work 2026-11-13 09:00-11:30 | hard work 09:00 to 11:30\n"
     "• /undo removes the last event you logged here"
@@ -85,6 +86,7 @@ _SINGLE_CMDS = (
     (re.compile(r'^(?:sleep|slept|asleep)(?:\s+(.*))?$', re.IGNORECASE), 'sleep'),
     (re.compile(r'^done(?:\s+(.*))?$', re.IGNORECASE), 'done'),
     (re.compile(r'^joint(?:\s+(.*))?$', re.IGNORECASE), 'joint'),
+    (re.compile(r'^ready[\s_-]+tomorrow(?:\s+(.*))?$', re.IGNORECASE), 'ready_tomorrow'),
     (re.compile(r'^water(?:\s+(.*))?$', re.IGNORECASE), 'water'),
     (re.compile(r'^supplements?(?:\s+(.*))?$', re.IGNORECASE), 'supplements'),
     (re.compile(r'^brush(?:ed)?(?:\s+(.*))?$', re.IGNORECASE), 'brush'),
@@ -381,7 +383,10 @@ class Telegram:
             return
         label = message.get('text')
         if label in BUTTONS:
-            store.point(self.vault, int(message['date']), BUTTONS[label], 'telegram_button', external_key=f"telegram:{update['update_id']}")
+            kind, ts = BUTTONS[label], int(message['date'])
+            day = store.point(self.vault, ts, kind, 'telegram_button', external_key=f"telegram:{update['update_id']}")
+            if kind == 'ready_tomorrow':  # a deliberate gesture: confirm it landed
+                self._reply(chat_id, f'Logged {KIND_LABELS[kind]} at {dt.datetime.fromtimestamp(ts).strftime("%H:%M")} (waking day {day}).')
         elif isinstance(label, str) and label.strip():
             msg_ts = int(message['date'])
             msg_date = dt.datetime.fromtimestamp(msg_ts).date()
