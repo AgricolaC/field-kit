@@ -95,11 +95,9 @@ def _day_loads() -> Dict[str, float]:
 def _slot_filters() -> Dict[str, Tuple[str, ...]]:
     # Alternatives are OR-ed. "deck:<prefix>" matches Item.deck by prefix,
     # "kind:<kind>" matches Item.kind. "pursuit:<id>" slots are resolved by the
-    # caller through a scopes map, not here.
+    # caller through a scopes map, not here. Deck slots are the vault's own:
+    # study.slot-filters in .understory/vault_config.json (vault_config.study_params).
     return {
-        "gre-vocab": ("deck:Theory::GRE-Vocab",),
-        "gre-verbal": ("deck:Theory::GRE-Vocab", "deck:Theory::GRE-Verbal"),
-        "gre-quant": ("deck:Theory::GRE-Quant",),
         "concept": ("kind:concept",),
         "problem": ("kind:problem",),
     }

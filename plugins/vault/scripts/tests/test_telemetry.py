@@ -480,6 +480,10 @@ class TestDayBoundaryCadence(unittest.TestCase):
         (self.vault / ".obsidian").mkdir()
         (self.vault / "40_Journal").mkdir()
         (self.vault / ".understory").mkdir()
+        # The owner's effort heading is vault config; this file also runs in the vault, where
+        # vault_config.migrate_owner_defaults has no owner_defaults.json, so write it directly.
+        (self.vault / ".understory" / "vault_config.json").write_text(
+            json.dumps({"cockpit": {"effort-heading": "Catholic Effort Telemetry"}}), encoding="utf-8")
 
     def tearDown(self):
         shutil.rmtree(self.tmp_dir, ignore_errors=True)

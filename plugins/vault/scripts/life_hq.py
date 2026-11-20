@@ -3,7 +3,7 @@
 life_hq.py —— Local-First Life OS & Task Query Engine.
 
 Aggregates tasks, milestones, deadlines, birthdays, and social cadences across:
-1. Subject Axis: Domain/Course/Project Hubs (PoliTO, ECAI, GRE, PhD, Health).
+1. Subject Axis: Domain/Course/Project Hubs (<course>, <exam>, <project>, <health>).
 2. Chronological Axis: Today, Tomorrow, This Week, 14-day Horizon.
 
 Parses:

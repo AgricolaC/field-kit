@@ -24,6 +24,18 @@ except ImportError:
     compose = None
 
 
+def owner_params():
+    """The GRE slots as the owner's vault loads them: migrated into vault_config.json."""
+    import tempfile
+    import vault_config
+    with tempfile.TemporaryDirectory() as vault:
+        vault_config.migrate_owner_defaults(vault, dry_run=False)
+        return vault_config.study_params(vault_config.load(vault), DEFAULT_PARAMS)
+
+
+OWNER_PARAMS = owner_params()
+
+
 def make_item(
     card_id: str,
     kind: str = "card",
@@ -132,17 +144,17 @@ class TestMatchesSlot(unittest.TestCase):
         c_item = make_item("c3", kind="concept", doc_path="20_Concepts/Statistics/MLE.md", deck="Concept::Statistics", question="Maximum Likelihood Estimation")
         p_item = make_item("c4", kind="problem", doc_path="30_Academic Operations/MSM/Exam.md", deck="Problem::MSM", question="Derive MLE")
 
-        self.assertTrue(compose.matches_slot(v_item, "gre-vocab"))
-        self.assertTrue(compose.matches_slot(v_item, "gre-verbal"))
-        self.assertFalse(compose.matches_slot(q_item, "gre-vocab"))
-        self.assertTrue(compose.matches_slot(q_item, "gre-quant"))
+        self.assertTrue(compose.matches_slot(v_item, "gre-vocab", params=OWNER_PARAMS))
+        self.assertTrue(compose.matches_slot(v_item, "gre-verbal", params=OWNER_PARAMS))
+        self.assertFalse(compose.matches_slot(q_item, "gre-vocab", params=OWNER_PARAMS))
+        self.assertTrue(compose.matches_slot(q_item, "gre-quant", params=OWNER_PARAMS))
         self.assertTrue(compose.matches_slot(c_item, "concept"))
         self.assertFalse(compose.matches_slot(c_item, "problem"))
         self.assertTrue(compose.matches_slot(p_item, "problem"))
 
         # ScoredItem input also works
         scored_v = make_scored(v_item)
-        self.assertTrue(compose.matches_slot(scored_v, "gre-vocab"))
+        self.assertTrue(compose.matches_slot(scored_v, "gre-vocab", params=OWNER_PARAMS))
 
         # pursuit scope
         scopes = {"pursuit:gre": {"c1", "c2"}}
@@ -284,6 +296,7 @@ class TestComposeRequest(unittest.TestCase):
             rounds=2,
             now_ts=1000,
             seed=42,
+            params=OWNER_PARAMS,
         )
         self.assertEqual(plan.mode, "request")
         self.assertEqual(len(plan.bundles), 2)
@@ -303,7 +316,7 @@ class TestComposeRequest(unittest.TestCase):
 
         # Unknown anchor raises ValueError
         with self.assertRaises(ValueError):
-            compose.compose_request(scored, "nonexistent_anchor", ["gre-quant"], 1, 1, 1000, 42)
+            compose.compose_request(scored, "nonexistent_anchor", ["gre-quant"], 1, 1, 1000, 42, params=OWNER_PARAMS)
 
     def test_compose_request_fill_same_meaning_group_first(self):
         self.assertIsNotNone(compose, "study.compose module not implemented")
@@ -337,6 +350,7 @@ class TestComposeRequest(unittest.TestCase):
             rounds=1,
             now_ts=1000,
             seed=42,
+            params=OWNER_PARAMS,
             groups=groups,
         )
         b = plan.bundles[0]

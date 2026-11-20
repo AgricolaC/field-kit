@@ -22,17 +22,22 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build_release(destination):
-    destination = Path(destination).resolve()
+def build_release(destination, template=TEMPLATE, engine_files=EXPECTED_SYNC_FILES, language='tr'):
+    """Copy the template's assets and skills and `engine_files` into `destination`.
+
+    The defaults are the Turkish starter with the full engine. Pass
+    projection.CORE_SYNC_FILES to leave the telemetry engine out.
+    """
+    destination, template = Path(destination).resolve(), Path(template)
     if destination.exists() and any(destination.iterdir()):
         raise ValueError('Hedef dizin dolu; mevcut vault üzerine paket yazılamaz.')
     if destination.is_relative_to(PLUGIN):
         raise ValueError('Paket çıktı dizini kaynak ağacının dışında olmalıdır.')
-    selection = json.loads((TEMPLATE / 'manifest.json').read_text(encoding='utf-8'))
+    selection = json.loads((template / 'manifest.json').read_text(encoding='utf-8'))
     copies = {}
     for rel in selection['assets']:
-        copies[rel] = TEMPLATE / 'assets' / rel
-    for rel in EXPECTED_SYNC_FILES:
+        copies[rel] = template / 'assets' / rel
+    for rel in engine_files:
         copies['.understory/scripts/' + rel] = SCRIPTS / rel
     for slug, config in selection['skills'].items():
         source = PLUGIN / config['source']
@@ -52,8 +57,8 @@ def build_release(destination):
     # The build manifest is also the source-snapshot identity; no Git repository is assumed.
     files = {rel: digest(destination / rel) for rel in sorted(copies)}
     source_id = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
-    manifest = {'schema-version': 1, 'language': 'tr', 'source_sha256': source_id,
-                'files': files, 'engine_files': sorted(EXPECTED_SYNC_FILES),
+    manifest = {'schema-version': 1, 'language': language, 'source_sha256': source_id,
+                'files': files, 'engine_files': sorted(engine_files),
                 'python_minimum': [3, 10], 'dependencies': ['PyYAML==6.0.3']}
     project = (PLUGIN / 'pyproject.toml').read_text(encoding='utf-8')
     floor = re.search(r'requires-python = ">=(\d+)\.(\d+)"', project)

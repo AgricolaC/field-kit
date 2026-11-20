@@ -94,7 +94,7 @@ class ScoredItem:
 
 @dataclass(frozen=True)
 class Slot:
-    role: str                       # "anchor", "member", or a slot name such as "gre-quant"
+    role: str                       # "anchor", "member", or a slot name such as "<slot>"
     card_id: str
 
 

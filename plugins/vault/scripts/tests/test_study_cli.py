@@ -22,6 +22,7 @@ for _p in (SCRIPTS_DIR, SCRIPTS_DIR / "srs"):
         sys.path.insert(0, str(_p))
 
 import study_cli  # noqa: E402
+import vault_config  # noqa: E402
 
 NOW = 1_800_000_000  # 2027-01-15T08:00:00Z
 
@@ -39,6 +40,8 @@ def _write(root: Path, rel: str, text: str) -> None:
 def build_vault(root: Path) -> None:
     (root / ".obsidian").mkdir()
     (root / ".understory").mkdir()
+    # The GRE slots, sort deck and meaning-groups note are the owner's vault config.
+    vault_config.migrate_owner_defaults(root, dry_run=False)
     _write(root, "20_Concepts/Statistics/MLE.md", """
         ---
         title: Maximum Likelihood Estimation

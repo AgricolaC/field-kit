@@ -1,14 +1,12 @@
-"""projection.py —— Authoritative manifest of scripts projected to .understory/scripts/."""
+"""projection.py —— Authoritative manifest of scripts projected to .understory/scripts/.
 
-EXPECTED_SYNC_FILES = frozenset([
-    "pulse_store.py",
-    "pulse_sources.py",
-    "pulse_telegram.py",
-    "pulse_daemon.py",
-    "day_evidence.py",
-    "wake_debrief.py",
-    "templates/com.berkcalisir.fieldkit.pulse.plist",
+CORE_SYNC_FILES is the engine a template vault ships. TELEMETRY_SYNC_FILES is
+the personal pulse and biometrics engine; core modules reach it only through
+telemetry_port.py, so a vault without it still runs. GRE_SYNC_FILES is the
+optional GRE engine, which core never imports (tests/test_core_independence.py).
+"""
 
+CORE_SYNC_FILES = frozenset([
     "operator_profile.py",
     "vault_setup.py",
     "operator_cli.py",
@@ -23,6 +21,8 @@ EXPECTED_SYNC_FILES = frozenset([
     "notification_manager.py",
     "semantic_engine.py",
     "vault_root.py",
+    "telemetry_port.py",
+    "vault_config.py",
     "understory_maintenance.py",
     "understory_cli.py",
     "decision_memory.py",
@@ -33,21 +33,11 @@ EXPECTED_SYNC_FILES = frozenset([
     "life_hq.py",
     "agent_grill.py",
     "anki_local_sync.py",
-    "ingest_biometrics.py",
     "srs/__init__.py",
     "srs/cas_validator.py",
     "srs/db.py",
     "srs/fsrs.py",
     "srs/latex_render.py",
-    "gre/__init__.py",
-    "gre/rasch.py",
-    "gre/equating.py",
-    "gre/rating.py",
-    "gre/scheduling.py",
-    "gre/store.py",
-    "gre/seed.py",
-    "gre_engine.py",
-    "telemetry_sync.py",
     "study_cli.py",
     "modern_python.py",
     "study/__init__.py",
@@ -65,8 +55,35 @@ EXPECTED_SYNC_FILES = frozenset([
     "study/repair.py",
     "study/planner.py",
     "tests/__init__.py",
-    "tests/test_telemetry.py",
     "migrations/001_init.sql",
     "migrations/002_meta_date.sql",
     "migrations/003_fts_trigram.sql",
 ])
+
+TELEMETRY_SYNC_FILES = frozenset([
+    "tests/test_telemetry.py",
+    "pulse_store.py",
+    "pulse_sources.py",
+    "pulse_telegram.py",
+    "pulse_daemon.py",
+    "day_evidence.py",
+    "wake_debrief.py",
+    "ingest_biometrics.py",
+    "telemetry_sync.py",
+    "templates/com.berkcalisir.fieldkit.pulse.plist",
+])
+
+# The GRE engine (IRT ability, equating, scheduling): an optional study engine
+# for one exam. Nothing in core imports it (tests/test_core_independence.py).
+GRE_SYNC_FILES = frozenset([
+    "gre/__init__.py",
+    "gre/rasch.py",
+    "gre/equating.py",
+    "gre/rating.py",
+    "gre/scheduling.py",
+    "gre/store.py",
+    "gre/seed.py",
+    "gre_engine.py",
+])
+
+EXPECTED_SYNC_FILES = CORE_SYNC_FILES | TELEMETRY_SYNC_FILES | GRE_SYNC_FILES
