@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Non-destructively merge Claude Code native Seatbelt sandbox settings into settings.json."""
+from __future__ import annotations
+
+import argparse
+import copy
+import difflib
+import json
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_TEMPLATE = REPO_ROOT / "harness" / "claude" / "sandbox-settings.json"
+DEFAULT_TARGET = Path.home() / ".claude" / "settings.json"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="setup-claude-sandbox",
+        description="Opt-in helper to merge Claude Code native sandbox settings into ~/.claude/settings.json.",
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", default=True, help="Print unified diff without writing (default)")
+    mode.add_argument("--apply", action="store_true", help="Create timestamped backup and atomically write merged JSON")
+    parser.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE, help="Template JSON path")
+    parser.add_argument("--target", type=Path, default=DEFAULT_TARGET, help="Target Claude settings.json path")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    template_path = Path(os.path.expanduser(str(args.template)))
+    target_path = Path(os.path.expanduser(str(args.target)))
+
+    try:
+        template_data = json.loads(template_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"setup-claude-sandbox: failed to read template {template_path}: {exc}", file=sys.stderr)
+        return 2
+
+    if not isinstance(template_data, dict) or "sandbox" not in template_data:
+        print(f"setup-claude-sandbox: template {template_path} must be a JSON object with a 'sandbox' key", file=sys.stderr)
+        return 2
+
+    if target_path.exists():
+        try:
+            existing_text = target_path.read_text(encoding="utf-8")
+            target_data = json.loads(existing_text)
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"setup-claude-sandbox: failed to read target {target_path}: {exc}", file=sys.stderr)
+            return 2
+        if not isinstance(target_data, dict):
+            print(f"setup-claude-sandbox: target {target_path} must be a JSON object", file=sys.stderr)
+            return 2
+    else:
+        existing_text = "{}\n"
+        target_data = {}
+
+    merged = copy.deepcopy(target_data)
+    merged["sandbox"] = copy.deepcopy(template_data["sandbox"])
+    merged_text = json.dumps(merged, indent=2) + "\n"
+
+    if not args.apply:
+        diff = difflib.unified_diff(
+            existing_text.splitlines(keepends=True),
+            merged_text.splitlines(keepends=True),
+            fromfile=str(target_path),
+            tofile=f"{target_path} (merged)",
+        )
+        sys.stdout.writelines(diff)
+        return 0
+
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    if target_path.exists():
+        ts = time.strftime("%Y%m%d-%H%M%S")
+        backup_path = target_path.with_name(f"{target_path.name}.bak-{ts}")
+        shutil.copy2(target_path, backup_path)
+
+    tmp_path = target_path.with_name(f".{target_path.name}.tmp-{os.getpid()}")
+    try:
+        tmp_path.write_text(merged_text, encoding="utf-8")
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, target_path)
+    except OSError as exc:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        print(f"setup-claude-sandbox: failed to write {target_path}: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"setup-claude-sandbox: updated {target_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

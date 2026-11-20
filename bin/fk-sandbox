@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Run a command inside a macOS Seatbelt sandbox compiled from plan role scope or explicit paths."""
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+LIB_DIR = Path(__file__).resolve().parent.parent / "plugins" / "core" / "scripts" / "lib"
+if str(LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
+
+import sandbox_sbpl  # noqa: E402
+
+SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+
+
+def _resolve_cli_path(raw: str) -> Path:
+    p = Path(os.path.expanduser(raw))
+    return p if p.is_absolute() else Path.cwd() / p
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="fk-sandbox",
+        description="Execute a command under a macOS Seatbelt SBPL profile with credential isolation.",
+        epilog=(
+            "Examples:\n"
+            "  fk-sandbox --allow-write ./src -- pytest\n"
+            "  fk-sandbox --plan my-plan --role impl-worker --repo-root . -- npm test\n"
+            "  fk-sandbox --allow-write /tmp --print-profile"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--plan", metavar="ID", help="Plan ID under $FIELD_KIT_STATE/plans/<ID>.json")
+    parser.add_argument("--role", metavar="ROLE", help="Role name inside the plan")
+    parser.add_argument("--allow-write", action="append", default=[], metavar="PATH", help="Writable path (repeatable)")
+    parser.add_argument("--deny-write", action="append", default=[], metavar="PATH", help="Additional denied write path")
+    parser.add_argument("--deny-read", action="append", default=[], metavar="PATH", help="Additional denied read path")
+    parser.add_argument("--repo-root", default=None, metavar="DIR", help="Repository root (default: current directory)")
+    net_group = parser.add_mutually_exclusive_group()
+    net_group.add_argument("--no-net", dest="no_net", action="store_true", default=True, help="Block network access (default)")
+    net_group.add_argument("--allow-net", dest="no_net", action="store_false", help="Allow network access")
+    parser.add_argument("--allow-local-bind", action="store_true", help="Allow localhost bind/connect when --no-net is set")
+    parser.add_argument("--allow-git-auth", action="store_true", help="Preserve git auth env vars and host git config")
+    parser.add_argument("--allow-api-keys", action="store_true", help="Preserve LLM API key env vars")
+    parser.add_argument("--no-tmp", action="store_true", help="Do not implicitly allow writes to /tmp or $TMPDIR")
+    parser.add_argument("--print-profile", action="store_true", help="Print compiled SBPL profile to stdout and exit 0")
+    parser.add_argument("command", nargs=argparse.REMAINDER, help="Command to execute after '--'")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if bool(args.plan) != bool(args.role):
+        print("fk-sandbox: --plan and --role must be provided together", file=sys.stderr)
+        return 2
+
+    repo_root = _resolve_cli_path(args.repo_root) if args.repo_root else Path.cwd()
+    allow_write: list[Path] = []
+    if args.plan and args.role:
+        try:
+            allow_write.extend(sandbox_sbpl.resolve_role_scope(args.plan, args.role, repo_root))
+        except (OSError, ValueError) as exc:
+            print(f"fk-sandbox: {exc}", file=sys.stderr)
+            return 2
+
+    allow_write.extend(_resolve_cli_path(p) for p in args.allow_write)
+    deny_write = [_resolve_cli_path(p) for p in args.deny_write]
+    deny_read = [_resolve_cli_path(p) for p in args.deny_read]
+
+    wt_git_dir, wt_common_dir = sandbox_sbpl.detect_worktree_git_dir(repo_root)
+
+    try:
+        profile = sandbox_sbpl.compile_sbpl(
+            allow_write=allow_write,
+            deny_write=deny_write,
+            deny_read=deny_read,
+            no_net=args.no_net,
+            allow_local_bind=args.allow_local_bind,
+            allow_tmp=not args.no_tmp,
+            worktree_git_dir=wt_git_dir,
+            worktree_common_git_dir=wt_common_dir,
+            repo_root=repo_root,
+        )
+    except ValueError as exc:
+        print(f"fk-sandbox: invalid SBPL input: {exc}", file=sys.stderr)
+        return 2
+
+    if args.print_profile:
+        sys.stdout.write(profile)
+        return 0
+
+    cmd = list(args.command)
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    if not cmd:
+        print("fk-sandbox: missing command (pass '-- <cmd> [args...]' or '--print-profile')", file=sys.stderr)
+        return 2
+
+    if not os.path.isfile(SANDBOX_EXEC) or not os.access(SANDBOX_EXEC, os.X_OK):
+        print(f"fk-sandbox: required binary {SANDBOX_EXEC} is unavailable on this host", file=sys.stderr)
+        return 2
+
+    env = sandbox_sbpl.build_sanitized_env(
+        os.environ,
+        allow_git_auth=args.allow_git_auth,
+        allow_api_keys=args.allow_api_keys,
+    )
+    proc = subprocess.run([SANDBOX_EXEC, "-p", profile, "--", *cmd], env=env)
+    return proc.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())
