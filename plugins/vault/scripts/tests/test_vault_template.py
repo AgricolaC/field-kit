@@ -261,7 +261,7 @@ Bir olayın tüm örnek uzayı üzerindeki normalize ölçüsüdür.
 # Matched case-insensitively at word boundaries over every file of a core build (spec D9).
 PRIVATE_PATTERNS = (
     # owner identity: name, username, launchd namespace, email, GitHub handle
-    r'berk\s+[cç]al[iı][sş][iı]r', r'calisir', r'berkcalisir', r'com\.berkcalisir', r'ahmetberkc', r'agricolac',
+    r'berk', r'ahmet', r'berk\s+[cç]al[iı][sş][iı]r', r'calisir', r'berkcalisir', r'com\.berkcalisir', r'ahmetberkc', r'agricolac',
     # health and substance terms
     r'finasteride', r'minoxidil', r'scalp', r'bonnet', r'supplements', r'skin_care', r'cannabis', r'nicotine',
     r'io3', r'tepe',
@@ -312,7 +312,7 @@ class CoreTemplateTests(unittest.TestCase):
         self.assertEqual(found, [])
 
     def test_the_scan_catches_each_category(self):
-        for sample in ('Berk Çalışır', 'com.berkcalisir.x', 'AgricolaC/field-kit', 'Finasteride 1mg', 'iO3 brush',
+        for sample in ('Berk', 'Ahmet', 'Berk Çalışır', 'com.berkcalisir.x', 'AgricolaC/field-kit', 'Finasteride 1mg', 'iO3 brush',
                        'Theory::GRE-Vocab', 'polito-drills', 'Catholic Effort Telemetry', 'bumexgarage.com', 'Spotify'):
             self.assertRegex(sample, PRIVATE)
         for clean in ('tepeler', 'stepper', 'congress', 'joint distribution'):

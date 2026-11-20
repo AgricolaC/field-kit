@@ -638,6 +638,7 @@ effort-telemetry:
         completed_str = completed or "Deliverables reviewed."
         learnings_str = learnings or "No blockers reported."
         now_time = datetime.now().strftime("%H:%M")
+        effort_section = None  # "updated" or "missing" once scores are written
 
         # 1. Update Narrative Recall if provided
         if recall_text:
@@ -687,10 +688,17 @@ effort-telemetry:
                     f"- **Tomorrow Scoping**: Wake anchor {tomorrow_wake or '07:30'} & primary sprint: {tomorrow_goal or 'focus'}."
                 )
 
-            body_telemetry_block = "\n".join(telemetry_lines) + "\n"
-            if f"## 4. {effort_heading}" in new_content:
-                pattern = r"##\s+4\.\s+" + re.escape(effort_heading) + r"[^\n]*\n.*?(?=\n##|\Z)"
-                new_content = re.sub(pattern, lambda m, b=body_telemetry_block.rstrip(): b, new_content, flags=re.DOTALL)
+            # Section 4 is found by its number, whatever heading the note was written with. A heading
+            # that is the vault's own is rewritten as before; any other heading line is kept.
+            section = re.compile(r"(?m)^(##\s+4\.[^\n]*)\n(?s:.*?)(?=\n##|\Z)")
+
+            def _section_4(match, lines=telemetry_lines, heading=effort_heading):
+                line = match.group(1)
+                own = re.match(r"##\s+4\.\s+" + re.escape(heading), line)
+                return "\n".join([lines[0] if own else line, *lines[1:]]).rstrip()
+
+            new_content, found = section.subn(_section_4, new_content, count=1)
+            effort_section = "updated" if found else "missing"
 
         # 3. Update Section 7 Evening Debrief
         debrief_block = f"""## 7. Evening Debrief (Sealed at {now_time})
@@ -724,6 +732,8 @@ effort-telemetry:
             f"  Completed: {completed_str}",
             "  Somatic Reminder: Remember evening oral hygiene (brush & floss) and wind-down.",
         ]
+        if effort_section == "missing":
+            lines.append("  Warning: no '## 4.' effort section in the note; scores were written to frontmatter only.")
         if pursuit_updated:
             lines.append(f"  Updated milestone in {pursuit_updated}")
         if sync_result and "notes_synced" in sync_result:
@@ -734,6 +744,7 @@ effort-telemetry:
             "status": "frozen",
             "date": date_str,
             "pursuit_updated": pursuit_updated,
+            "effort_section": effort_section,
             "sync_result": sync_result,
             "lines": lines,
         }

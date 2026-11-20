@@ -615,6 +615,7 @@ def cmd_actuals(args) -> Dict[str, Any]:
 def cmd_day(args) -> Dict[str, Any]:
     """Study counts for one Waking Day from srs_reviews and study_grades (read-only)."""
     vault = resolve_vault(getattr(args, "vault", None))
+    vault_config.load(vault)  # a malformed vault config fails here too, not only in commands that use it
     day = datetime.date.fromisoformat(args.date) if args.date else operational_date(vault, parse_now(getattr(args, "now", None)))
     return ledger.waking_day_study(vault, day)
 

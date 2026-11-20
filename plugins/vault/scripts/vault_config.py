@@ -12,6 +12,7 @@ never projected into a vault, so run the migration from the field-kit tree.
 
 from __future__ import annotations
 
+import argparse
 import copy
 import dataclasses
 import json
@@ -27,7 +28,7 @@ OWNER_DEFAULTS = Path(__file__).resolve().parent / 'owner_defaults.json'
 DEFAULTS: Dict[str, Dict[str, Any]] = {
     'cockpit': {
         'pursuit-sprints': [],
-        'oral-hygiene-note': 'true from 2 Brush taps >= 4 h apart',
+        'oral-hygiene-note': 'true once done today; false if skipped',
         'effort-heading': 'Effort Telemetry',
     },
     'study': {
@@ -37,7 +38,10 @@ DEFAULTS: Dict[str, Dict[str, Any]] = {
     },
 }
 
-_KEY = re.compile(r'[a-z0-9][a-z0-9-]*')
+# A sprint key becomes a YAML mapping key in the daily note. Starting with a letter
+# keeps numbers, dates and hex out; YAML 1.1 still reads these words as booleans or null.
+_KEY = re.compile(r'[a-z][a-z0-9-]*')
+_YAML_WORDS = frozenset({'y', 'n', 'yes', 'no', 'on', 'off', 'true', 'false', 'null'})
 
 
 def _line(value):
@@ -47,8 +51,10 @@ def _line(value):
 def _check(section, key, value):
     """Problem with one setting, or None."""
     if (section, key) == ('cockpit', 'pursuit-sprints'):
-        if not isinstance(value, list) or not all(isinstance(k, str) and _KEY.fullmatch(k) for k in value):
-            return 'a list of lowercase keys (a-z, 0-9, -)'
+        if not isinstance(value, list) or not all(
+                isinstance(k, str) and _KEY.fullmatch(k) and k not in _YAML_WORDS for k in value):
+            return ('a list of lowercase keys that start with a letter (a-z, 0-9, -) '
+                    'and are not a YAML word such as yes, no, on, off, true, false or null')
     elif (section, key) in (('cockpit', 'oral-hygiene-note'), ('cockpit', 'effort-heading')):
         if not _line(value):
             return 'one non-empty line of text'
@@ -71,8 +77,10 @@ def _validate(raw, where):
     if not isinstance(raw, dict):
         raise ValueError(f'{where}: the top level must be an object')
     for section, values in raw.items():
-        if section not in DEFAULTS or not isinstance(values, dict):
+        if section not in DEFAULTS:
             raise ValueError(f'{where}: unknown section {section!r}; known: {", ".join(DEFAULTS)}')
+        if not isinstance(values, dict):
+            raise ValueError(f'{where}: section {section} must be an object')
         for key, value in values.items():
             if key not in DEFAULTS[section]:
                 raise ValueError(f'{where}: unknown key {section}.{key}; known: {", ".join(DEFAULTS[section])}')
@@ -144,3 +152,23 @@ def migrate_owner_defaults(vault, dry_run=True) -> Dict[str, Any]:
             if os.path.exists(temporary):
                 os.unlink(temporary)
     return {'path': str(path), 'dry_run': dry_run, 'write': write, 'kept': kept}
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description='Vault-owned settings (.understory/vault_config.json).')
+    commands = parser.add_subparsers(dest='command', required=True)
+    migrate = commands.add_parser('migrate', help="write the engine's former built-in values (dry run unless --write)")
+    migrate.add_argument('--vault', required=True, help='vault root')
+    migrate.add_argument('--write', action='store_true', help='apply; without it nothing is written')
+    args = parser.parse_args(argv)
+    try:
+        report = migrate_owner_defaults(args.vault, dry_run=not args.write)
+    except (OSError, ValueError) as error:
+        print(json.dumps({'ok': False, 'error': str(error)}, ensure_ascii=False))
+        return 1
+    print(json.dumps({'ok': True, **report}, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
