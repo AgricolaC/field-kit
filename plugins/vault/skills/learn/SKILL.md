@@ -6,11 +6,11 @@ disable-model-invocation: true
 
 # Learn
 
-For a Turkish portable vault (`90_Meta/Operator Profile.md` with `language: tr`), use [portable-tr.md](portable-tr.md) as the entrypoint instead of the instructions below.
+For a Turkish portable vault (configured with `language: tr`), use [portable-tr.md](portable-tr.md) as the entrypoint instead of the instructions below.
 
-The single entry point for learning in the vault (ADR-0027). Read the engine's state, pick one playbook, load only the references it names. The study engine plans and schedules; you tutor, examine, and judge; the operator decides intent in markdown.
+The single entry point for learning in the vault (vault study-engine contract). Read the engine's state, pick one playbook, load only the references it names. The study engine plans and schedules; you tutor, examine, and judge; the operator decides intent in markdown.
 
-All engine commands: `python3 .understory/scripts/study_cli.py <command> --json` from the vault root. Full command reference: [references/engine.md](references/engine.md).
+All engine commands: `python3 .understory/scripts/study_cli.py <command> --json` from the vault root (projected by the vault engine; fallback: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/study_cli.py"`). Full command reference: [references/engine.md](references/engine.md).
 
 ## 1. Read state before choosing
 

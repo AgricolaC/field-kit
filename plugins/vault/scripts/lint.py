@@ -467,7 +467,7 @@ def _detect_orphans_and_deadlinks(
                 status="open",
                 doc=rel,
                 description="Note has extracted principles but zero incoming or outgoing links (isolated).",
-                suggestion="Consider linking relevant concept notes or running vault-graph.",
+                suggestion="Consider linking relevant concept notes or running vault:ops graph analysis.",
             ))
 
         dead_in_doc = [lk for lk in links if lk and lk not in all_stems]

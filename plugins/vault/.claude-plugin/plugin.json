@@ -1,6 +1,6 @@
 {
   "name": "vault",
-  "description": "Unified Obsidian Knowledge Management & Agent Operations Toolkit: knowledge ingest, deep reading, note taxonomy, presentation workflows, principle tracking, and offline graph analysis.",
+  "description": "Obsidian Knowledge Management & Agent Operations Toolkit: wake debriefs & relational mesh, study-engine learning, multi-modal ingest & transcripts, and vault ops (health, semantic search, graph topology, principles, MCP).",
   "version": "1.0.0",
   "author": {
     "name": "Berk",

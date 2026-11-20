@@ -15,7 +15,7 @@ Promoted to plugins/vault/skills/learn/references/language/wyner.
 
 # Fluent Forever & Sentence Mining: Digital Immersion
 
-**Authors**: Gabriel Wyner, Refold Framework | **Mode**: Research Synthesis | **Status**: Reference in `vault:learn` (formerly plugins/polyglow)
+**Authors**: Gabriel Wyner, Refold Framework | **Mode**: Research Synthesis | **Status**: Reference in `vault:learn`
 
 An operational reference for autodidactic, computer-based language acquisition leveraging spaced repetition systems (SRS), the 1T sentence-mining protocol, phonemic ear training, and digital immersion.
 

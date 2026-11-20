@@ -1,6 +1,6 @@
 {
   "name": "studio",
-  "description": "Multimodal creative direction and production decks, with explicitly invoked local HTML film rendering via Chromium and FFmpeg.",
+  "description": "Deferred creative direction hub (6-slot briefs, brand StyleMatrix, micro-shots, Foley, production decks) and local HTML film rendering via OpenFilm.",
   "version": "1.0.0",
   "author": {
     "name": "Berk",

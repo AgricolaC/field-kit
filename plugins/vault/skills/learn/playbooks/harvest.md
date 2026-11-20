@@ -1,6 +1,6 @@
 # Playbook: Harvest (love sector)
 
-For turning something met in daily life into something the engine keeps alive (ADR-0026). Four stages; only the third is scheduled.
+For turning something met in daily life into something the engine keeps alive (vault ADR-0026). Four stages; only the third is scheduled.
 
 1. **Encounter.** One `#encounter` line in the daily note, usually captured at the evening debrief. Nothing more is required.
 2. **Source.** When the encounter is a work (book, film, game, paper, talk, course), a `10_Literature/` note from the literature template with `medium:`, `interest:`, `status:`. Consuming the work is never scheduled.

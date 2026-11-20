@@ -9,7 +9,7 @@ Operational protocol for transforming books, academic monographs, technical pape
 Use when:
 - Ingesting a published monograph, technical manual, or textbook (PDF, EPUB, DOCX, Markdown).
 - Extracting authoritative domain methodologies, decision frameworks, and heuristic invariants.
-- Target text addresses an active pursuit in `00_Life_Atlas.md` or a recurring engineering bottleneck.
+- Target text addresses an active learning pursuit or a recurring engineering bottleneck.
 
 ---
 
@@ -44,7 +44,7 @@ Determine extraction mode based on source media availability:
 
 ### Stage 1: Triage & Deduplication
 1. Check `plugins/shelf/reading-list.md` and repository skills to verify the work has not already been ingested or cannibalized.
-2. Confirm the work introduces actionable decision frameworks rather than passive declarative facts. (Declarative course notes belong in Obsidian Vault `20_Concepts/`, not in agent skills).
+2. Confirm the work introduces actionable decision frameworks rather than passive declarative facts. (Declarative course notes belong in a personal knowledge vault, not in agent skills).
 
 ### Stage 2: Mechanical Extraction via `bin/extract-media`
 Execute the zero-token media extraction ladder:

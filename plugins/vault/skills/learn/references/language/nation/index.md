@@ -18,7 +18,7 @@ Promoted to plugins/vault/skills/learn/references/language/nation.
 
 # Learning Vocabulary in Another Language
 
-**Author**: I.S.P. Nation (Paul Nation) | **Mode**: Research Synthesis | **Status**: Reference in `vault:learn` (formerly plugins/polyglow)
+**Author**: I.S.P. Nation (Paul Nation) | **Mode**: Research Synthesis | **Status**: Reference in `vault:learn`
 
 An empirical, corpus-linguistic reference for vocabulary acquisition, text coverage profiling, learning strategy design, and four-strand curriculum balancing.
 

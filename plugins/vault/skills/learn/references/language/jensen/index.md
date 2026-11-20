@@ -15,7 +15,7 @@ Promoted to plugins/vault/skills/learn/references/language/jensen.
 -->
 
 # L'Italiano Secondo il Metodo Natura
-**Author**: Arthur M. Jensen | **Mode**: Grounded Extraction | **Status**: Reference in `vault:learn` (formerly plugins/polyglow)
+**Author**: Arthur M. Jensen | **Mode**: Grounded Extraction | **Status**: Reference in `vault:learn`
 
 A complete pedagogical and linguistic decision engine for acquiring Italian exclusively through direct textual immersion, context disambiguation, and inductive morphosyntax progression.
 

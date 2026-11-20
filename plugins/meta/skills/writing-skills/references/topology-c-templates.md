@@ -6,7 +6,7 @@ Authoritative templates for scaffolding progressive-disclosure deep modules unde
 
 ## 1. Root `SKILL.md` Template ($\le 150$ Lines)
 
-```markdown
+````markdown
 ---
 name: domain-slug
 description: "High-level capability description AND specific trigger phrases."
@@ -58,7 +58,7 @@ Instructions for step two.
 
 1. **Invariant 1:** Non-negotiable constraint.
 2. **Invariant 2:** Non-negotiable constraint.
-```
+````
 
 ---
 
@@ -98,7 +98,7 @@ One-page fast reference for rapid heuristics, tabular lookups, and judgment rule
 
 ## 3. `patterns.md` Template (Implementation Recipes)
 
-```markdown
+````markdown
 # Domain Implementation Patterns
 
 Concrete, copy-pasteable recipes and code patterns for executing domain workflows.
@@ -124,7 +124,7 @@ export function handleBoundaryCondition(): void {
   // Implementation
 }
 ```
-```
+````
 
 ---
 

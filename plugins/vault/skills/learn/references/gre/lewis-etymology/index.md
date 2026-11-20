@@ -3,7 +3,7 @@ kind: reference
 description: "Generative root-based vocabulary compounding engine from Norman Lewis' Word Power Made Easy (47 Sessions). Decodes unfamiliar GRE Text Completion and Sentence Equivalence vocabulary via 120+ Greek/Latin roots, prefixes, and morphological derivation rules. Explicit-only; invoke with /lewis-etymology-engine <root-or-word>."
 provenance:
   mode: grounded-extraction
-  source: "/Users/berkcalisir/Documents/Obsidian Vault/30_Academic Operations/GRE/resources/word-power-made-easy.pdf, word-power-made-easy.txt"
+  source: "Norman Lewis, Word Power Made Easy (47 Sessions)"
   grounded: true
 ---
 

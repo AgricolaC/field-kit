@@ -1,6 +1,6 @@
 ---
 name: audit
-description: Run systematic technical quality audits across accessibility (WCAG AA), performance, theming, and Web Interface Guidelines.
+description: Run systematic technical quality audits across accessibility (WCAG AA), performance, theming, Web Interface Guidelines, and technical SEO metadata.
 ---
 
 <!--
@@ -43,6 +43,9 @@ Run systematic, verifiable technical quality checks on frontend surfaces. This i
   - Immediate tactile feedback on button press (`:active`).
   - Loading states using skeletons instead of blank spinners.
   - Empty states guiding the user toward recovery.
+
+### F. Technical SEO & Metadata
+- For public web apps, load [`references/seo-technical.md`](references/seo-technical.md) to audit `metadataBase`, canonical URLs, dynamic `sitemap` / `robots`, OpenGraph cards, and anti-doorway routing hygiene.
 
 ---
 

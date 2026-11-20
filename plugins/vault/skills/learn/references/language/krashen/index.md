@@ -16,7 +16,7 @@ Promoted to plugins/vault/skills/learn/references/language/krashen.
 
 # Principles and Practice in Second Language Acquisition
 
-**Author**: Stephen D. Krashen | **Mode**: Grounded Extraction | **Status**: Reference in `vault:learn` (formerly plugins/polyglow)
+**Author**: Stephen D. Krashen | **Mode**: Grounded Extraction | **Status**: Reference in `vault:learn`
 
 An operational reference and architectural framework for adult second language acquisition grounded in comprehensible input, affective filter management, and restricted, optimal monitor use.
 

@@ -1,6 +1,6 @@
 # Evidence Ledger
 
-The current, graded state of knowledge `vault:learn` teaches from (ADR-0027). It wins any conflict with the lens folders, which are ungrounded book syntheses. Provenance: the dated reports in the vault's `docs/research/`, starting with `2026-11-03-learning-optimization-evidence.md`. Update this file whenever a research pass lands; keep entries short and graded.
+The current, graded state of knowledge `vault:learn` teaches from (vault ADR-0027). It wins any conflict with the lens folders, which are ungrounded book syntheses. Provenance: the dated reports in the vault's `docs/research/`, starting with `2026-11-03-learning-optimization-evidence.md`. Update this file whenever a research pass lands; keep entries short and graded.
 
 The adaptive tutoring revision is documented in [the 2026-11-11 decision report](../../../../../docs/research/2026-11-11_adaptive-tutoring.md). The applications below are design choices, not protocols directly validated by those papers. Study-strength grades below differ from the report’s source-access grades.
 

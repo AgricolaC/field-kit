@@ -47,7 +47,6 @@ ML_DEPS = re.compile(
     r"\b(torch|tensorflow|jax|flax|scikit-learn|sklearn|transformers|datasets|"
     r"lightning|xgboost|keras|scipy|einops|wandb|optuna)\b", re.I)
 WEB_DEPS = re.compile(r'"(next|react|vue|svelte|astro|remix|solid-js|nuxt)"', re.I)
-MOBILE_DEPS = re.compile(r'"(react-native|@capacitor/\w+|expo|@tauri-apps/\w+)"', re.I)
 
 
 def scan(root: pathlib.Path):
@@ -131,21 +130,13 @@ def detect(root: pathlib.Path):
                    "DESIGN.md", "tokens.css", "theme.css"):
         add("design", marker, names.get(marker, []))
 
-    # mobile
-    add("mobile", "mobile dependency in package.json", pkg if MOBILE_DEPS.search(pkg_text) else [])
-    for marker in ("tauri.conf.json", "capacitor.config.ts", "capacitor.config.json",
-                   "Info.plist", "AndroidManifest.xml", "pubspec.yaml"):
-        add("mobile", marker, names.get(marker, []))
-    add("mobile", "swift sources", by_ext.get(".swift", []))
-    add("mobile", "kotlin sources", by_ext.get(".kt", []))
-
-    # rigor
-    add("rigor", f"{len(notebooks)} notebooks", notebooks)
-    add("rigor", "ML dependency declared",
+    # research
+    add("research", f"{len(notebooks)} notebooks", notebooks)
+    add("research", "scientific or ML dependency declared",
         py_manifests if ML_DEPS.search(py_text) else [])
     for d in ("experiments", "ablations", "checkpoints", "notebooks", "datasets"):
         if d in dirs:
-            add("rigor", f"{d}/ directory", [pathlib.Path(d)])
+            add("research", f"{d}/ directory", [pathlib.Path(d)])
 
     # vault
     if ".obsidian" in dirs:
