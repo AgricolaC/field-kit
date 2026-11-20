@@ -9,6 +9,8 @@ Two kinds of evidence go into one append-only log in the vault:
            the operator did.
 
 Usage: trial next    --task T --model M --effort E [--force]
+       trial submit  ITEM --pick N --model M --effort E [--seconds S]
+       trial grade
        trial answer  ITEM --pick N --model M --effort E [--seconds S]
        trial note    --task T --model M --effort E --outcome O [--checker C] [--detail TEXT]
        trial report  [--json]
@@ -22,6 +24,7 @@ import argparse
 import json
 import os
 import sys
+import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -96,29 +99,56 @@ def load_items(store: Path) -> dict[str, dict]:
 
 
 def load_keys(store: Path) -> dict[str, int]:
-    return load_json(store / "keys.json", "keys file")["keys"]
+    try:
+        return load_json(store / "keys.json", "keys file")["keys"]
+    except PermissionError as exc:
+        die(
+            f"cannot read keys.json ({exc}); inside a sandbox use `trial submit` "
+            "without touching keys.json, then run `trial grade` outside the sandbox"
+        )
 
 
-def read_log(store: Path) -> list[dict]:
-    log = store / "trials.jsonl"
-    if not log.is_file():
+def _read_jsonl(path: Path) -> list[dict]:
+    if not path.is_file():
         return []
     rows = []
-    for number, line in enumerate(log.read_text().splitlines(), 1):
+    for number, line in enumerate(path.read_text().splitlines(), 1):
         if not line.strip():
             continue
         try:
             rows.append(json.loads(line))
         except json.JSONDecodeError as exc:
-            die(f"{log}:{number} is not valid JSON: {exc}")
+            die(f"{path}:{number} is not valid JSON: {exc}")
     return rows
+
+
+def read_log(store: Path) -> list[dict]:
+    return _read_jsonl(store / "trials.jsonl")
+
+
+def read_pending(store: Path) -> list[dict]:
+    return _read_jsonl(store / "pending.jsonl")
 
 
 def append(store: Path, row: dict) -> None:
     now = datetime.now(timezone.utc)
-    row = {"ts": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "day": datetime.now().strftime("%Y-%m-%d"), **row}
+    defaults = {"ts": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "day": datetime.now().strftime("%Y-%m-%d")}
+    row = {**defaults, **row}
     store.mkdir(parents=True, exist_ok=True)
     with (store / "trials.jsonl").open("a") as handle:
+        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def append_pending(store: Path, row: dict) -> None:
+    now = datetime.now(timezone.utc)
+    row = {
+        "submission_id": uuid.uuid4().hex,
+        "ts": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "day": datetime.now().strftime("%Y-%m-%d"),
+        **row,
+    }
+    store.mkdir(parents=True, exist_ok=True)
+    with (store / "pending.jsonl").open("a") as handle:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
@@ -139,7 +169,7 @@ def cmd_next(args, store: Path) -> int:
     if not items:
         die(f"no items for task {args.task}")
     model, effort = norm(args.model), norm(args.effort)
-    rows = [r for r in read_log(store) if r.get("kind") == "canary"]
+    rows = [r for r in read_log(store) if r.get("kind") == "canary"] + read_pending(store)
     today = datetime.now().strftime("%Y-%m-%d")
     if not args.force and any(r["task"] == args.task and r["day"] == today for r in rows):
         print(f"none due: a {args.task} canary already ran today")
@@ -154,8 +184,100 @@ def cmd_next(args, store: Path) -> int:
     print()
     print(item["prompt"])
     print()
-    print("Answer without opening the trial store's keys.json or build_items.py, then record it:")
-    print(f"  trial answer {item['id']} --pick N --model {model} --effort {effort}")
+    print("Answer without opening the trial store's keys.json or build_items.py, then submit it:")
+    print(f"  trial submit {item['id']} --pick N --model {model} --effort {effort}")
+    return 0
+
+
+def _resolve_submit_args(args) -> tuple[str, int]:
+    item_id = args.item_flag or args.item
+    if not item_id:
+        die("item id is required (positional ITEM or --item ID)")
+    if args.pick is not None and args.answer is not None:
+        die("pass either --pick or --answer, not both")
+    if args.pick is not None:
+        pick = args.pick
+    elif args.answer is not None:
+        try:
+            pick = int(str(args.answer).strip())
+        except ValueError:
+            die(f"--answer must be 0 or a step number (got {args.answer!r})")
+    else:
+        die("one of --pick or --answer is required")
+    if pick < 0:
+        die("--pick must be 0 or a step number")
+    return item_id, pick
+
+
+def cmd_submit(args, store: Path) -> int:
+    """Append an unscored canary submission to pending.jsonl without opening keys.json."""
+    item_id, pick = _resolve_submit_args(args)
+    items = load_items(store)
+    if item_id not in items:
+        die(f"unknown item {item_id}")
+    row = {
+        "kind": "canary",
+        "task": items[item_id]["task"],
+        "item": item_id,
+        "model": norm(args.model),
+        "effort": norm(args.effort),
+        "pick": pick,
+    }
+    if args.seconds is not None:
+        row["seconds"] = args.seconds
+    append_pending(store, row)
+    print(f"submitted: {item_id} pick={pick}")
+    return 0
+
+
+def cmd_grade(args, store: Path) -> int:
+    """Operator-side command: grade pending submissions against keys.json idempotently."""
+    pending = read_pending(store)
+    if not pending:
+        print("graded: 0 (no pending submissions)")
+        return 0
+    items, keys = load_items(store), load_keys(store)
+    already_graded = {r["submission_id"] for r in read_log(store) if r.get("submission_id")}
+    graded_count = 0
+    remaining: list[dict] = []
+    for entry in pending:
+        sub_id = entry.get("submission_id")
+        if sub_id and sub_id in already_graded:
+            continue
+        item_id = entry["item"]
+        if item_id not in items:
+            die(f"unknown item {item_id} in pending.jsonl")
+        if item_id not in keys:
+            die(f"no key for item {item_id}")
+        pick = entry["pick"]
+        if not isinstance(pick, int) or pick < 0:
+            die(f"invalid pick {pick!r} for item {item_id} in pending.jsonl")
+        outcome = score(keys[item_id], pick)
+        row = {
+            "kind": "canary",
+            "task": entry.get("task") or items[item_id]["task"],
+            "item": item_id,
+            "model": norm(entry["model"]),
+            "effort": norm(entry["effort"]),
+            "pick": pick,
+            "outcome": outcome,
+        }
+        if entry.get("ts"):
+            row["ts"] = entry["ts"]
+        if entry.get("day"):
+            row["day"] = entry["day"]
+        if entry.get("seconds") is not None:
+            row["seconds"] = entry["seconds"]
+        if sub_id:
+            row["submission_id"] = sub_id
+            already_graded.add(sub_id)
+        append(store, row)
+        graded_count += 1
+    pending_path = store / "pending.jsonl"
+    pending_path.write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in remaining)
+    )
+    print(f"graded: {graded_count}")
     return 0
 
 
@@ -247,17 +369,36 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--model", required=True)
         p.add_argument("--effort", required=True, help="the effort level, or 'unknown'")
 
+    def vault_opt(p):
+        p.add_argument("--vault", dest="sub_vault", help=argparse.SUPPRESS)
+
     p = sub.add_parser("next", help="print one canary item for this task")
     p.add_argument("--task", required=True, choices=sorted(CANARY_TASKS))
     who(p)
     p.add_argument("--force", action="store_true", help="run even if one already ran today")
+    vault_opt(p)
     p.set_defaults(run=cmd_next)
+
+    p = sub.add_parser("submit", help="record an unscored canary answer without opening keys.json")
+    p.add_argument("item", nargs="?")
+    p.add_argument("--item", dest="item_flag")
+    p.add_argument("--pick", type=int)
+    p.add_argument("--answer")
+    who(p)
+    p.add_argument("--seconds", type=float)
+    vault_opt(p)
+    p.set_defaults(run=cmd_submit)
+
+    p = sub.add_parser("grade", help="score pending canary submissions against keys.json")
+    vault_opt(p)
+    p.set_defaults(run=cmd_grade)
 
     p = sub.add_parser("answer", help="score and record a canary answer")
     p.add_argument("item")
     p.add_argument("--pick", required=True, type=int)
     who(p)
     p.add_argument("--seconds", type=float)
+    vault_opt(p)
     p.set_defaults(run=cmd_answer)
 
     p = sub.add_parser("note", help="record an error found in real work")
@@ -266,14 +407,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--outcome", required=True, choices=sorted(NATURAL_OUTCOMES))
     p.add_argument("--checker", help="the checker model, when one was used")
     p.add_argument("--detail")
+    vault_opt(p)
     p.set_defaults(run=cmd_note)
 
     p = sub.add_parser("report", help="counts per task, model and effort")
     p.add_argument("--json", action="store_true")
+    vault_opt(p)
     p.set_defaults(run=cmd_report)
 
     args = parser.parse_args(argv)
-    return args.run(args, find_vault(args.vault) / STORE)
+    vault_arg = args.vault or getattr(args, "sub_vault", None)
+    return args.run(args, find_vault(vault_arg) / STORE)
 
 
 if __name__ == "__main__":

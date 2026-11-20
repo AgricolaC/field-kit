@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -106,6 +107,70 @@ class TrialTest(unittest.TestCase):
     def test_missing_vault_fails(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             trial.main(["--vault", str(self.vault / "absent"), "report"])
+
+    def test_next_recommends_submit(self):
+        code, out = self.run_cli("next", "--task", "grading", "--model", "m", "--effort", "high")
+        self.assertEqual(code, 0)
+        self.assertIn("trial submit", out)
+
+    def test_submit_and_grade_with_unreadable_keys(self):
+        keys_path = self.store / "keys.json"
+        os.chmod(keys_path, 0o000)
+        try:
+            # Verify keys.json is actually unreadable (skip chmod check only if running as root)
+            unreadable = False
+            try:
+                keys_path.read_text()
+            except PermissionError:
+                unreadable = True
+
+            if unreadable:
+                err = io.StringIO()
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(err):
+                    self.run_cli("answer", "g-planted", "--pick", "2", "--model", "m", "--effort", "high")
+                self.assertIn("trial submit", err.getvalue())
+
+            # submit MUST succeed even with chmod 000 on keys.json (using --item / --answer flags)
+            code, out = self.run_cli(
+                "submit", "--item", "g-planted", "--answer", "2",
+                "--model", "m", "--effort", "high",
+            )
+            self.assertEqual(code, 0)
+            self.assertIn("submitted", out)
+            # Also test positional + --pick form with --vault after subcommand
+            out2 = io.StringIO()
+            with contextlib.redirect_stdout(out2):
+                code2 = trial.main([
+                    "submit", "g-clean", "--pick", "1",
+                    "--model", "m", "--effort", "high",
+                    "--vault", str(self.vault),
+                ])
+            self.assertEqual(code2, 0)
+            self.assertEqual(self.rows(), [])
+            pending_lines = (self.store / "pending.jsonl").read_text().splitlines()
+            self.assertEqual(len(pending_lines), 2)
+        finally:
+            os.chmod(keys_path, 0o600)
+
+        # Operator runs grade (with --vault after subcommand)
+        out_grade = io.StringIO()
+        with contextlib.redirect_stdout(out_grade):
+            code_g = trial.main(["grade", "--vault", str(self.vault)])
+        self.assertEqual(code_g, 0)
+        self.assertIn("graded: 2", out_grade.getvalue())
+        rows = self.rows()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual([(r["item"], r["outcome"]) for r in rows], [("g-planted", "hit"), ("g-clean", "false-alarm")])
+
+        # Idempotent second grade does NOT duplicate rows
+        _, out_grade2 = self.run_cli("grade")
+        self.assertIn("0", out_grade2)
+        self.assertEqual(len(self.rows()), 2)
+
+        # Report reflects the graded rows
+        _, rep_out = self.run_cli("report", "--json")
+        cell = json.loads(rep_out)["cells"][0]
+        self.assertEqual((cell["planted"], cell["hit"], cell["clean"], cell["false_alarm"]), (1, 1, 1, 1))
 
 
 if __name__ == "__main__":
