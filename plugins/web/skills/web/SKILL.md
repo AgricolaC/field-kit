@@ -1,7 +1,6 @@
 ---
 name: web
-description: "Live-docs-first web engineering hub for React, Next.js, TypeScript, and Vercel stacks plus timeless security, payment, and client/server trust-boundary invariants."
-disable-model-invocation: true
+description: "When building or changing a React, Next.js, TypeScript, or Vercel site: check installed versions against live docs, and keep security, payment, and client/server trust-boundary invariants."
 ---
 
 # Web Architecture & Invariant Hub

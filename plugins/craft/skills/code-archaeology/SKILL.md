@@ -1,7 +1,6 @@
 ---
 name: code-archaeology
-description: "Investigate historical intent behind legacy code via Git blame, commits, and PR discussions."
-disable-model-invocation: true
+description: "When asking why code is the way it is: recover its historical intent from git blame, commits, and PR discussions."
 ---
 
 # Code Archaeology

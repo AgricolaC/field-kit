@@ -1,7 +1,6 @@
 ---
 name: life-interview
-description: "Wake-Time Debrief, frictionless night capture, weekly alignment, reentry, and relational mesh cadences. Explicit-only; invoke by name or a natural wake/debrief request."
-disable-model-invocation: true
+description: "When the user checks in on waking, debriefs at night, or runs a weekly alignment, reentry, or relational-mesh review in the vault."
 ---
 
 # Wake-Time Debrief
