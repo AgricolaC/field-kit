@@ -7,14 +7,14 @@ This document provides comprehensive guidance for searching multiple literature 
 ### Biomedical & Life Sciences
 
 #### PubMed / PubMed Central
-- **Access**: Use `gget` skill or WebFetch tool
+- **Access**: NCBI E-utilities / Europe PMC via `research:paper-lookup`
 - **Coverage**: 35M+ citations in biomedical literature
 - **Best for**: Clinical studies, biomedical research, genetics, molecular biology
 - **Search tips**: Use MeSH terms, Boolean operators (AND, OR, NOT), field tags [Title], [Author]
 - **Example**: `"CRISPR"[Title] AND "gene editing"[Title/Abstract] AND 2020:2024[Publication Date]`
 
 #### bioRxiv / medRxiv
-- **Access**: Use `gget` skill or direct API
+- **Access**: Europe PMC (`SRC:"PPR"`) or bioRxiv/medRxiv REST API via `research:paper-lookup`
 - **Coverage**: Preprints in biology and medicine
 - **Best for**: Latest unpublished research, cutting-edge findings
 - **Note**: Not peer-reviewed; verify findings with caution
@@ -46,35 +46,35 @@ This document provides comprehensive guidance for searching multiple literature 
 ### Specialized Databases
 
 #### ChEMBL / PubChem
-- **Access**: Use `gget` skill or `bioservices` skill
+- **Access**: Direct REST API (`ebi.ac.uk/chembl/api/data`, PubChem PUG-REST)
 - **Coverage**: Chemical compounds, bioactivity data, drug molecules
 - **Best for**: Drug discovery, chemical biology, medicinal chemistry
 - **ChEMBL**: 2M+ compounds, bioactivity data
 - **PubChem**: 110M+ compounds, assay data
 
 #### UniProt
-- **Access**: Use `gget` skill or `bioservices` skill
+- **Access**: Direct REST API (`rest.uniprot.org`)
 - **Coverage**: Protein sequence and functional information
 - **Best for**: Protein research, sequence analysis, functional annotations
 - **Search by**: Protein name, gene name, organism, function
 
 #### KEGG (Kyoto Encyclopedia of Genes and Genomes)
-- **Access**: Use `bioservices` skill
+- **Access**: Direct REST API (`rest.kegg.jp`)
 - **Coverage**: Pathways, diseases, drugs, genes
 - **Best for**: Pathway analysis, systems biology, metabolic research
 
 #### COSMIC (Catalogue of Somatic Mutations in Cancer)
-- **Access**: Use `gget` skill or direct download
+- **Access**: Direct portal / authorized download
 - **Coverage**: Cancer genomics, somatic mutations
 - **Best for**: Cancer research, mutation analysis
 
 #### AlphaFold Database
-- **Access**: Use `gget` skill with `alphafold` command
+- **Access**: Direct REST API (`alphafold.ebi.ac.uk/api`)
 - **Coverage**: 200M+ protein structure predictions
 - **Best for**: Structural biology, protein modeling
 
 #### PDB (Protein Data Bank)
-- **Access**: Use `gget` or direct API
+- **Access**: Direct RCSB PDB REST API (`data.rcsb.org`)
 - **Coverage**: Experimental 3D structures of proteins, nucleic acids
 - **Best for**: Structural biology, drug design, molecular modeling
 
@@ -412,29 +412,26 @@ Many databases suggest related articles:
 ## Example Multi-Database Search Workflow
 
 ```python
-# Example workflow using available skills
+# Example workflow using research:paper-lookup + literature-review scripts
 
-# 1. Search PubMed via gget
+# 1. Search PubMed via NCBI E-utilities (research:paper-lookup)
 search_term = "CRISPR AND sickle cell disease"
-# Use gget search pubmed search_term
 
-# 2. Search bioRxiv
-# Use gget search biorxiv search_term
+# 2. Search bioRxiv/medRxiv preprints via Europe PMC (SRC:"PPR")
 
 # 3. Search arXiv for computational papers
 # Search arXiv with: cat:q-bio AND "CRISPR" AND "sickle cell"
 
-# 4. Search Semantic Scholar via API
-# Use semantic scholar API with search query
+# 4. Search OpenAlex / Semantic Scholar via REST API
 
 # 5. Aggregate and deduplicate results
-# python search_databases.py combined_results.json --deduplicate --format markdown --output review_papers.md
+# python3 scripts/search_databases.py combined_results.json --deduplicate --format markdown --output review_papers.md
 
 # 6. Verify all citations
-# python verify_citations.py review_papers.md
+# python3 scripts/verify_citations.py review_papers.md --report citation_report.json
 
 # 7. Generate final PDF
-# python generate_pdf.py review_papers.md --citation-style nature
+# python3 scripts/generate_pdf.py review_papers.md --citation-style nature
 ```
 
 ---

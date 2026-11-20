@@ -4,9 +4,10 @@ PDF Generation Script for Literature Reviews
 Converts markdown files to professionally formatted PDFs with proper styling.
 """
 
+import argparse
+import os
 import subprocess
 import sys
-import os
 from pathlib import Path
 
 def generate_pdf(
@@ -127,47 +128,31 @@ def check_dependencies():
 
 def main():
     """Command-line interface."""
-    if len(sys.argv) < 2:
-        print("Usage: python generate_pdf.py <markdown_file> [output_pdf] [--citation-style STYLE]")
-        print("\nOptions:")
-        print("  --citation-style STYLE    Citation style (default: apa)")
-        print("  --no-toc                  Disable table of contents")
-        print("  --no-numbers              Disable section numbering")
-        print("  --check-deps              Check if dependencies are installed")
-        sys.exit(1)
+    parser = argparse.ArgumentParser(
+        description="Convert a literature review Markdown file to a formatted PDF via pandoc and XeLaTeX."
+    )
+    parser.add_argument("markdown_file", nargs="?", help="Input Markdown file")
+    parser.add_argument("output_pdf", nargs="?", help="Output PDF path (default: <input>.pdf)")
+    parser.add_argument("--citation-style", default="apa", help="Citation style / CSL name (default: apa)")
+    parser.add_argument("--template", default=None, help="Path to custom LaTeX template")
+    parser.add_argument("--no-toc", action="store_true", help="Disable table of contents")
+    parser.add_argument("--no-numbers", action="store_true", help="Disable section numbering")
+    parser.add_argument("--check-deps", action="store_true", help="Check if pandoc and xelatex are installed")
+    args = parser.parse_args()
 
-    # Check dependencies mode
-    if '--check-deps' in sys.argv:
-        check_dependencies()
-        sys.exit(0)
+    if args.check_deps:
+        sys.exit(0 if check_dependencies() else 1)
 
-    # Parse arguments
-    markdown_file = sys.argv[1]
-    output_pdf = sys.argv[2] if len(sys.argv) > 2 and not sys.argv[2].startswith('--') else None
+    if not args.markdown_file:
+        parser.error("markdown_file is required unless --check-deps is set")
 
-    citation_style = 'apa'
-    toc = True
-    number_sections = True
-
-    # Parse optional flags
-    if '--citation-style' in sys.argv:
-        idx = sys.argv.index('--citation-style')
-        if idx + 1 < len(sys.argv):
-            citation_style = sys.argv[idx + 1]
-
-    if '--no-toc' in sys.argv:
-        toc = False
-
-    if '--no-numbers' in sys.argv:
-        number_sections = False
-
-    # Generate PDF
     success = generate_pdf(
-        markdown_file,
-        output_pdf,
-        citation_style=citation_style,
-        toc=toc,
-        number_sections=number_sections
+        args.markdown_file,
+        args.output_pdf,
+        citation_style=args.citation_style,
+        template=args.template,
+        toc=not args.no_toc,
+        number_sections=not args.no_numbers,
     )
 
     sys.exit(0 if success else 1)

@@ -41,7 +41,7 @@ Select the mode **per surface, not per product** (detailed in [`references/modes
 
 1. **Persuade:** Landing pages, marketing surfaces, hero sections, onboarding welcomes. High craft, emotional resonance, measured restraint, authentic character.
 2. **Operate:** Applications, admin consoles, editors, data tables. High information density, keyboard navigation, full state matrices (default, hover, focus-visible, active, disabled, loading skeleton, empty, error).
-3. **Read:** Documentation, technical guides, knowledge bases. Bound line length to 65–75ch, contrast $\ge$ 4.5:1, scannable hierarchies.
+3. **Read:** Documentation, technical guides, knowledge bases. Bound line length to 65 to 75ch, contrast $\ge$ 4.5:1, scannable hierarchies.
 4. **Experience:** Interactive playgrounds, portfolio highlights, 3D worlds. Immersive spatial dynamics powered by canvas or shaders.
 
 ---
@@ -64,17 +64,16 @@ Full rules in [`references/craft-floor.md`](references/craft-floor.md). Core inv
 
 ---
 
-## Command Playbooks
+## Reference Lenses & Sibling Audit
 
-When a task requires specialized execution, invoke explicit command playbooks:
+Load on demand when the task calls for specialized craft:
 
-- [`animate`](../animate/SKILL.md): Motion choreography, spring physics, and fluid transitions (`/design:animate`).
-- [`overdrive`](../overdrive/SKILL.md): Canvas, shaders, Three.js, and WebGL rendering (`/design:overdrive`).
-- [`extract`](../extract/SKILL.md): Design system token and component extraction (`/design:extract`).
-- [`delight`](../delight/SKILL.md): UI sound design and micro-haptics (`/design:delight`).
-- [`audit`](../audit/SKILL.md): Heuristic evaluation, accessibility, and visual audits (`/design:audit`).
-- [`adapt`](../adapt/SKILL.md): Mobile viewports, touch ergonomics, and responsive layout (`/design:adapt`).
-- [`agent-browser`](../agent-browser/SKILL.md): Headless Chrome CDP automation for live visual verification (`/design:agent-browser`).
+- [`references/animate.md`](references/animate.md): Motion choreography, spring physics, and fluid transitions.
+- [`references/adapt.md`](references/adapt.md): Mobile viewports, touch ergonomics, safe areas, and responsive layout collapse.
+- [`references/delight.md`](references/delight.md): UI sound design and Web Audio micro-interactions.
+- [`references/extract.md`](references/extract.md): Reverse-engineering starter design tokens from public websites.
+- [`references/presentation-design.md`](references/presentation-design.md): Presentation decks (speaker/reading), storytelling arcs, and office documents.
+- [`design:audit`](../audit/SKILL.md): Systematic accessibility (WCAG AA), performance, theming, and technical SEO audits.
 
 ---
 

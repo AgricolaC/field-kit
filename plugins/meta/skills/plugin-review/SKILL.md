@@ -43,8 +43,8 @@ warnings. It is **early-access and gated off in most builds**: check with
 `claude -p "/skill-doctor"` before assuming it exists. Its data is local session
 transcripts, not model calls, so the `usage` layer rebuilds the report from three
 unmerged sources: Claude `Skill` calls (`skill_tool`), Claude `Read` of a `SKILL.md`
-(`path_read`), and Antigravity transcripts under `~/.t3` and `~/.gemini`
-(`antigravity`, from `view_file`, `client_view_file`, `read_file`, and reading shell
+(`path_read`), and local Antigravity transcripts (default roots `~/.t3` and `~/.gemini`
+when present; `antigravity`, from `view_file`, `client_view_file`, `read_file`, and reading shell
 commands). Pass `--no-antigravity` to skip the Antigravity scan.
 
 This is also the affordable substitute for an ablation study. `claude plugin eval

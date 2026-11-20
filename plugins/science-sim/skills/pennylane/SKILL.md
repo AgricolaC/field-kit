@@ -73,5 +73,5 @@ print(f"Optimized cost: {cost:.4f}, params: {params.numpy()}")
 ## Vault Integration
 
 Downstream ansatz architectures, quantum state measurements, and ground-state energies feed into the Obsidian Vault:
-- Distill structured findings and methodological insights using [`vault:ingest-deep`](../../../vault/skills/ingest-deep/SKILL.md) into `10_Literature/` or `20_Concepts/`.
+- Distill structured findings and methodological insights using [`vault:ingest-deep`](../../../vault/skills/ingest/SKILL.md) into `10_Literature/` or `20_Concepts/`.
 - Synthesize permanent conceptual notes and atomic models via [`vault:learn`](../../../vault/skills/learn/SKILL.md) (smart-notes lens).

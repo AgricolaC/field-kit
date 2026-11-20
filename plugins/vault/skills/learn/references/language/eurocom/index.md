@@ -15,7 +15,7 @@ Promoted to plugins/vault/skills/learn/references/language/eurocom.
 
 # EuroComRom: The Seven Sieves
 
-**Authors**: Horst G. Klein, Tilbert D. Stegmann, William J. McCann | **Mode**: Research Synthesis | **Status**: Reference in `vault:learn` (formerly plugins/polyglow)
+**Authors**: Horst G. Klein, Tilbert D. Stegmann, William J. McCann | **Mode**: Research Synthesis | **Status**: Reference in `vault:learn`
 
 An operational intercomprehension engine for instantly decoding written Romance languages (with deep focus on Italian) by leveraging international vocabulary, sound shift regularities, pan-Romance roots, and transparent morphosyntax.
 

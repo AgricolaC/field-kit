@@ -63,6 +63,16 @@ After writing approvals and counts (and printing `{}` for Antigravity), the Post
 
 Run `plugins/core/hooks/test-subagent-gate.sh` after any change.
 
+## File-Ops Write-Scope & Sensitive-Read Guard (`guard-file-ops.sh`)
+
+Built-in file and search tools (`Write`, `Edit`, `NotebookEdit`, `Read`, `Grep`, `Glob` in Claude Code; `write_file`, `edit_file`, `write_to_file`, `replace_file_content`, `multi_replace_file_content`, `read_file`, `view_file`, `client_view_file`, `grep_search`, `find_by_name` in Antigravity) run outside OS shell sandboxes. `guard-file-ops.sh` wraps `write_scope_guard.py` on `PreToolUse` in both harnesses and fails closed if Python or hook JSON parsing breaks.
+
+1. **Always-active sensitive-read and protected-write blocks:** Denies reads, searches, and writes on `~/.config/gh/` credential files, `~/.ssh/*`, `~/.git-credentials`, `~/.netrc`, and `*/.understory/experiments/model-trials/keys.json` (using `os.path.realpath()`, case-insensitive checks for macOS APFS, and inode identity checks). Always denies writes to `.git` (pointer/dir), `.git/{hooks,config,commondir,config.worktree,modules}`, linked worktree gitdir metadata, `$STATE/plans/*`, `$STATE/approvals/*`, and `$STATE/active-scopes.json`.
+2. **Active role `write_scope` enforcement:** Applies when a session is explicitly bound via `$FIELD_KIT_PLAN_ROLE=<plan_id>/<role>` or an unexpired `$STATE/active-scopes.json` entry (`conversationId`/`session_id` or isolated worktree cwd recorded on `PostToolUse` by `subagent_gate.py`). Unbound interactive sessions and shared-checkout spawns without a worktree or env binding are governed by the always-active blocks above rather than role write scopes.
+3. **OS Seatbelt companion (`bin/fk-sandbox` and `harness/claude/sandbox-settings.json`):** `bin/fk-sandbox` compiles macOS `/usr/bin/sandbox-exec` SBPL profiles with `realpath` resolution, last-rule-wins protected denies (including ancestor and allowed-root literal denies against `mv` escapes and write-denies on every read-denied file), `--no-net` network isolation, and pattern-based credential env stripping. Because `fk-sandbox` starts from `(allow default)`, macOS Mach IPC services (such as `launchctl`, `open`, and the macOS Keychain via `security`) remain reachable unless blocked by `deny-dangerous.sh`. `bin/setup-claude-sandbox --dry-run|--apply` deep-merges the native Claude Code Seatbelt template into `~/.claude/settings.json` opt-in (note: `excludedCommands: ["docker"]` runs Docker outside Seatbelt where host mounts remain possible).
+
+Run `plugins/core/hooks/test-write-scope-guard.sh` and `bin/check-core` after any change.
+
 ## Hard-Won Gotchas
 
 - **Antigravity `allow` Auto-Approves:** Antigravity's PreToolUse has no "no opinion" answer. `{"decision":"allow"}` runs the command without the user's review, whatever their permission preset. The guard answers `"ask"` for safe commands, which hands the call back to Antigravity's normal permission flow and its Always Allow grants.

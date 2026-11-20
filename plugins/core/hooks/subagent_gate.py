@@ -463,6 +463,107 @@ def pre(harness: str, raw: str) -> None:
         emit_pre(harness, ask, f"The sub-agent gate could not inspect this call ({exc}), so it asks. " + how_to())
 
 
+def _extract_response_nodes(data: dict) -> list[dict]:
+    """Collect tool response dicts from Claude Code or Antigravity PostToolUse payloads."""
+    raw_resp = None
+    for key in ("tool_response", "toolResponse", "response", "result", "output"):
+        if data.get(key) is not None:
+            raw_resp = data[key]
+            break
+    if raw_resp is None:
+        call = data.get("toolCall") or data.get("tool_call")
+        if isinstance(call, dict):
+            for key in ("result", "output", "response"):
+                if call.get(key) is not None:
+                    raw_resp = call[key]
+                    break
+    if isinstance(raw_resp, str):
+        try:
+            raw_resp = json.loads(raw_resp)
+        except json.JSONDecodeError:
+            raw_resp = None
+    if isinstance(raw_resp, list):
+        return [x for x in raw_resp if isinstance(x, dict)]
+    if isinstance(raw_resp, dict):
+        for list_key in ("threads", "subagents", "results"):
+            sub = raw_resp.get(list_key)
+            if isinstance(sub, list) and all(isinstance(x, dict) for x in sub):
+                return sub
+        return [raw_resp]
+    return []
+
+
+def _pick_str(node: dict, keys: tuple[str, ...]) -> str:
+    for k in keys:
+        val = _get(node, k)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
+def _record_active_scopes(raw: str, matched: list, entries: list) -> None:
+    """Best-effort recording of child conversation/worktree bindings in $STATE/active-scopes.json."""
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        return
+    resp_nodes = _extract_response_nodes(data)
+    cwd_raw = data.get("cwd")
+    cwd_real = os.path.realpath(cwd_raw) if isinstance(cwd_raw, str) and cwd_raw.strip() else ""
+
+    updates_conv: dict[str, dict] = {}
+    updates_wt: dict[str, dict] = {}
+    now = time.time()
+    expires = now + APPROVAL_TTL
+
+    for idx, (plan, _digest, role) in enumerate(matched):
+        resp = resp_nodes[idx] if idx < len(resp_nodes) else (resp_nodes[0] if len(matched) == 1 and resp_nodes else {})
+        entry_args = entries[idx] if idx < len(entries) and isinstance(entries[idx], dict) else {}
+
+        conv_id = _pick_str(resp, ("childthreadid", "child_thread_id", "conversationid", "conversation_id", "threadid", "thread_id"))
+        wt_path = _pick_str(resp, ("worktreepath", "worktree_path", "worktree", "checkoutpath", "checkout_path"))
+        if not wt_path:
+            wt_path = _pick_str(entry_args, ("worktreepath", "worktree_path"))
+        if not wt_path:
+            ws = _get(entry_args, "workspacestrategy")
+            if isinstance(ws, dict):
+                wt_path = _pick_str(ws, ("worktreepath", "worktree_path"))
+
+        if not conv_id and not wt_path:
+            continue
+        wt_real = os.path.realpath(wt_path) if wt_path else ""
+        repo_root = wt_real or cwd_real
+        record = {"plan_id": plan["id"], "role": role["name"], "repo_root": repo_root, "expires_at": expires}
+        if conv_id:
+            updates_conv[conv_id] = record
+        if wt_real:
+            updates_wt[wt_real] = record
+
+    if not updates_conv and not updates_wt:
+        return
+
+    scopes_path = state_dir() / "active-scopes.json"
+    scopes_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(scopes_path.with_suffix(".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            current = json.loads(scopes_path.read_text())
+            if not isinstance(current, dict):
+                current = {}
+        except (OSError, json.JSONDecodeError):
+            current = {}
+        by_conv = {
+            k: v for k, v in (current.get("by_conversation") or {}).items()
+            if isinstance(v, dict) and float(v.get("expires_at") or 0) > now
+        }
+        by_wt = {
+            k: v for k, v in (current.get("by_worktree") or {}).items()
+            if isinstance(v, dict) and float(v.get("expires_at") or 0) > now
+        }
+        by_conv.update(updates_conv)
+        by_wt.update(updates_wt)
+        scopes_path.write_text(json.dumps({"by_conversation": by_conv, "by_worktree": by_wt}))
+
+
 def post(harness: str, raw: str) -> None:
     tool = ""
     ledger_tool = ""
@@ -475,7 +576,8 @@ def post(harness: str, raw: str) -> None:
                 _, mcp_tool = _mcp_call(args)
                 ledger_tool = f"call_mcp_tool:{_t3_spawn_name(mcp_tool) or mcp_tool}"
             # Every entry must match before anything is recorded.
-            matched = [match(entry, tool) for entry in spawn_entries(tool, args)]
+            entries = spawn_entries(tool, args)
+            matched = [match(entry, tool) for entry in entries]
             for idx, (plan, digest, role) in enumerate(matched):
                 path = approval(digest)
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -496,6 +598,10 @@ def post(harness: str, raw: str) -> None:
                     "entry_index": idx,
                     "role_count": new_count,
                 })
+            try:
+                _record_active_scopes(raw, matched, entries)
+            except Exception:
+                pass
     except Exception:
         pass  # never record an approval from input we could not read
     if harness == "antigravity":

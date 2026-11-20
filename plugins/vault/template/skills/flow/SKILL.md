@@ -24,7 +24,7 @@ Aşağıdaki becerileri yalnızca karşılık gelen dosya kasanın `.agents/skil
 - “Akademik çalışma düzenimi kur”, ilk kullanım veya akademik tercih görüşmesi: `field-kit/SKILL.md`.
 - Ödev/makale planı, tez, argüman iskeleti, bölüm taslağı: `academic-writing/SKILL.md`.
 - Yeni akademik kaynak bulma: `paper-lookup/SKILL.md`; kaynakları tematik karşılaştırma: `literature-review/SKILL.md`.
-- Künye, baskı, kaynakça veya atıf: `citation-management/SKILL.md`.
+- Künye, baskı, kaynakça veya atıf: `literature-review/SKILL.md` (`references/citations.md`).
 - Tarihsel kaynak veya felsefi argüman çözümleme: `critical-reading/SKILL.md`; bir taslağı değerlendirme: `peer-review/SKILL.md`.
 - İngilizce akademik okuma/yazma geliştirme: `academic-english/SKILL.md`. Genel öğrenme ve tekrar motoru `learn` üzerinden yürür.
 - Anlamı koruyarak anlatımı düzenleme: `unslop/SKILL.md`.

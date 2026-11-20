@@ -23,7 +23,7 @@ Literature reviews follow a structured, multi-phase workflow:
    - List synonyms, abbreviations, and related terms for each concept
    - Plan Boolean operators (AND, OR, NOT) to combine terms
    - Select minimum 3 complementary databases
-   - **Use the parallel-web skill (`parallel-cli search`) for initial scoping** to quickly gauge the landscape before formal database searches
+   - **Use `research:paper-lookup` (OpenAlex / Europe PMC / arXiv) for initial scoping** to quickly gauge the landscape before formal database searches
 
 4. **Set Inclusion/Exclusion Criteria**:
    - Date range (e.g., last 10 years: 2015-2024)
@@ -36,43 +36,21 @@ Literature reviews follow a structured, multi-phase workflow:
 
 1. **Multi-Database Search**:
 
-   Select databases appropriate for the domain. **Always start with parallel-web for broad academic coverage**, then supplement with domain-specific databases.
+   Select at least 3 databases appropriate for the domain and query them reproducibly via `research:paper-lookup` (documented REST endpoints and `scripts/paginate.py`).
 
-   **Web-Based Academic Search (parallel-web skill — START HERE):**
-   - Use `parallel-cli search` with academic domain filtering for broad scholarly coverage
-   - Run two searches: academic-focused + general to catch all relevant sources
-   ```bash
-   # Academic-focused search across scholarly sources
-   parallel-cli search "your research topic" -q "keyword1" -q "keyword2" \
-     --json --max-results 10 --excerpt-max-chars-total 27000 \
-     --include-domains "scholar.google.com,arxiv.org,pubmed.ncbi.nlm.nih.gov,semanticscholar.org,biorxiv.org,medrxiv.org,ncbi.nlm.nih.gov,nature.com,science.org,ieee.org,acm.org,springer.com,wiley.com,cell.com,pnas.org,nih.gov" \
-     -o sources/litreview_<topic>-academic.json
-
-   # General search for supplementary sources
-   parallel-cli search "your research topic" -q "keyword1" -q "keyword2" \
-     --json --max-results 10 --excerpt-max-chars-total 27000 \
-     -o sources/litreview_<topic>-general.json
-   ```
-   - Use `parallel-cli extract` to fetch full content from specific paper URLs or PDFs found in search results
-   ```bash
-   parallel-cli extract "https://arxiv.org/abs/XXXX.XXXXX" --json
-   ```
+   **Cross-Disciplinary Academic APIs (via `research:paper-lookup`):**
+   - **OpenAlex**: 250M+ works across all fields, REST API, cursor pagination
+   - **Semantic Scholar**: 200M+ papers, citation graphs, influential citations
+   - **Crossref**: authoritative DOI metadata, journal/funder provenance
+   - **arXiv**: physics, math, CS, quantitative biology preprints (Atom API, 1 req/3s)
 
    **Biomedical & Life Sciences:**
-   - Use `gget` skill: `gget search pubmed "search terms"` for PubMed/PMC
-   - Use `gget` skill: `gget search biorxiv "search terms"` for preprints
-   - Use `bioservices` skill for ChEMBL, KEGG, UniProt, etc.
+   - **PubMed / PMC**: NCBI E-utilities (MeSH terms, field tags, JATS XML full text)
+   - **Europe PMC**: unified PubMed + PMC + bioRxiv/medRxiv preprint full-text search
+   - **bioRxiv / medRxiv**: date-range and DOI endpoints (use Europe PMC `SRC:"PPR"` for keyword search)
 
-   **General Scientific Literature:**
-   - Search arXiv via direct API (preprints in physics, math, CS, q-bio)
-   - Search Semantic Scholar via API (200M+ papers, cross-disciplinary)
-   - Use Google Scholar for comprehensive coverage (manual or careful scraping)
-
-   **Specialized Databases:**
-   - Use `gget alphafold` for protein structures
-   - Use `gget cosmic` for cancer genomics
-   - Use `datacommons-client` for demographic/statistical data
-   - Use specialized databases as appropriate for the domain
+   **Specialized Domain APIs:**
+   - Query domain repositories (ChEMBL, UniProt, KEGG, RCSB PDB, AlphaFold DB, ClinicalTrials.gov, Zenodo, Figshare) through their official REST APIs and document the exact endpoints and access date.
 
 2. **Document Search Parameters**:
    ```markdown
@@ -229,9 +207,8 @@ Literature reviews follow a structured, multi-phase workflow:
 
 1. **Generate PDF**:
    ```bash
-   python scripts/generate_pdf.py my_literature_review.md \
-     --citation-style apa \
-     --output my_review.pdf
+   python3 scripts/generate_pdf.py my_literature_review.md my_review.pdf \
+     --citation-style apa
    ```
 
    Options:

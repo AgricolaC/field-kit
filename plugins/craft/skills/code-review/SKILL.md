@@ -62,7 +62,7 @@ When invoked directly, load [`references/dispatch-manual.md`](references/dispatc
 - **Scope Creep**: Behavior present in diff that was never requested.
 - **Incorrect Implementation**: Code that attempts requirement but violates contract logic.
 
-### Two-Tier Finding Model (ADR-0010)
+### Two-Tier Finding Model
 Reviewer subagents categorize objective findings into two tiers:
 - **`[BLOCK]`**: Critical defects, security hazards, contract breakage, data loss risks, or missing acceptance criteria. Halts stage progression.
 - **`[ADVISE]`**: Heuristic code smells, style improvements, or non-blocking suggestions.
@@ -71,7 +71,7 @@ Reviewer subagents categorize objective findings into two tiers:
 
 ## Phase 3: Implementer & Lead Judgment Protocol
 
-When receiving review findings, the lead engineer (possessing full project context, constraints, and timeline) applies **Lead Judgment triage** before writing code:
+When receiving `[BLOCK]` / `[ADVISE]` findings from a reviewer, the lead engineer (possessing full project context, constraints, and timeline) maps each finding into one of four **Lead Judgment triage** buckets before writing code (`[BLOCK]` findings default to `[ACT ON]` unless explicitly dismissed with verified technical evidence):
 
 ### Lead Judgment Triage Buckets
 - **`[ACT ON]`**: Real defects affecting correctness, security, or maintainability under actual project goals. These block merge.

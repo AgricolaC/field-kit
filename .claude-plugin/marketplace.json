@@ -24,22 +24,12 @@
     {
       "name": "web",
       "source": "./plugins/web",
-      "description": "Modern web architecture, TypeScript, React, Next.js, Zod, and Web Security craft"
-    },
-    {
-      "name": "mobile",
-      "source": "./plugins/mobile",
-      "description": "Cross-platform mobile and desktop application craft: Tauri v2, Touch, Sleek UI, PWA"
+      "description": "Version-invariant web engineering hub: live-docs-first framework lookup plus timeless security, payments, and client/server boundary invariants"
     },
     {
       "name": "research",
       "source": "./plugins/research",
-      "description": "Literature pipeline and evidence-management skills: systematic retrieval, citation management, hypothesis tracking, and research-grade provenance"
-    },
-    {
-      "name": "science-math",
-      "source": "./plugins/science-math",
-      "description": "Symbolic mathematics, Bayesian inference, classical ML estimators, deep learning loops, and statistical modeling"
+      "description": "Workflow-staged scientific research hubs: paper lookup, peer review, literature & citation synthesis, quantitative rigor (design/power/stats/units/EDA), publication venues & figures, and TimesFM forecasting"
     },
     {
       "name": "science-sim",
@@ -47,24 +37,14 @@
       "description": "Complex network topology, discrete-event simulation, PDE integration, chemical kinetics, and quantum circuits"
     },
     {
-      "name": "science-viz",
-      "source": "./plugins/science-viz",
-      "description": "Publication-grade charts, LaTeX posters, conceptual schematics, slides, and venue-specific templates"
-    },
-    {
-      "name": "science-data",
-      "source": "./plugins/science-data",
-      "description": "Arrow-native dataframes, out-of-core computing, chunked array storage, and reproducible dataset tracking"
-    },
-    {
       "name": "design",
       "source": "./plugins/design",
-      "description": "Visual craft, high-end agency aesthetics, Emil spring physics, CSS animations, and Canvas shaders"
+      "description": "Visual craft hub (UI design, motion, responsiveness, tokens, presentations) and technical quality/SEO audits"
     },
     {
       "name": "vault",
       "source": "./plugins/vault",
-      "description": "Unified Obsidian Knowledge Management & Agent Operations Toolkit: knowledge ingest, note taxonomy, and graph analysis"
+      "description": "Unified Obsidian Knowledge Management & Agent Operations Toolkit: life-interview, learn, ingest, and ops MCP hubs"
     },
     {
       "name": "meta",
@@ -74,17 +54,12 @@
     {
       "name": "shelf",
       "source": "./plugins/shelf",
-      "description": "Cannibalized primitives awaiting a session that reaches for them. Off by default; costs nothing until enabled"
-    },
-    {
-      "name": "seo",
-      "source": "./plugins/seo",
-      "description": "Local entity SEO, Schema.org @graph engineering, non-English regional retrieval, and Next.js technical SEO audits"
+      "description": "Intake quarantine for new third-party mechanisms awaiting promotion. Off by default; costs nothing until enabled"
     },
     {
       "name": "studio",
       "source": "./plugins/studio",
-      "description": "Multimodal creative direction, prompt engineering, cinematography pipelines, and production deck compilation"
+      "description": "Creative direction hub (art direction briefs, brand strategy, story, image/sound specs) and OpenFilm HTML-to-MP4 motion graphics"
     }
   ]
 }

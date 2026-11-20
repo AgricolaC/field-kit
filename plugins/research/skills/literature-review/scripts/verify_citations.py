@@ -180,14 +180,22 @@ class CitationVerifier:
         return citation
 
 def main():
-    """Example usage."""
+    """Verify DOIs cited in a Markdown file and exit non-zero if any fail."""
+    import argparse
     import sys
 
-    if len(sys.argv) < 2:
-        print("Usage: python verify_citations.py <markdown_file>")
-        sys.exit(1)
+    parser = argparse.ArgumentParser(
+        description="Extract and verify DOIs inside a Markdown file against doi.org and CrossRef."
+    )
+    parser.add_argument("markdown_file", help="Path to Markdown file containing DOIs")
+    parser.add_argument(
+        "--report",
+        default=None,
+        help="Path for JSON verification report (default: <markdown_file>_citation_report.json)",
+    )
+    args = parser.parse_args()
 
-    filepath = sys.argv[1]
+    filepath = args.markdown_file
     verifier = CitationVerifier()
 
     print(f"Verifying citations in: {filepath}")
@@ -211,12 +219,16 @@ def main():
             citation = verifier.format_citation_apa(metadata)
             print(f"\n{citation}")
 
-    # Save detailed report
-    output_file = filepath.replace('.md', '_citation_report.json')
+    output_file = args.report or (
+        filepath[:-3] + '_citation_report.json'
+        if filepath.endswith('.md')
+        else filepath + '_citation_report.json'
+    )
     with open(output_file, 'w', encoding='utf-8') as f:
         json.dump(report, f, indent=2)
 
     print(f"\n\nDetailed report saved to: {output_file}")
+    sys.exit(1 if report['failed'] else 0)
 
 if __name__ == "__main__":
     main()

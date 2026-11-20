@@ -1,0 +1,74 @@
+{
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "autoAllowBashIfSandboxed": false,
+    "excludedCommands": [
+      "docker"
+    ],
+    "filesystem": {
+      "denyRead": [
+        "~/.config/gh",
+        "~/.ssh",
+        "~/.git-credentials",
+        "~/.netrc",
+        "~/Vaults/Obsidian Vault/.understory/experiments/model-trials/keys.json",
+        "~/Documents/Obsidian Vault/.understory/experiments/model-trials/keys.json"
+      ],
+      "denyWrite": [
+        "~/.config/gh",
+        "~/.ssh",
+        "~/.git-credentials",
+        "~/.netrc",
+        "~/Vaults/Obsidian Vault/.understory/experiments/model-trials/keys.json",
+        "~/Documents/Obsidian Vault/.understory/experiments/model-trials/keys.json"
+      ]
+    },
+    "credentials": {
+      "envVars": [
+        {
+          "name": "GH_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "GITHUB_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "GH_ENTERPRISE_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "ANTHROPIC_API_KEY",
+          "mode": "deny"
+        },
+        {
+          "name": "OPENAI_API_KEY",
+          "mode": "deny"
+        },
+        {
+          "name": "GEMINI_API_KEY",
+          "mode": "deny"
+        },
+        {
+          "name": "GOOGLE_API_KEY",
+          "mode": "deny"
+        },
+        {
+          "name": "OPENROUTER_API_KEY",
+          "mode": "deny"
+        },
+        {
+          "name": "AWS_SECRET_ACCESS_KEY",
+          "mode": "deny"
+        }
+      ]
+    },
+    "network": {
+      "strictAllowlist": true,
+      "allowAllUnixSockets": false,
+      "allowedDomains": []
+    }
+  }
+}

@@ -15,7 +15,7 @@ Promoted to plugins/vault/skills/learn/references/language/lomb.
 -->
 
 # Polyglot: How I Learn Languages
-**Author**: Kató Lomb | **Mode**: Grounded Extraction | **Status**: Reference in `vault:learn` (formerly plugins/polyglow)
+**Author**: Kató Lomb | **Mode**: Grounded Extraction | **Status**: Reference in `vault:learn`
 
 An autodidact’s operational playbook for acquiring foreign languages as an adult through extensive, unassisted book reading, deliberate contextual deciphering, and daily psychological calibration.
 

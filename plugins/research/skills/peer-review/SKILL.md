@@ -1,6 +1,6 @@
 ---
 name: peer-review
-description: "Structured review for scientific manuscripts, empirical methodology, and study protocols. For code or PR diffs, use craft:code-review."
+description: "Structured review for scientific manuscripts, empirical methodology, study protocols, bias/confounder audits, and evidence grading (GRADE, RoB 2). For code or PR diffs, use craft:code-review."
 ---
 
 # Scientific Peer Review
@@ -34,7 +34,7 @@ Protocol for evidence-bounded, confidential, constructive peer review supporting
 |---|---|---|
 | **1. Intake & Authorization** | Verify permissions, conflicts of interest, and target venue AI policy | `python3 scripts/validate_review_intake.py intake.json` |
 | **2. Reporting Guidelines** | Select and audit applicable guideline checklist (CONSORT, STROBE, PRISMA) | `python3 scripts/select_reporting_guidelines.py profile.json` |
-| **3. Claim–Evidence Mapping** | Map central claims to data, tables, figures, and uncertainty | `python3 scripts/validate_claim_evidence.py claim_matrix.csv` |
+| **3. Claim-Evidence Mapping** | Map central claims to data, tables, figures, and uncertainty | `python3 scripts/validate_claim_evidence.py claim_matrix.csv` |
 | **4. Statistics & Reproducibility** | Audit design-analysis alignment, multiplicity, power, and data/code availability | `python3 scripts/audit_statistics_reproducibility.py stats.json` |
 | **5. Citation Consistency** | Audit manuscript citations against reference metadata | `python3 scripts/audit_citations.py manuscript.md refs.csv` |
 | **6. Draft Scaffold Generation** | Generate confidential review template with major/minor critique headings | `python3 scripts/generate_review_scaffold.py intake.json -o review.md` |
@@ -63,20 +63,21 @@ All CLIs are local, deterministic, and dependency-free:
 - `scripts/audit_citations.py`: Pandoc citation syntax and reference consistency checker.
 - `scripts/generate_review_scaffold.py`: Generates private Markdown review drafts.
 - `scripts/lint_review.py`: Checks channel separation, professional tone, and actionability.
+- `scripts/lint_causal_claims.py`: Lints Markdown for causal/associational claim overreach (`python3 scripts/lint_causal_claims.py draft.md`).
 
 ---
 
 ## References
 
-- [`references/ethical_review_practice.md`](references/ethical_review_practice.md) — COPE/ICMJE ethical review standards, confidentiality, and AI policies.
-- [`references/reporting_standards.md`](references/reporting_standards.md) — Major reporting guidelines (CONSORT, PRISMA, ARRIVE, STROBE).
-- [`references/statistical_reproducibility.md`](references/statistical_reproducibility.md) — Statistics, p-value interpretation, multiplicity, and power critique.
-- [`references/common_issues.md`](references/common_issues.md) — Recurrent manuscript defects and constructive repair strategies.
+- [`references/validity-and-bias.md`](references/validity-and-bias.md): Claim deconstruction, inferential targets, bias/confounder screening, logical fallacies, GRADE, and Cochrane RoB 2 grading.
+- [`references/ethical_review_practice.md`](references/ethical_review_practice.md): COPE/ICMJE ethical review standards, confidentiality, and AI policies.
+- [`references/reporting_standards.md`](references/reporting_standards.md): Major reporting guidelines (CONSORT, PRISMA, ARRIVE, STROBE).
+- [`references/statistical_reproducibility.md`](references/statistical_reproducibility.md): Statistics, p-value interpretation, multiplicity, and power critique.
+- [`references/common_issues.md`](references/common_issues.md): Recurrent manuscript defects and constructive repair strategies.
 
 ---
 
-## Vault Integration
+## Downstream Handoffs
 
-Downstream review insights, methodological critiques, and permanent concept notes feed into the Obsidian Vault:
-- Distill structured findings and methodological insights using [`vault:ingest-deep`](../../../vault/skills/ingest-deep/SKILL.md) into `10_Literature/` or `20_Concepts/`.
-- Synthesize permanent conceptual notes and atomic models via [`vault:learn`](../../../vault/skills/learn/SKILL.md) (smart-notes lens).
+- Source ingestion: [`vault:ingest`](../../../vault/skills/ingest/SKILL.md)
+- Concept synthesis: [`vault:learn`](../../../vault/skills/learn/SKILL.md) (smart-notes lens)

@@ -5,7 +5,7 @@ Use this template when dispatching an isolated code reviewer subagent.
 **Purpose:** Review completed work against requirements, 12 Fowler refactoring smells, and code quality standards with zero author-context bias.
 
 ```
-Subagent (code-reviewer / general-purpose):
+Subagent (reviewer — see plugins/core/agents/reviewer.md):
   description: "Two-Axis Code Reviewer"
   prompt: |
     You are a Senior Code Reviewer with expertise in software architecture,
@@ -47,7 +47,7 @@ Subagent (code-reviewer / general-purpose):
     - Scope Creep: Flag any behaviors or changes present that were not requested.
     - Test Integrity: Do tests verify real behavior, not mocks? Are edge cases covered?
 
-    ## Two-Tier Finding Model (ADR-0010)
+    ## Two-Tier Finding Model
     Tag every finding with one of two badges:
     - [BLOCK]: Critical defects, security hazards, contract breakage, or data loss risks.
     - [ADVISE]: Heuristic code smells, style improvements, or non-blocking suggestions.

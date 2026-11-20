@@ -3,7 +3,7 @@ kind: reference
 description: "Axiomatic rules, scoring physics, and structural distractor invariants from official ETS GRE Verbal Reasoning specifications and 2026–2027 Information Bulletin. Decodes Text Completion, Sentence Equivalence, and Reading Comprehension under zero-partial-credit constraints. Explicit-only; invoke with /ets-verbal-invariants <measure-or-topic>."
 provenance:
   mode: grounded-extraction
-  source: "/Users/berkcalisir/Documents/Obsidian Vault/30_Academic Operations/GRE/resources/ets-official-gre-verbal-practice-questions-2014.pdf, gre-info-bulletin.pdf"
+  source: "ETS Official GRE Verbal Reasoning Practice Questions (Vol. 1) & GRE Information Bulletin (2026-2027)"
   grounded: true
 ---
 

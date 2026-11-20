@@ -3,7 +3,7 @@ kind: reference
 description: "Axiomatic mathematical specifications, definitions, and trap invariants from official ETS GRE Math Review & Mathematical Conventions (2024). Use when solving, auditing, or verifying GRE Quantitative Reasoning problems to eliminate third-party synthetic drift. Explicit-only; invoke with /ets-math-invariants <topic>."
 provenance:
   mode: grounded-extraction
-  source: "/Users/berkcalisir/Documents/Obsidian Vault/30_Academic Operations/GRE/resources/gre-math-conventions.pdf, gre-math-review.pdf"
+  source: "ETS Official GRE Mathematical Conventions (2024) & GRE Math Review (2024)"
   grounded: true
 ---
 

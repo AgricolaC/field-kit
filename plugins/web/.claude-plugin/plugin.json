@@ -1,6 +1,6 @@
 {
   "name": "web",
-  "description": "Modern web architecture, TypeScript, React, Next.js, Zod, and Web Security craft.",
+  "description": "Deferred live-docs-first web architecture hub (version-pinned Next.js/React/Vercel/TypeScript lookups) plus timeless security, payment, and trust-boundary invariants.",
   "version": "1.0.0",
   "author": {
     "name": "Berk",

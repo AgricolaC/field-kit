@@ -39,5 +39,5 @@ Keep one writer active while rendering: changed source prevents publication. Exi
 Default to one worker and short clips; code generation and visual revisions use the active agent's normal allowance.
 Frame drawing and encoding run locally without a model API.
 
-For aesthetic direction and shot briefs, compose with [prompt-director](../prompt-director/SKILL.md) when useful.
+For aesthetic direction and shot briefs, compose with [director](../director/SKILL.md) when useful.
 See [port provenance and limitations](../../scripts/lib/openfilm/PORT.md) for the source boundary.

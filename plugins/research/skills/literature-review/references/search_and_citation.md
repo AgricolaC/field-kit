@@ -7,14 +7,13 @@ citation style guide. See also `database_strategies.md` and `citation_styles.md`
 
 ### PubMed / PubMed Central
 
-Access via `gget` skill:
+Access via `research:paper-lookup` (NCBI E-utilities `esearch` / `efetch` or Europe PMC REST API):
 ```bash
-# Search PubMed
-gget search pubmed "CRISPR gene editing" -l 100
-
-# Search with filters
-# Use PubMed Advanced Search Builder to construct complex queries
-# Then execute via gget or direct Entrez API
+# Search PubMed via E-utilities
+curl -s --get "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi" \
+  --data-urlencode 'db=pubmed' \
+  --data-urlencode 'term="CRISPR"[Title/Abstract] AND "gene editing"[Title/Abstract]' \
+  --data-urlencode 'retmax=100' --data-urlencode 'retmode=json'
 ```
 
 **Search tips**:
@@ -26,9 +25,11 @@ gget search pubmed "CRISPR gene editing" -l 100
 
 ### bioRxiv / medRxiv
 
-Access via `gget` skill:
+Access via Europe PMC (`SRC:"PPR"`) for keyword search or bioRxiv/medRxiv REST API for date ranges (`research:paper-lookup`):
 ```bash
-gget search biorxiv "CRISPR sickle cell" -l 50
+curl -s --get "https://www.ebi.ac.uk/europepmc/webservices/rest/search" \
+  --data-urlencode 'query=(SRC:"PPR" AND "CRISPR" AND "sickle cell")' \
+  --data-urlencode 'format=json&pageSize=50&resultType=lite'
 ```
 
 **Important considerations**:
@@ -62,39 +63,27 @@ Access via direct API (requires API key, or use free tier):
 
 ### Specialized Biomedical Databases
 
-Use appropriate skills:
-- **ChEMBL**: `bioservices` skill for chemical bioactivity
-- **UniProt**: `gget` or `bioservices` skill for protein information
-- **KEGG**: `bioservices` skill for pathways and genes
-- **COSMIC**: `gget` skill for cancer mutations
-- **AlphaFold**: `gget alphafold` for protein structures
-- **PDB**: `gget` or direct API for experimental structures
+Query official REST endpoints directly and log URLs/access dates:
+- **ChEMBL**: ChEMBL REST API (`https://www.ebi.ac.uk/chembl/api/data/`)
+- **UniProt**: UniProt REST API (`https://rest.uniprot.org/`)
+- **KEGG**: KEGG REST API (`https://rest.kegg.jp/`)
+- **COSMIC**: COSMIC downloads / portal for cancer mutations
+- **AlphaFold DB**: AlphaFold API (`https://alphafold.ebi.ac.uk/api/`)
+- **PDB**: RCSB PDB Search & Data APIs (`https://data.rcsb.org/`)
 
 ### Citation Chaining
 
-Expand search via citation networks:
+Expand search via citation networks using `research:paper-lookup`:
 
 1. **Forward citations** (papers citing key papers):
-   - Use `parallel-cli search` to find papers citing a specific work:
-     ```bash
-     parallel-cli search "papers citing [Author et al. Year] [paper title]" \
-       -q "citing" -q "[key author]" \
-       --json --max-results 10 --excerpt-max-chars-total 27000 \
-       --include-domains "scholar.google.com,semanticscholar.org,arxiv.org,pubmed.ncbi.nlm.nih.gov" \
-       -o sources/litreview_forward_citations.json
-     ```
-   - Use Google Scholar "Cited by"
-   - Use Semantic Scholar or OpenAlex APIs
+   - Query Semantic Scholar `/paper/{id}/citations`, OpenAlex `cites:<work_id>`, or OpenCitations API
+   - Optionally supplement with Google Scholar "Cited by"
    - Identifies newer research building on seminal work
 
 2. **Backward citations** (references from key papers):
-   - Use `parallel-cli extract` to fetch full text of key papers and extract their reference lists:
-     ```bash
-     parallel-cli extract "https://doi.org/10.xxxx/yyyy" --json
-     ```
-   - Extract references from included papers
-   - Identify highly cited foundational work
-   - Find papers cited by multiple included studies
+   - Query Semantic Scholar `/paper/{id}/references`, Crossref `reference` field, or OpenAlex `referenced_works`
+   - Extract reference lists from included full-text papers (e.g., Europe PMC / PMC JATS XML)
+   - Identify highly cited foundational work and papers cited by multiple included studies
 
 ## Citation Style Guide
 

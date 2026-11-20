@@ -1,0 +1,1 @@
+../../../plugins/core/hooks/guard-file-ops.sh

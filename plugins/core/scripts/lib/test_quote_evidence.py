@@ -17,7 +17,7 @@ SCRIPT = (
     / "plugins"
     / "research"
     / "skills"
-    / "scientific-writing"
+    / "literature-review"
     / "scripts"
     / "verify_quotes.py"
 )

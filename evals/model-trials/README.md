@@ -27,6 +27,8 @@ Some items are clean, with key 0. They measure false alarms.
 
 ```bash
 trial next   --task grading --model claude-opus-5-5 --effort medium
+trial submit g1 --pick 4 --model claude-opus-5-5 --effort medium
+trial grade
 trial answer g1 --pick 4 --model claude-opus-5-5 --effort medium
 trial note   --task formulate --model claude-opus-5-5 --effort medium \
              --outcome checker-caught --checker gemini-4-hydrogen --detail "wrong eigenvalue claim"
@@ -35,7 +37,9 @@ trial report
 
 - `next` prints one item and writes nothing. It prints `none due` when a canary for that task already ran today; `--force` overrides.
 - `next` picks the item this model and effort have answered least often.
-- `answer` scores the pick as `hit`, `wrong-step`, `miss`, `clean-pass` or `false-alarm`, and appends one line to the log.
+- `submit` appends an unscored pick to `pending.jsonl` without opening `keys.json` (safe inside a sandbox where `keys.json` is unreadable).
+- `grade` is the operator-side command that scores ungraded `pending.jsonl` entries against `keys.json` and appends them to `trials.jsonl` idempotently.
+- `answer` scores immediately as `hit`, `wrong-step`, `miss`, `clean-pass` or `false-alarm`, and appends one line to the log (outside the sandbox).
 - `note` takes `checker-caught`, `checker-false-alarm`, `operator-caught` or `clean`.
 - `report` prints counts per task, model and effort. A cell with fewer than 10 planted trials is marked as not yet evidence.
 
@@ -49,7 +53,8 @@ The vault owns the data, under `.understory/experiments/model-trials/`:
 |---|---|
 | `items.json` | Item prompts, drafted from the vault's own concept notes |
 | `keys.json` | The answer keys. A model under test must not open it |
-| `trials.jsonl` | The append-only log |
+| `pending.jsonl` | Unscored canary picks written by `submit` |
+| `trials.jsonl` | The append-only scored log |
 
 `trial` finds the vault from `--vault`, then `$VAULT_ROOT`, then the nearest parent directory that holds `.understory/`.
 

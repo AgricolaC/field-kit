@@ -39,6 +39,6 @@ Choose the mode **per surface, not per product**. A single application contains 
 - **Surfaces:** Creative showcases, interactive playgrounds, portfolio highlights, 3D/canvas environments.
 - **Priority:** Immersion, craft expression, tactile responsiveness, sensory feedback.
 - **Rules:**
-  - Leverages `/design:overdrive` (Canvas/WebGL/shaders) and `/design:animate` (spring dynamics).
+  - Uses [`references/animate.md`](animate.md) for spring dynamics and purposeful motion (use `studio:openfilm` for bespoke motion-video renders).
   - High-framerate interaction loops with graceful fallbacks.
-  - Accompanied by subtle audio cues via `/design:delight`.
+  - Accompanied by subtle micro-interactions via [`references/delight.md`](delight.md).

@@ -1,12 +1,12 @@
 ---
 name: life-interview
-description: "Wake-Time Debrief, frictionless night capture, weekly alignment and reentry. Explicit-only; invoke by name or a natural wake/debrief request."
+description: "Wake-Time Debrief, frictionless night capture, weekly alignment, reentry, and relational mesh cadences. Explicit-only; invoke by name or a natural wake/debrief request."
 disable-model-invocation: true
 ---
 
 # Wake-Time Debrief
 
-For a Turkish portable vault (`90_Meta/Operator Profile.md` with `language: tr`), use [portable-tr.md](portable-tr.md). For this vault, ADR-0036 through ADR-0039 govern the rhythm below. Read `AGENTS.md`, `.understory/AGENTS.md`, `CONTEXT.md` and `50_Personal/Me/Operator Manual.md` before writing.
+For a Turkish portable vault (configured with `language: tr`), use [portable-tr.md](portable-tr.md). Vault-local wake/debrief ADRs (in the vault's `docs/adr/`) govern the rhythm below. Read `AGENTS.md`, `.understory/AGENTS.md`, `CONTEXT.md` and `50_Personal/Me/Operator Manual.md` before writing.
 
 The operator supplies lived context and sovereign effort scores. Code supplies measured scalar fields. Missing evidence stays unknown. Never turn app usage, a browser domain, or an intended output into proof of comprehension or effort.
 
@@ -42,10 +42,10 @@ If no contradiction is supported, state the specific evidence gap and present th
 Present one compact draft of yesterday's record for correction, targeting **passes-to-freeze <= 2**:
 
 - Deterministic prefill: `wake-time`, `sleep-time`, `sleep-duration-hours`, `study-minutes`, `deep-focus`, `sleep-anchor`, `cannabis-doses`, and from count taps `water-ml`, `brushings`, `pushup-sets`, `squat-sets`, plus `oral-hygiene`, `skin-care` and `supplements` when the taps prove them true. Unobserved values are `null`. Wake and sleep come only from Awake/Sleep taps or Berk's statement; a Mac sleep, wake or idle gap never sets them. When Berk states a time ("I slept at 02:40, woke at 10:15"), record it with `understory_cli.py point --kind sleep --at …` and `--kind awake --at …` before prefill, then prefill. `cannabis-doses` is the count of Joint taps, written only when at least one exists; ask when none was tapped.
-- Span-derived `actuals: {deep, build, retrieval, maintenance}` with citations. Retrieval uses `effective_minutes`: each terminal review counts from prompt to rating and each relearn pass counts too (ADR-0044), idle is subtracted, and each window is capped at 300 s. Raw recall latency (prompt to reveal) is preserved, and `capped_reviews_count` is exposed. Deep/Build/Maintenance are drafts based on Heartbeat Spans, folder edits, explicitly inferred domains, and paired off-PC Point Events. Merge overlapping intervals per container. Unsupported time stays unsourced. Ask who generated the key step before treating agent-assisted time as Deep work.
+- Span-derived `actuals: {deep, build, retrieval, maintenance}` with citations. Retrieval uses `effective_minutes`: each terminal review counts from prompt to rating and each relearn pass counts too (vault study-time contract), idle is subtracted, and each window is capped at 300 s. Raw recall latency (prompt to reveal) is preserved, and `capped_reviews_count` is exposed. Deep/Build/Maintenance are drafts based on Heartbeat Spans, folder edits, explicitly inferred domains, and paired off-PC Point Events. Merge overlapping intervals per container. Unsupported time stays unsourced. Ask who generated the key step before treating agent-assisted time as Deep work.
 - Deep-mode correction: show the `deep_modes_draft` (`absorb` / `generate`) plus `unlabelled_candidates` (`unverified_deep`, `off_pc`), ask for `solve` and any mode split, and write `actuals.deep-modes` only after operator confirmation. Never infer `solve`.
 - Habit Tetrad and care flags: ask only for facts missing from the draft. Unknown is not false.
-- Six effort dimensions from `90_Meta/Catholic Effort Telemetry Rubric.md`: a proposed baseline with one-sentence evidence only where supported; otherwise ask. Final scores (1-10) and proofs are **100% operator-sovereign**. Sensors never clamp, calculate, or override them.
+- Six effort dimensions from `90_Meta/Effort Rubric.md` (or the vault's configured effort telemetry rubric): a proposed baseline with one-sentence evidence only where supported; otherwise ask. Final scores (1-10) and proofs are **100% operator-sovereign**. Sensors never clamp, calculate, or override them.
 - Accomplishments, friction, unexpected encounters, and tomorrow's single result. Keep an encounter as a linked journal line; source extraction and concept formation are separate work.
 
 Apply the operator's correction once, retain source citations, ask for one skippable fun score (1-5) when `90_Meta/Voices/` exists (voiced or plain), then set that reviewed note's `status: frozen`. Do not freeze without a human pass. Record machine metrics with `understory_cli.py debrief freeze-metric --date YYYY-MM-DD --passes N --duration-seconds N --contradictions N --json`, and when `90_Meta/Voices/` exists record `understory_cli.py debrief voice-session --date D --surface wake --voice V --peak-level N [--fun N] [--flags N] [--praise] [--cast-offered a[,b[,c]] --cast-rank N] --json` using the debriefed day for `--date D` (the same date `freeze-metric` uses; omit `--cast-offered` and `--cast-rank` for uncast plain sessions). Passes, fun scores, and timestamps stay only in `.understory/activity.sqlite`, never in note markdown.
@@ -82,3 +82,4 @@ Load one lens only when its question is live:
 - [Newport](references/lenses/newport-slow-productivity/index.md): fewer commitments and a sustainable pace.
 - [Meadows](references/lenses/meadows-systems-dynamics/index.md): stocks, delays and feedback.
 - [Deci-Ryan](references/lenses/deci-ryan-self-determination/index.md): autonomy, competence and relatedness.
+- [Relational Mesh](references/relational-mesh.md): contact intake, touchpoint cadences, meeting backlink mesh, and dimensional profiling.

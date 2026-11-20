@@ -17,10 +17,10 @@ Do NOT invoke any implementation skill, write code, scaffold a project, or take 
 
 When an idea is first voiced, before initiating deep scans, tools, or searches:
 1. Respond immediately from intuition without executing tools or reading external files.
-2. Surface the **1–3 truly consequential architectural choices** hidden in the idea (fewer is better).
+2. Surface the **1 to 3 truly consequential architectural choices** hidden in the idea (fewer is better).
    - *Classics:* One-off script vs. reusable module; inline logic vs. domain entity; primary failure surface.
 3. Provide options in a few words alongside a decisive gut recommendation.
-4. Stop and wait for your partner's calibration before proceeding.
+4. Stop and wait for your partner's calibration before proceeding (if a concrete plan or design already exists and needs stress-testing rather than shaping, route to `core:grilling` instead).
 
 ---
 

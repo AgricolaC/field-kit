@@ -13,7 +13,7 @@ Design **deep modules** _(John Ousterhout, A Philosophy of Software Design)_: su
 
 > [!CAUTION]
 > **Mode 2 Mandatory Mechanical Gate:**
-> When auditing an existing codebase for architectural refactoring (Mode 2), you MUST generate the self-contained HTML visual report in `<tmpdir>/architecture-review-<timestamp>.html` (per [`references/HTML-REPORT.md`](references/HTML-REPORT.md)) and record the Deletion Test evaluation for every candidate BEFORE proposing structural refactorings or code mutations. Proposing refactors without the visual report and Deletion Test is strictly prohibited.
+> When auditing an existing codebase for architectural refactoring (Mode 2), you MUST generate the single-file HTML visual report in `<tmpdir>/architecture-review-<timestamp>.html` (per [`references/HTML-REPORT.md`](references/HTML-REPORT.md)) and record the Deletion Test evaluation for every candidate BEFORE proposing structural refactorings or code mutations. Proposing refactors without the visual report and Deletion Test is strictly prohibited.
 
 ---
 
@@ -50,7 +50,7 @@ Evaluate candidate modules under the **Deletion Test**:
 #### 3. Mandatory HTML Visual Report
 Generate a visual report to OS temporary storage (`$TMPDIR` or `/tmp`):
 - Path: `<tmpdir>/architecture-review-<timestamp>.html`
-- Render using Tailwind CSS CDN and Mermaid.js CDN per [`references/HTML-REPORT.md`](references/HTML-REPORT.md).
+- Render as a single-file HTML report per [`references/HTML-REPORT.md`](references/HTML-REPORT.md) (loads Tailwind/Mermaid from CDN when online, or uses inline CSS/SVG when strict offline viewing is required).
 - Every candidate card must include:
   - **Files involved**
   - **Problem description** (in terms of shallowness, seam leakage, or lack of locality)
