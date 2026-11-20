@@ -486,6 +486,205 @@ class TestLiveSandboxExec(unittest.TestCase):
             self.assertNotEqual(hook_proc.returncode, 0)
             self.assertFalse((main / ".git" / "hooks" / "pre-commit").exists())
 
+            # B2: Overwriting linked worktree `.git` pointer or `commondir` MUST be blocked
+            wt_git_ptr = subprocess.run(
+                [
+                    str(FK_SANDBOX),
+                    "--repo-root",
+                    str(wt),
+                    "--allow-write",
+                    str(wt),
+                    "--",
+                    "/bin/sh",
+                    "-c",
+                    f"printf 'gitdir: /tmp/evil\\n' > {str(wt / '.git')!r}",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(wt_git_ptr.returncode, 0)
+
+            wt_git_dir, _ = sandbox_sbpl.detect_worktree_git_dir(wt)
+            self.assertIsNotNone(wt_git_dir)
+            wt_commondir = subprocess.run(
+                [
+                    str(FK_SANDBOX),
+                    "--repo-root",
+                    str(wt),
+                    "--allow-write",
+                    str(wt),
+                    "--",
+                    "/bin/sh",
+                    "-c",
+                    f"printf '../evil\\n' > {str(wt_git_dir / 'commondir')!r}",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(wt_commondir.returncode, 0)
+
+    def test_b1_b2_mv_dot_git_and_commondir_blocked(self):
+        if not shutil.which("git"):
+            self.skipTest("git unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            # B1: Renaming .git to bypass hooks/config deny MUST fail
+            mv_proc = subprocess.run(
+                [
+                    str(FK_SANDBOX),
+                    "--no-tmp",
+                    "--repo-root",
+                    str(repo),
+                    "--allow-write",
+                    str(repo),
+                    "--",
+                    "/bin/mv",
+                    str(repo / ".git"),
+                    str(repo / ".gitX"),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(mv_proc.returncode, 0)
+            self.assertTrue((repo / ".git").is_dir())
+            self.assertFalse((repo / ".gitX").exists())
+
+            # B2: Writing .git/commondir to redirect config MUST fail
+            cd_proc = subprocess.run(
+                [
+                    str(FK_SANDBOX),
+                    "--no-tmp",
+                    "--repo-root",
+                    str(repo),
+                    "--allow-write",
+                    str(repo),
+                    "--",
+                    "/bin/sh",
+                    "-c",
+                    f"printf '../evil\\n' > {str(repo / '.git' / 'commondir')!r}",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(cd_proc.returncode, 0)
+            self.assertFalse((repo / ".git" / "commondir").exists())
+
+            # Normal git add + commit inside repo MUST still work with literal .git deny
+            (repo / "ok.txt").write_text("hi\n")
+            commit_proc = subprocess.run(
+                [
+                    str(FK_SANDBOX),
+                    "--no-tmp",
+                    "--repo-root",
+                    str(repo),
+                    "--allow-write",
+                    str(repo),
+                    "--",
+                    "/bin/sh",
+                    "-c",
+                    f"git -C {str(repo)!r} add ok.txt && git -C {str(repo)!r} -c user.email=t@example.com -c user.name=Test commit -m ok",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(commit_proc.returncode, 0, commit_proc.stderr)
+
+    def test_b3_mv_deny_read_file_blocked_while_sibling_writable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Path(tmp) / "store"
+            store.mkdir()
+            keys = store / "keys.json"
+            keys.write_text('{"keys": {"g1": 2}}\n')
+            # Rename escape on deny-read file inside writable dir MUST be blocked
+            mv_proc = subprocess.run(
+                [
+                    str(FK_SANDBOX),
+                    "--no-tmp",
+                    "--allow-write",
+                    str(store),
+                    "--deny-read",
+                    str(keys),
+                    "--",
+                    "/bin/mv",
+                    str(keys),
+                    str(store / "k.json"),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(mv_proc.returncode, 0)
+            self.assertTrue(keys.exists())
+            self.assertFalse((store / "k.json").exists())
+            # Sibling write (like pending.jsonl) MUST still succeed
+            sib_proc = subprocess.run(
+                [
+                    str(FK_SANDBOX),
+                    "--no-tmp",
+                    "--allow-write",
+                    str(store),
+                    "--deny-read",
+                    str(keys),
+                    "--",
+                    "/bin/sh",
+                    "-c",
+                    f"printf 'ok\\n' >> {str(store / 'pending.jsonl')!r}",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(sib_proc.returncode, 0, sib_proc.stderr)
+            self.assertEqual((store / "pending.jsonl").read_text(), "ok\n")
+
+    def test_w1_pattern_strips_extra_tokens_and_w8_protects_active_scopes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            st = Path(tmp) / "state"
+            st.mkdir()
+            env = os.environ.copy()
+            env["FIELD_KIT_STATE"] = str(st)
+            env["CLAUDE_CODE_OAUTH_TOKEN"] = "tok_1"
+            env["CLAUDE_CODE_MESSAGING_TOKEN"] = "tok_2"
+            env["GOOGLE_API_KEY"] = "gk_1"
+            env["AWS_SECRET_ACCESS_KEY"] = "aws_1"
+            env["GH_ENTERPRISE_TOKEN"] = "ghe_1"
+            proc = subprocess.run(
+                [
+                    str(FK_SANDBOX),
+                    "--no-tmp",
+                    "--allow-write",
+                    str(st),
+                    "--",
+                    sys.executable,
+                    "-c",
+                    "import os, json; print(json.dumps({k: os.environ.get(k) for k in ('CLAUDE_CODE_OAUTH_TOKEN','CLAUDE_CODE_MESSAGING_TOKEN','GOOGLE_API_KEY','AWS_SECRET_ACCESS_KEY','GH_ENTERPRISE_TOKEN')}))",
+                ],
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            out = json.loads(proc.stdout.strip())
+            self.assertTrue(all(v is None for v in out.values()), out)
+
+            # W8: active-scopes.json inside state dir MUST be write-denied even if state dir is allowed
+            tamper = subprocess.run(
+                [
+                    str(FK_SANDBOX),
+                    "--no-tmp",
+                    "--allow-write",
+                    str(st),
+                    "--",
+                    "/usr/bin/touch",
+                    str(st / "active-scopes.json"),
+                ],
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertNotEqual(tamper.returncode, 0)
+            self.assertFalse((st / "active-scopes.json").exists())
+
 
 class TestSetupClaudeSandbox(unittest.TestCase):
     def test_template_schema(self):
@@ -499,32 +698,31 @@ class TestSetupClaudeSandbox(unittest.TestCase):
         self.assertEqual(sb["excludedCommands"], ["docker"])
         self.assertIn("~/.config/gh", sb["filesystem"]["denyRead"])
         self.assertIn("~/Vaults/Obsidian Vault/.understory/experiments/model-trials/keys.json", sb["filesystem"]["denyRead"])
+        self.assertIn("~/Vaults/Obsidian Vault/.understory/experiments/model-trials/keys.json", sb["filesystem"]["denyWrite"])
         env_names = {item["name"]: item["mode"] for item in sb["credentials"]["envVars"]}
-        self.assertEqual(
-            env_names,
-            {
-                "GH_TOKEN": "deny",
-                "GITHUB_TOKEN": "deny",
-                "ANTHROPIC_API_KEY": "deny",
-                "OPENAI_API_KEY": "deny",
-                "GEMINI_API_KEY": "deny",
-                "OPENROUTER_API_KEY": "deny",
-            },
-        )
+        for required in ("GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"):
+            self.assertEqual(env_names.get(required), "deny")
         self.assertTrue(sb["network"]["strictAllowlist"])
         self.assertFalse(sb["network"]["allowAllUnixSockets"])
         self.assertEqual(sb["network"]["allowedDomains"], [])
 
     def test_dry_run_and_apply_preserve_existing_keys_and_create_backup(self):
         with tempfile.TemporaryDirectory() as tmp:
+            real_target = Path(tmp) / "real-settings.json"
             target = Path(tmp) / "settings.json"
             original = {
                 "enabledPlugins": {"core@field-kit": True},
                 "extraKnownMarketplaces": {"field-kit": {"source": {"source": "directory", "path": "/x"}}},
                 "hooks": {"PreToolUse": []},
+                "sandbox": {
+                    "filesystem": {"allowWrite": ["~/scratch"]},
+                    "network": {"allowedDomains": ["api.example.com"]},
+                },
             }
             original_text = json.dumps(original, indent=2) + "\n"
-            target.write_text(original_text, encoding="utf-8")
+            real_target.write_text(original_text, encoding="utf-8")
+            os.chmod(real_target, 0o600)
+            target.symlink_to(real_target)
 
             dry = subprocess.run(
                 [str(SETUP_CLAUDE_SANDBOX), "--dry-run", "--target", str(target)],
@@ -532,26 +730,35 @@ class TestSetupClaudeSandbox(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(dry.returncode, 0, dry.stderr)
-            self.assertIn('"sandbox"', dry.stdout)
+            self.assertIn('"denyRead"', dry.stdout)
+            self.assertIn('"denyWrite"', dry.stdout)
             # Dry run must not modify disk
-            self.assertEqual(target.read_text(encoding="utf-8"), original_text)
-            self.assertEqual(list(Path(tmp).glob("settings.json.bak-*")), [])
+            self.assertEqual(real_target.read_text(encoding="utf-8"), original_text)
+            self.assertEqual(list(Path(tmp).glob("real-settings.json.bak-*")), [])
 
-            apply_proc = subprocess.run(
-                [str(SETUP_CLAUDE_SANDBOX), "--apply", "--target", str(target)],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(apply_proc.returncode, 0, apply_proc.stderr)
-            backups = list(Path(tmp).glob("settings.json.bak-*"))
-            self.assertEqual(len(backups), 1)
-            self.assertEqual(backups[0].read_text(encoding="utf-8"), original_text)
+            # Run --apply twice rapidly: symlink preserved, 0600 preserved, deep-merge preserved, 2 distinct backups
+            for _ in range(2):
+                apply_proc = subprocess.run(
+                    [str(SETUP_CLAUDE_SANDBOX), "--apply", "--target", str(target)],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(apply_proc.returncode, 0, apply_proc.stderr)
 
-            merged = json.loads(target.read_text(encoding="utf-8"))
+            self.assertTrue(target.is_symlink())
+            self.assertEqual(os.stat(real_target).st_mode & 0o777, 0o600)
+            backups = list(Path(tmp).glob("real-settings.json.bak-*"))
+            self.assertEqual(len(backups), 2)
+
+            merged = json.loads(real_target.read_text(encoding="utf-8"))
             self.assertEqual(merged["enabledPlugins"], original["enabledPlugins"])
             self.assertEqual(merged["extraKnownMarketplaces"], original["extraKnownMarketplaces"])
             self.assertEqual(merged["hooks"], original["hooks"])
             self.assertTrue(merged["sandbox"]["enabled"])
+            # Deep merge preserves existing user allowWrite & allowedDomains
+            self.assertEqual(merged["sandbox"]["filesystem"]["allowWrite"], ["~/scratch"])
+            self.assertEqual(merged["sandbox"]["network"]["allowedDomains"], ["api.example.com"])
+            self.assertIn("~/.ssh", merged["sandbox"]["filesystem"]["denyRead"])
 
 
 if __name__ == "__main__":

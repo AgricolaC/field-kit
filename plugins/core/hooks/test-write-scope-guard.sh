@@ -284,7 +284,7 @@ claude_matchers = [
     e["matcher"] for e in claude["hooks"]["PreToolUse"]
     if any("guard-file-ops.sh" in h.get("command", "") for h in e.get("hooks", []))
 ]
-for tool in ("Write", "Edit", "NotebookEdit", "Read"):
+for tool in ("Write", "Edit", "NotebookEdit", "Read", "Grep", "Glob"):
     if not any(re.fullmatch(m, tool) for m in claude_matchers):
         print(f"Claude missing {tool}", file=sys.stderr)
         sys.exit(1)
@@ -292,11 +292,65 @@ agy_matchers = [
     e["matcher"] for e in agy.get("file-ops-guard", {}).get("PreToolUse", [])
     if any("guard-file-ops.sh" in h.get("command", "") for h in e.get("hooks", []))
 ]
-for tool in ("write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content", "read_file", "view_file", "client_view_file"):
+for tool in ("write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content", "read_file", "view_file", "client_view_file", "grep_search", "find_by_name"):
     if not any(re.fullmatch(m, tool) for m in agy_matchers):
         print(f"Antigravity missing {tool}", file=sys.stderr)
         sys.exit(1)
 PY
+
+# B2: .git pointer and .git/commondir denied
+claude_check "B2: Write .git/commondir denied" \
+  "{\"tool_name\":\"Write\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$WORK_REPO/.git/commondir\"}}" deny
+claude_check "B2: Write .git pointer file denied" \
+  "{\"tool_name\":\"Write\",\"cwd\":\"$WT_DIR\",\"tool_input\":{\"file_path\":\"$WT_DIR/.git\"}}" deny
+claude_check "B2: Write worktree commondir denied" \
+  "{\"tool_name\":\"Write\",\"cwd\":\"$WT_DIR\",\"tool_input\":{\"file_path\":\"$WORK_REPO/.git/worktrees/wt1/commondir\"}}" deny
+
+# B4: Case-variant APFS bypasses denied
+claude_check "B4: Read ~/.SSH/id_ed25519 denied" \
+  "{\"tool_name\":\"Read\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$FAKE_HOME/.SSH/id_ed25519\"}}" deny
+claude_check "B4: Read ~/.NETRC denied" \
+  "{\"tool_name\":\"Read\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$FAKE_HOME/.NETRC\"}}" deny
+claude_check "B4: Write .GIT/hooks/pre-commit denied" \
+  "{\"tool_name\":\"Write\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$WORK_REPO/.GIT/hooks/pre-commit\"}}" deny
+claude_check "B4: Write .git/Config denied" \
+  "{\"tool_name\":\"Write\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$WORK_REPO/.git/Config\"}}" deny
+claude_check "B4: Write STATE/PLANS/x.json denied" \
+  "{\"tool_name\":\"Write\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$FIELD_KIT_STATE/PLANS/x.json\"}}" deny
+claude_check "B4: Read KEYS.json denied" \
+  "{\"tool_name\":\"Read\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$FAKE_HOME/Vaults/Obsidian Vault/.understory/experiments/model-trials/KEYS.json\"}}" deny
+
+# B5: Claude Write whose content contains literal "toolCall" MUST emit Claude hookSpecificOutput deny
+# Test both explicit claude arg and auto-detect (no arg)
+claude_check "B5: Claude Write with toolCall in content emits Claude deny format" \
+  "{\"tool_name\":\"Write\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$WORK_REPO/.git/hooks/pre-commit\",\"content\":\"example \\\"toolCall\\\" payload\"}}" deny
+out=$(printf '%s' "{\"tool_name\":\"Write\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$WORK_REPO/.git/hooks/pre-commit\",\"content\":\"ends with \\\"toolCall\"}}" | "$GUARD" 2>&1)
+[ "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // empty' 2>/dev/null)" = "deny" ] && ok || bad "B5: auto-detect Claude payload with toolCall in content" "got: $out"
+
+# W5: Claude session_id also binds active-scopes.json
+cat > "$FIELD_KIT_STATE/plans/plan-w5.json" <<JSON
+{"plan":"plan-w5","roles":[{"name":"worker","write_scope":["plugins/foo/"]}]}
+JSON
+cat > "$FIELD_KIT_STATE/active-scopes.json" <<JSON
+{"by_conversation":{"claude-sess-w5":{"plan_id":"plan-w5","role":"worker","repo_root":"$WORK_REPO","expires_at":$(($(date +%s) + 3600))}}}
+JSON
+claude_check "W5: Claude session_id binds active-scopes (in-scope allowed)" \
+  "{\"session_id\":\"claude-sess-w5\",\"tool_name\":\"Write\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$WORK_REPO/plugins/foo/bar.py\"}}" allow
+claude_check "W5: Claude session_id binds active-scopes (out-of-scope denied)" \
+  "{\"session_id\":\"claude-sess-w5\",\"tool_name\":\"Write\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$WORK_REPO/src/secret.txt\"}}" deny
+rm -f "$FIELD_KIT_STATE/active-scopes.json" "$FIELD_KIT_STATE/plans/plan-w5.json"
+
+# W6: Grep/Glob/grep_search/find_by_name blocked on sensitive paths, allowed on repo
+claude_check "W6: Claude Grep in ~/.ssh denied" \
+  "{\"tool_name\":\"Grep\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$FAKE_HOME/.ssh\",\"pattern\":\"PRIVATE\"}}" deny
+claude_check "W6: Claude Grep in repo allowed" \
+  "{\"tool_name\":\"Grep\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$WORK_REPO\",\"pattern\":\"hello\"}}" allow
+claude_check "W6: Claude Glob in ~/.ssh denied" \
+  "{\"tool_name\":\"Glob\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$FAKE_HOME/.ssh\",\"pattern\":\"*\"}}" deny
+agy_check "W6: Antigravity grep_search in ~/.config/gh denied" \
+  "{\"toolCall\":{\"name\":\"grep_search\",\"args\":{\"SearchPath\":\"$FAKE_HOME/.config/gh\",\"Query\":\"oauth\"}},\"cwd\":\"$WORK_REPO\"}" deny
+agy_check "W6: Antigravity grep_search in repo returns ask" \
+  "{\"toolCall\":{\"name\":\"grep_search\",\"args\":{\"SearchPath\":\"$WORK_REPO\",\"Query\":\"hello\"}},\"cwd\":\"$WORK_REPO\"}" ask
 
 echo ""
 echo "write-scope-guard: passed: $pass, failed: $fail"

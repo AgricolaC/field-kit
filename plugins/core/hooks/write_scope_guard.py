@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Cross-harness PreToolUse guard for file reads and edits.
+"""Cross-harness PreToolUse guard for file reads, searches, and edits.
 
 Enforces three layers for built-in file tools (which run outside OS Seatbelt):
 1. Sensitive-read & sensitive-write denials (~/.config/gh/hosts*, ~/.ssh/*,
-   ~/.git-credentials, ~/.netrc, and */.understory/experiments/model-trials/keys.json).
-2. Protected-write denials (.git/hooks, .git/config, linked worktree gitdir
-   hooks/config, $STATE/plans/*, $STATE/approvals/*, $STATE/active-scopes.json).
+   ~/.git-credentials, ~/.netrc, and */.understory/experiments/model-trials/keys.json),
+   covering direct reads, edits, and Grep/Glob/grep_search/find_by_name calls.
+2. Protected-write denials (.git pointer/dir, .git/{hooks,config,commondir,
+   config.worktree,modules}, linked worktree gitdir metadata, $STATE/plans/*,
+   $STATE/approvals/*, $STATE/active-scopes.json).
 3. Active plan-role write_scope enforcement when bound via $FIELD_KIT_PLAN_ROLE
-   or $STATE/active-scopes.json (conversationId or worktree cwd).
+   or $STATE/active-scopes.json (conversationId/session_id or worktree cwd).
 
 Usage: write_scope_guard.py [claude|antigravity]   (stdin: hook JSON)
 """
@@ -18,6 +20,8 @@ import os
 import sys
 import time
 from pathlib import Path
+
+IS_CASE_INSENSITIVE_OS = sys.platform in ("darwin", "win32")
 
 EDIT_TOOLS = frozenset({
     "write",
@@ -35,6 +39,12 @@ READ_TOOLS = frozenset({
     "view_file",
     "client_view_file",
 })
+SEARCH_TOOLS = frozenset({
+    "grep",
+    "glob",
+    "grep_search",
+    "find_by_name",
+})
 PATH_KEYS = (
     "file_path",
     "notebook_path",
@@ -44,7 +54,25 @@ PATH_KEYS = (
     "absolute_path",
     "absolutepath",
 )
+SEARCH_PATH_KEYS = (
+    "path",
+    "searchpath",
+    "search_path",
+    "searchdirectory",
+    "search_directory",
+    "directory",
+    "dir",
+    "root",
+)
 GH_SENSITIVE_MARKERS = ("host", "cred", "token", "secret", "auth")
+PROTECTED_GIT_SUBPATHS = frozenset({
+    "hooks",
+    "config",
+    "commondir",
+    "config.worktree",
+    "modules",
+    "gitdir",
+})
 
 
 class Deny(Exception):
@@ -91,11 +119,49 @@ def unquote_strict(value) -> str:
     return value
 
 
-def is_within(target: Path, parent: Path) -> bool:
-    """True when `target` equals `parent` or sits inside `parent` using path parts."""
-    t_parts = target.parts
-    p_parts = parent.parts
-    return len(t_parts) >= len(p_parts) and t_parts[:len(p_parts)] == p_parts
+def _norm_parts(path: Path, *, case_insensitive: bool) -> tuple[str, ...]:
+    parts = path.parts
+    if case_insensitive:
+        return tuple(p.casefold() for p in parts)
+    return parts
+
+
+def _existing_inodes(path: Path) -> set[tuple[int, int]]:
+    inodes: set[tuple[int, int]] = set()
+    for candidate in (path, *path.parents):
+        try:
+            st = os.stat(candidate)
+            inodes.add((st.st_dev, st.st_ino))
+        except OSError:
+            continue
+    return inodes
+
+
+def is_within(target: Path, parent: Path, *, case_insensitive: bool = IS_CASE_INSENSITIVE_OS) -> bool:
+    """True when `target` equals `parent` or sits inside `parent`.
+
+    Uses path-part prefix checks (case-folded on case-insensitive OSes or when
+    requested) AND device/inode identity checks when `parent` exists on disk.
+    """
+    t_parts = _norm_parts(target, case_insensitive=case_insensitive)
+    p_parts = _norm_parts(parent, case_insensitive=case_insensitive)
+    if len(t_parts) >= len(p_parts) and t_parts[:len(p_parts)] == p_parts:
+        return True
+    try:
+        p_st = os.stat(parent)
+    except OSError:
+        return False
+    return (p_st.st_dev, p_st.st_ino) in _existing_inodes(target)
+
+
+def is_same_path(a: Path, b: Path, *, case_insensitive: bool = IS_CASE_INSENSITIVE_OS) -> bool:
+    if _norm_parts(a, case_insensitive=case_insensitive) == _norm_parts(b, case_insensitive=case_insensitive):
+        return True
+    try:
+        sa, sb = os.stat(a), os.stat(b)
+        return sa.st_dev == sb.st_dev and sa.st_ino == sb.st_ino
+    except OSError:
+        return False
 
 
 def parse_payload(raw: str) -> tuple[str, object, dict]:
@@ -137,9 +203,42 @@ def extract_target_path(args: object, cwd: Path) -> Path:
     if not matches:
         raise Deny("File-ops guard found no target file path argument (fail closed).")
     resolved = [Path(os.path.realpath(cwd / expand_user_path(m))) for m in matches]
-    if len(set(resolved)) > 1:
+    normed = {_norm_parts(r, case_insensitive=IS_CASE_INSENSITIVE_OS) for r in resolved}
+    if len(normed) > 1:
         raise Deny("File-ops guard found conflicting target path arguments (fail closed).")
     return resolved[0]
+
+
+def extract_search_targets(args: object, cwd: Path) -> list[Path]:
+    """Extract search base path(s) for Grep/Glob/grep_search/find_by_name; default to cwd."""
+    if not isinstance(args, dict):
+        raise Deny("File-ops guard expected a JSON object for search tool arguments.")
+    targets: list[Path] = []
+    for k, v in args.items():
+        if isinstance(k, str) and k.lower() in SEARCH_PATH_KEYS and v is not None:
+            val = unquote_strict(v)
+            targets.append(Path(os.path.realpath(cwd / expand_user_path(val))))
+    if not targets:
+        targets.append(cwd)
+    # Also inspect pattern/glob arguments when they explicitly traverse into a sensitive directory.
+    for k, v in args.items():
+        if isinstance(k, str) and k.lower() in ("pattern", "glob", "query") and isinstance(v, str):
+            val = v.strip()
+            if val.startswith(('"', "'")):
+                try:
+                    val = unquote_strict(val)
+                except Deny:
+                    pass
+            if val.startswith(("~/", "/")) or any(
+                m in val.casefold()
+                for m in (".ssh", ".config/gh", ".git-credentials", ".netrc", "model-trials/keys.json")
+            ):
+                base = targets[0]
+                if val.startswith(("~/", "/")):
+                    targets.append(Path(os.path.realpath(expand_user_path(val))))
+                else:
+                    targets.append(Path(os.path.realpath(base / val)))
+    return targets
 
 
 def resolve_cwd(data: dict) -> Path:
@@ -166,7 +265,7 @@ def linked_git_dirs(anchor: Path) -> list[Path]:
                 text = dot_git.read_text(encoding="utf-8", errors="replace").strip()
             except OSError:
                 break
-            if text.startswith("gitdir:"):
+            if text.lower().startswith("gitdir:"):
                 raw_gd = text.split(":", 1)[1].strip()
                 gd = Path(os.path.realpath(p / raw_gd))
                 dirs.append(gd)
@@ -174,7 +273,8 @@ def linked_git_dirs(anchor: Path) -> list[Path]:
                 if commondir_file.is_file():
                     try:
                         cd_rel = commondir_file.read_text(encoding="utf-8", errors="replace").strip()
-                        dirs.append(Path(os.path.realpath(gd / cd_rel)))
+                        if cd_rel:
+                            dirs.append(Path(os.path.realpath(gd / cd_rel)))
                     except OSError:
                         pass
             break
@@ -183,25 +283,31 @@ def linked_git_dirs(anchor: Path) -> list[Path]:
     return dirs
 
 
-def check_sensitive(target: Path) -> None:
+def check_sensitive(target: Path, *, is_search: bool = False) -> None:
     home = home_dir()
+    # Always compare sensitive paths case-insensitively on macOS/Windows and for
+    # canonical dotfile/key names everywhere to prevent case-variant bypasses.
+    ci = True
+
     ssh_real = Path(os.path.realpath(home / ".ssh"))
-    if is_within(target, ssh_real):
+    if is_within(target, ssh_real, case_insensitive=ci):
         raise Deny(f"Blocked access to sensitive SSH path '{target}'.")
 
     for name in (".git-credentials", ".netrc"):
         cred_real = Path(os.path.realpath(home / name))
-        if is_within(target, cred_real):
+        if is_within(target, cred_real, case_insensitive=ci):
             raise Deny(f"Blocked access to sensitive credential file '{target}'.")
 
     gh_real = Path(os.path.realpath(home / ".config" / "gh"))
-    if is_within(target, gh_real):
-        fname = target.name.lower()
-        if target == gh_real or any(m in fname for m in GH_SENSITIVE_MARKERS):
+    if is_within(target, gh_real, case_insensitive=ci):
+        fname = target.name.casefold()
+        if is_search or is_same_path(target, gh_real, case_insensitive=ci) or any(
+            m in fname for m in GH_SENSITIVE_MARKERS
+        ):
             raise Deny(f"Blocked access to sensitive GitHub CLI path '{target}'.")
 
-    parts = target.parts
-    if len(parts) >= 4 and parts[-4:] == (".understory", "experiments", "model-trials", "keys.json"):
+    parts_cf = tuple(p.casefold() for p in target.parts)
+    if len(parts_cf) >= 4 and parts_cf[-4:] == (".understory", "experiments", "model-trials", "keys.json"):
         raise Deny(f"Blocked access to sensitive model-trials answer keys '{target}'.")
 
     for vault_parent in ("Documents", "Vaults"):
@@ -210,17 +316,28 @@ def check_sensitive(target: Path) -> None:
                 home / vault_parent / "Obsidian Vault" / ".understory" / "experiments" / "model-trials" / "keys.json"
             )
         )
-        if target == keys_real:
+        if is_same_path(target, keys_real, case_insensitive=ci):
             raise Deny(f"Blocked access to sensitive model-trials answer keys '{target}'.")
+        # Also block recursive searches rooted directly at the model-trials store dir.
+        if is_search and is_within(target, keys_real.parent, case_insensitive=ci):
+            raise Deny(f"Blocked search inside sensitive model-trials store '{target}'.")
 
 
 def check_protected_write(target: Path, cwd: Path) -> None:
-    parts = target.parts
-    for idx, part in enumerate(parts):
+    ci = True
+    parts_cf = tuple(p.casefold() for p in target.parts)
+    for idx, part in enumerate(parts_cf):
         if part == ".git":
-            if idx + 1 < len(parts) and parts[idx + 1] in ("hooks", "config"):
+            # Block overwriting the `.git` pointer file or directory itself.
+            if idx == len(parts_cf) - 1:
+                raise Deny(f"Blocked protected write to git pointer/directory '{target}'.")
+            if idx + 1 < len(parts_cf) and parts_cf[idx + 1] in PROTECTED_GIT_SUBPATHS:
                 raise Deny(f"Blocked protected write to git metadata '{target}'.")
-            if idx + 3 < len(parts) and parts[idx + 1] == "worktrees" and parts[idx + 3] in ("hooks", "config"):
+            if (
+                idx + 3 < len(parts_cf)
+                and parts_cf[idx + 1] == "worktrees"
+                and parts_cf[idx + 3] in PROTECTED_GIT_SUBPATHS
+            ):
                 raise Deny(f"Blocked protected write to worktree git metadata '{target}'.")
 
     seen_dirs: set[Path] = set()
@@ -229,15 +346,17 @@ def check_protected_write(target: Path, cwd: Path) -> None:
             if gd in seen_dirs:
                 continue
             seen_dirs.add(gd)
-            for sub in ("hooks", "config"):
-                if is_within(target, gd / sub):
+            if is_same_path(target, gd, case_insensitive=ci):
+                raise Deny(f"Blocked protected write to worktree git directory '{target}'.")
+            for sub in PROTECTED_GIT_SUBPATHS:
+                if is_within(target, gd / sub, case_insensitive=ci):
                     raise Deny(f"Blocked protected write to worktree git metadata '{target}'.")
 
     state_real = Path(os.path.realpath(state_dir()))
     for sub in ("plans", "approvals"):
-        if is_within(target, state_real / sub):
+        if is_within(target, state_real / sub, case_insensitive=ci):
             raise Deny(f"Blocked protected write to field-kit state '{target}'.")
-    if target == state_real / "active-scopes.json":
+    if is_same_path(target, state_real / "active-scopes.json", case_insensitive=ci):
         raise Deny(f"Blocked protected write to field-kit active-scopes '{target}'.")
 
 
@@ -262,7 +381,9 @@ def resolve_binding(data: dict, cwd: Path) -> tuple[str, str, Path] | None:
         raise Deny("Invalid active-scopes.json (expected JSON object); failing closed.")
 
     now = time.time()
-    conv_id = str(data.get("conversationId") or "").strip()
+    conv_id = str(
+        data.get("conversationId") or data.get("session_id") or data.get("sessionId") or ""
+    ).strip()
     by_conv = scopes.get("by_conversation")
     if conv_id and isinstance(by_conv, dict):
         entry = by_conv.get(conv_id)
@@ -357,10 +478,16 @@ def evaluate(raw: str) -> None:
     tool_l = tool.lower()
     is_edit = tool_l in EDIT_TOOLS
     is_read = tool_l in READ_TOOLS
-    if not is_edit and not is_read:
+    is_search = tool_l in SEARCH_TOOLS
+    if not is_edit and not is_read and not is_search:
         return
 
     cwd = resolve_cwd(data)
+    if is_search:
+        for target in extract_search_targets(args, cwd):
+            check_sensitive(target, is_search=True)
+        return
+
     target = extract_target_path(args, cwd)
     check_sensitive(target)
     if is_edit:
@@ -370,11 +497,26 @@ def evaluate(raw: str) -> None:
             check_write_scope(target, binding)
 
 
+def _detect_harness(argv: list[str], raw: str) -> str:
+    """Resolve harness strictly from CLI arg, falling back to parsed JSON structure only."""
+    if "antigravity" in argv:
+        return "antigravity"
+    if "claude" in argv:
+        return "claude"
+    try:
+        parsed = json.loads(raw)
+    except Exception:
+        return "claude"
+    if isinstance(parsed, dict) and (
+        isinstance(parsed.get("toolCall"), dict) or isinstance(parsed.get("tool_call"), dict)
+    ):
+        return "antigravity"
+    return "claude"
+
+
 def main(argv: list[str]) -> int:
-    harness = "antigravity" if "antigravity" in argv else "claude"
     raw = sys.stdin.read()
-    if harness == "claude" and ('"toolCall"' in raw or '"tool_call"' in raw):
-        harness = "antigravity"
+    harness = _detect_harness(argv, raw)
     try:
         evaluate(raw)
         emit(harness, allow=True)

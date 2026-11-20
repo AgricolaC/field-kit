@@ -172,6 +172,23 @@ class TrialTest(unittest.TestCase):
         cell = json.loads(rep_out)["cells"][0]
         self.assertEqual((cell["planted"], cell["hit"], cell["clean"], cell["false_alarm"]), (1, 1, 1, 1))
 
+    def test_grade_skips_corrupt_pending_entries_without_halting(self):
+        self.run_cli("submit", "g-planted", "--pick", "2", "--model", "m", "--effort", "high")
+        with (self.store / "pending.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write("{corrupt json\n")
+            handle.write(json.dumps({"item": "unknown-item", "pick": 1, "model": "m", "effort": "high"}) + "\n")
+        err = io.StringIO()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = trial.main(["grade", "--vault", str(self.vault)])
+        self.assertEqual(code, 0)
+        self.assertIn("graded: 1", out.getvalue())
+        self.assertIn("skipped 2", out.getvalue())
+        self.assertIn("skipping", err.getvalue())
+        self.assertEqual(len(self.rows()), 1)
+        remaining = [ln for ln in (self.store / "pending.jsonl").read_text().splitlines() if ln.strip()]
+        self.assertEqual(len(remaining), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

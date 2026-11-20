@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 REQUIRED_GUARDS = ("deny-dangerous.sh", "ask-subagent.sh", "guard-file-ops.sh")
 T3_SPAWN_TOOLS = ("delegate_task", "t3_thread_launch", "create_threads")
-CLAUDE_FILE_OPS_TOOLS = ("Write", "Edit", "NotebookEdit", "Read")
+CLAUDE_FILE_OPS_TOOLS = ("Write", "Edit", "NotebookEdit", "Read", "Grep", "Glob")
 AGY_FILE_OPS_TOOLS = (
     "write_file",
     "edit_file",
@@ -25,6 +25,8 @@ AGY_FILE_OPS_TOOLS = (
     "read_file",
     "view_file",
     "client_view_file",
+    "grep_search",
+    "find_by_name",
 )
 
 

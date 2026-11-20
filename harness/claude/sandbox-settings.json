@@ -15,6 +15,14 @@
         "~/.netrc",
         "~/Vaults/Obsidian Vault/.understory/experiments/model-trials/keys.json",
         "~/Documents/Obsidian Vault/.understory/experiments/model-trials/keys.json"
+      ],
+      "denyWrite": [
+        "~/.config/gh",
+        "~/.ssh",
+        "~/.git-credentials",
+        "~/.netrc",
+        "~/Vaults/Obsidian Vault/.understory/experiments/model-trials/keys.json",
+        "~/Documents/Obsidian Vault/.understory/experiments/model-trials/keys.json"
       ]
     },
     "credentials": {
@@ -25,6 +33,10 @@
         },
         {
           "name": "GITHUB_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "GH_ENTERPRISE_TOKEN",
           "mode": "deny"
         },
         {
@@ -40,7 +52,15 @@
           "mode": "deny"
         },
         {
+          "name": "GOOGLE_API_KEY",
+          "mode": "deny"
+        },
+        {
           "name": "OPENROUTER_API_KEY",
+          "mode": "deny"
+        },
+        {
+          "name": "AWS_SECRET_ACCESS_KEY",
           "mode": "deny"
         }
       ]

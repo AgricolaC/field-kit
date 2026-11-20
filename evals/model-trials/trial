@@ -21,6 +21,8 @@ parent directory that holds .understory/.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
 import os
 import sys
@@ -130,6 +132,19 @@ def read_pending(store: Path) -> list[dict]:
     return _read_jsonl(store / "pending.jsonl")
 
 
+@contextlib.contextmanager
+def _store_lock(store: Path):
+    """Acquire an exclusive lock on the trial store to serialize pending/grade updates."""
+    store.mkdir(parents=True, exist_ok=True)
+    lock_path = store / ".trial.lock"
+    with lock_path.open("a+") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
 def append(store: Path, row: dict) -> None:
     now = datetime.now(timezone.utc)
     defaults = {"ts": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "day": datetime.now().strftime("%Y-%m-%d")}
@@ -147,9 +162,9 @@ def append_pending(store: Path, row: dict) -> None:
         "day": datetime.now().strftime("%Y-%m-%d"),
         **row,
     }
-    store.mkdir(parents=True, exist_ok=True)
-    with (store / "pending.jsonl").open("a") as handle:
-        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    with _store_lock(store):
+        with (store / "pending.jsonl").open("a") as handle:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 def norm(value: str) -> str:
@@ -232,52 +247,72 @@ def cmd_submit(args, store: Path) -> int:
 
 def cmd_grade(args, store: Path) -> int:
     """Operator-side command: grade pending submissions against keys.json idempotently."""
-    pending = read_pending(store)
-    if not pending:
-        print("graded: 0 (no pending submissions)")
-        return 0
     items, keys = load_items(store), load_keys(store)
-    already_graded = {r["submission_id"] for r in read_log(store) if r.get("submission_id")}
     graded_count = 0
-    remaining: list[dict] = []
-    for entry in pending:
-        sub_id = entry.get("submission_id")
-        if sub_id and sub_id in already_graded:
-            continue
-        item_id = entry["item"]
-        if item_id not in items:
-            die(f"unknown item {item_id} in pending.jsonl")
-        if item_id not in keys:
-            die(f"no key for item {item_id}")
-        pick = entry["pick"]
-        if not isinstance(pick, int) or pick < 0:
-            die(f"invalid pick {pick!r} for item {item_id} in pending.jsonl")
-        outcome = score(keys[item_id], pick)
-        row = {
-            "kind": "canary",
-            "task": entry.get("task") or items[item_id]["task"],
-            "item": item_id,
-            "model": norm(entry["model"]),
-            "effort": norm(entry["effort"]),
-            "pick": pick,
-            "outcome": outcome,
-        }
-        if entry.get("ts"):
-            row["ts"] = entry["ts"]
-        if entry.get("day"):
-            row["day"] = entry["day"]
-        if entry.get("seconds") is not None:
-            row["seconds"] = entry["seconds"]
-        if sub_id:
-            row["submission_id"] = sub_id
-            already_graded.add(sub_id)
-        append(store, row)
-        graded_count += 1
-    pending_path = store / "pending.jsonl"
-    pending_path.write_text(
-        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in remaining)
-    )
-    print(f"graded: {graded_count}")
+    skipped_lines: list[str] = []
+    with _store_lock(store):
+        pending_path = store / "pending.jsonl"
+        if not pending_path.is_file():
+            print("graded: 0 (no pending submissions)")
+            return 0
+        raw_lines = [ln for ln in pending_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        if not raw_lines:
+            print("graded: 0 (no pending submissions)")
+            return 0
+        already_graded = {r["submission_id"] for r in read_log(store) if r.get("submission_id")}
+        for lineno, line in enumerate(raw_lines, 1):
+            try:
+                entry = json.loads(line)
+                if not isinstance(entry, dict):
+                    raise ValueError("entry is not a JSON object")
+            except (json.JSONDecodeError, ValueError) as exc:
+                print(f"trial: skipping malformed pending.jsonl:{lineno}: {exc}", file=sys.stderr)
+                skipped_lines.append(line)
+                continue
+            sub_id = entry.get("submission_id")
+            if sub_id and sub_id in already_graded:
+                continue
+            item_id = entry.get("item")
+            pick = entry.get("pick")
+            if not isinstance(item_id, str) or item_id not in items or item_id not in keys:
+                print(f"trial: skipping ungradable item {item_id!r} at pending.jsonl:{lineno}", file=sys.stderr)
+                skipped_lines.append(line)
+                continue
+            if not isinstance(pick, int) or isinstance(pick, bool) or pick < 0:
+                print(f"trial: skipping invalid pick {pick!r} for {item_id} at pending.jsonl:{lineno}", file=sys.stderr)
+                skipped_lines.append(line)
+                continue
+            outcome = score(keys[item_id], pick)
+            row = {
+                "kind": "canary",
+                "task": entry.get("task") or items[item_id]["task"],
+                "item": item_id,
+                "model": norm(str(entry.get("model") or "")),
+                "effort": norm(str(entry.get("effort") or "")),
+                "pick": pick,
+                "outcome": outcome,
+            }
+            if entry.get("ts"):
+                row["ts"] = entry["ts"]
+            if entry.get("day"):
+                row["day"] = entry["day"]
+            if entry.get("seconds") is not None:
+                row["seconds"] = entry["seconds"]
+            if sub_id:
+                row["submission_id"] = sub_id
+                already_graded.add(sub_id)
+            append(store, row)
+            graded_count += 1
+        tmp_pending = store / f".pending.jsonl.tmp-{os.getpid()}"
+        tmp_pending.write_text(
+            "".join(ln + "\n" for ln in skipped_lines),
+            encoding="utf-8",
+        )
+        os.replace(tmp_pending, pending_path)
+    if skipped_lines:
+        print(f"graded: {graded_count} (skipped {len(skipped_lines)} invalid entry/entries)")
+    else:
+        print(f"graded: {graded_count}")
     return 0
 
 

@@ -4,12 +4,14 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 from pathlib import Path
 from typing import Mapping, Sequence
 
 STRIPPED_GIT_AUTH_VARS = (
     "GH_TOKEN",
     "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
     "SSH_AUTH_SOCK",
     "GIT_ASKPASS",
 )
@@ -17,7 +19,17 @@ STRIPPED_API_KEY_VARS = (
     "ANTHROPIC_API_KEY",
     "OPENAI_API_KEY",
     "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
     "OPENROUTER_API_KEY",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+)
+_CREDENTIAL_KEY_RE = re.compile(
+    r"(?:^|_)(?:TOKEN|API_KEY|SECRET|SECRET_KEY|PASSWORD|PASSWD|CREDENTIALS?)$",
+    re.IGNORECASE,
 )
 
 
@@ -53,11 +65,49 @@ def _dedupe_paths(paths: Sequence[Path]) -> list[Path]:
     return result
 
 
-def _path_filter(path: Path) -> str:
+def _path_filter(path: Path, *, force_literal: bool = False) -> str:
     quoted = escape_sbpl_string(str(path))
-    if os.path.isfile(path) and not os.path.isdir(path):
+    if force_literal or (os.path.isfile(path) and not os.path.isdir(path)):
         return f"(literal {quoted})"
     return f"(subpath {quoted})"
+
+
+def _resolve_commondir(git_dir: Path) -> Path | None:
+    """Resolve git_dir/commondir safely without raising on I/O errors."""
+    commondir_file = git_dir / "commondir"
+    if not commondir_file.is_file():
+        return None
+    try:
+        raw_common = commondir_file.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not raw_common:
+        return None
+    candidate = Path(raw_common)
+    if not candidate.is_absolute():
+        candidate = git_dir / candidate
+    return _real_path(candidate)
+
+
+def _ancestors_within_allowed(protected: Path, allowed_paths: Sequence[Path]) -> list[Path]:
+    """Return ancestors of `protected` that sit strictly inside any allowed path.
+
+    In macOS Seatbelt, renaming a directory (e.g. `mv .git .gitX` or moving a
+    parent folder) only checks file-write* on the renamed path itself, not its
+    protected descendants. Emitting `(deny file-write* (literal <ancestor>))`
+    prevents renaming any ancestor while still allowing writes to sibling files.
+    """
+    ancestors: list[Path] = []
+    for allowed in allowed_paths:
+        if protected == allowed or not protected.is_relative_to(allowed):
+            continue
+        cur = protected.parent
+        while cur != allowed and cur.is_relative_to(allowed):
+            ancestors.append(cur)
+            if cur.parent == cur:
+                break
+            cur = cur.parent
+    return ancestors
 
 
 def resolve_role_scope(
@@ -129,21 +179,8 @@ def detect_worktree_git_dir(repo_root: Path) -> tuple[Path | None, Path | None]:
     git_candidate = Path(raw_gitdir)
     if not git_candidate.is_absolute():
         git_candidate = Path(repo_root) / git_candidate
-    git_dir = Path(os.path.realpath(git_candidate))
-
-    common_git_dir: Path | None = None
-    commondir_file = git_dir / "commondir"
-    if commondir_file.is_file():
-        try:
-            raw_common = commondir_file.read_text(encoding="utf-8").strip()
-        except OSError:
-            raw_common = ""
-        if raw_common:
-            common_candidate = Path(raw_common)
-            if not common_candidate.is_absolute():
-                common_candidate = git_dir / common_candidate
-            common_git_dir = Path(os.path.realpath(common_candidate))
-
+    git_dir = _real_path(git_candidate)
+    common_git_dir = _resolve_commondir(git_dir)
     return git_dir, common_git_dir
 
 
@@ -167,9 +204,10 @@ def default_protected_write_paths(
     allow_write_dirs: Sequence[Path] = (),
     worktree_git_dir: Path | None = None,
     worktree_common_git_dir: Path | None = None,
-) -> list[Path]:
-    """Return realpath-resolved protected paths that must stay denied after allow rules."""
-    protected: list[Path] = []
+) -> tuple[list[Path], list[Path]]:
+    """Return (subpath_denies, literal_denies) that must stay denied after allow rules."""
+    subpath_denies: list[Path] = []
+    literal_denies: list[Path] = []
     roots_to_protect: list[Path] = []
     if repo_root is not None:
         roots_to_protect.append(_real_path(repo_root))
@@ -178,34 +216,50 @@ def default_protected_write_paths(
             roots_to_protect.append(p)
 
     for root in _dedupe_paths(roots_to_protect):
-        protected.extend([
+        # Literal deny on `.git` stops both `mv .git .gitX` in main repos and
+        # overwriting the `.git` pointer file in linked worktrees, while still
+        # allowing `git commit` to write index/HEAD/objects inside `.git/`.
+        literal_denies.append(_real_path(root / ".git"))
+        subpath_denies.extend([
             _real_path(root / ".git" / "hooks"),
             _real_path(root / ".git" / "config"),
+            _real_path(root / ".git" / "commondir"),
+            _real_path(root / ".git" / "config.worktree"),
+            _real_path(root / ".git" / "modules"),
             _real_path(root / ".claude"),
         ])
 
     if worktree_git_dir is not None:
         real_wt = _real_path(worktree_git_dir)
-        protected.extend([
+        literal_denies.append(real_wt)
+        subpath_denies.extend([
             _real_path(real_wt / "hooks"),
             _real_path(real_wt / "config"),
+            _real_path(real_wt / "commondir"),
+            _real_path(real_wt / "gitdir"),
+            _real_path(real_wt / "config.worktree"),
         ])
     if worktree_common_git_dir is not None:
         real_common = _real_path(worktree_common_git_dir)
-        protected.extend([
+        literal_denies.append(real_common)
+        subpath_denies.extend([
             _real_path(real_common / "hooks"),
             _real_path(real_common / "config"),
+            _real_path(real_common / "commondir"),
+            _real_path(real_common / "config.worktree"),
+            _real_path(real_common / "modules"),
         ])
 
     home = Path.home()
     st = state_dir()
-    protected.extend([
+    subpath_denies.extend([
         _real_path(home / ".claude"),
         _real_path(home / ".claude.json"),
         _real_path(st / "plans"),
         _real_path(st / "approvals"),
+        _real_path(st / "active-scopes.json"),
     ])
-    return _dedupe_paths(protected)
+    return _dedupe_paths(subpath_denies), _dedupe_paths(literal_denies)
 
 
 def compile_sbpl(
@@ -253,14 +307,7 @@ def compile_sbpl(
         _real_path(worktree_common_git_dir) if worktree_common_git_dir is not None else None
     )
     if real_wt_git is not None and real_wt_common is None:
-        commondir_file = real_wt_git / "commondir"
-        if commondir_file.is_file():
-            raw_common = commondir_file.read_text(encoding="utf-8").strip()
-            if raw_common:
-                cand = Path(raw_common)
-                if not cand.is_absolute():
-                    cand = real_wt_git / cand
-                real_wt_common = _real_path(cand)
+        real_wt_common = _resolve_commondir(real_wt_git)
 
     if real_wt_git is not None:
         allowed_paths.append(real_wt_git)
@@ -269,37 +316,68 @@ def compile_sbpl(
             _real_path(real_wt_common / "objects"),
             _real_path(real_wt_common / "refs"),
             _real_path(real_wt_common / "logs"),
+            _real_path(real_wt_common / "packed-refs"),
+            _real_path(real_wt_common / "packed-refs.lock"),
         ])
 
-    for p in _dedupe_paths(allowed_paths):
+    deduped_allowed = _dedupe_paths(allowed_paths)
+    for p in deduped_allowed:
         lines.append(f"(allow file-write* {_path_filter(p)})")
 
-    # Protected deny-write rules MUST appear AFTER all allow file-write* rules (last-rule-wins).
-    protected_paths: list[Path] = []
-    if include_defaults:
-        protected_paths.extend(
-            default_protected_write_paths(
-                repo_root=repo_root,
-                allow_write_dirs=real_allow_inputs,
-                worktree_git_dir=real_wt_git,
-                worktree_common_git_dir=real_wt_common,
-            )
-        )
-    elif real_wt_git is not None or real_wt_common is not None:
-        if real_wt_git is not None:
-            protected_paths.extend([_real_path(real_wt_git / "hooks"), _real_path(real_wt_git / "config")])
-        if real_wt_common is not None:
-            protected_paths.extend([_real_path(real_wt_common / "hooks"), _real_path(real_wt_common / "config")])
-
-    protected_paths.extend(_real_path(p) for p in deny_write)
-    for p in _dedupe_paths(protected_paths):
-        lines.append(f"(deny file-write* {_path_filter(p)})")
-
+    # Collect read denies first so every deny-read target is also write-denied
+    # (prevents `mv keys.json k && cat k` when the parent directory is writable).
     read_denies: list[Path] = []
     if include_defaults:
         read_denies.extend(default_deny_read_paths())
     read_denies.extend(_real_path(p) for p in deny_read)
-    for p in _dedupe_paths(read_denies):
+    deduped_read_denies = _dedupe_paths(read_denies)
+
+    # Protected deny-write rules MUST appear AFTER all allow file-write* rules (last-rule-wins).
+    protected_subpaths: list[Path] = []
+    protected_literals: list[Path] = []
+    if include_defaults:
+        sub_d, lit_d = default_protected_write_paths(
+            repo_root=repo_root,
+            allow_write_dirs=real_allow_inputs,
+            worktree_git_dir=real_wt_git,
+            worktree_common_git_dir=real_wt_common,
+        )
+        protected_subpaths.extend(sub_d)
+        protected_literals.extend(lit_d)
+    elif real_wt_git is not None or real_wt_common is not None:
+        if real_wt_git is not None:
+            protected_literals.append(real_wt_git)
+            protected_subpaths.extend([
+                _real_path(real_wt_git / "hooks"),
+                _real_path(real_wt_git / "config"),
+                _real_path(real_wt_git / "commondir"),
+                _real_path(real_wt_git / "gitdir"),
+                _real_path(real_wt_git / "config.worktree"),
+            ])
+        if real_wt_common is not None:
+            protected_literals.append(real_wt_common)
+            protected_subpaths.extend([
+                _real_path(real_wt_common / "hooks"),
+                _real_path(real_wt_common / "config"),
+                _real_path(real_wt_common / "commondir"),
+                _real_path(real_wt_common / "config.worktree"),
+                _real_path(real_wt_common / "modules"),
+            ])
+
+    protected_subpaths.extend(_real_path(p) for p in deny_write)
+    protected_subpaths.extend(deduped_read_denies)
+
+    # Emit literal denies on ancestors of every protected or read-denied path
+    # inside any allowed directory to block directory-rename escapes (`mv`).
+    for p in _dedupe_paths(protected_subpaths):
+        protected_literals.extend(_ancestors_within_allowed(p, deduped_allowed))
+
+    for p in _dedupe_paths(protected_literals):
+        lines.append(f"(deny file-write* {_path_filter(p, force_literal=True)})")
+    for p in _dedupe_paths(protected_subpaths):
+        lines.append(f"(deny file-write* {_path_filter(p)})")
+
+    for p in deduped_read_denies:
         lines.append(f"(deny file-read-data {_path_filter(p)})")
 
     return "\n".join(lines) + "\n"
@@ -316,10 +394,18 @@ def build_sanitized_env(
     if not allow_git_auth:
         for var in STRIPPED_GIT_AUTH_VARS:
             env.pop(var, None)
+        for key in list(env):
+            if key.startswith(("GH_", "GITHUB_")) and _CREDENTIAL_KEY_RE.search(key):
+                env.pop(key, None)
         env["GIT_CONFIG_NOSYSTEM"] = "1"
         env["GIT_CONFIG_GLOBAL"] = "/dev/null"
         env["GIT_TERMINAL_PROMPT"] = "0"
     if not allow_api_keys:
         for var in STRIPPED_API_KEY_VARS:
             env.pop(var, None)
+        for key in list(env):
+            if key in STRIPPED_GIT_AUTH_VARS and allow_git_auth:
+                continue
+            if _CREDENTIAL_KEY_RE.search(key):
+                env.pop(key, None)
     return env

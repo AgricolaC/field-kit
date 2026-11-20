@@ -8,6 +8,7 @@ import difflib
 import json
 import os
 import shutil
+import stat
 import sys
 import time
 from pathlib import Path
@@ -30,12 +31,99 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _union_str_list(existing: object, additions: object) -> list:
+    out: list = []
+    for seq in (existing, additions):
+        if isinstance(seq, list):
+            for item in seq:
+                if item not in out:
+                    out.append(item)
+    return out
+
+
+def _merge_env_vars(existing: object, additions: object) -> list[dict]:
+    merged: list[dict] = []
+    by_name: dict[str, int] = {}
+    if isinstance(existing, list):
+        for item in existing:
+            if isinstance(item, dict) and isinstance(item.get("name"), str):
+                by_name[item["name"]] = len(merged)
+                merged.append(copy.deepcopy(item))
+            else:
+                merged.append(copy.deepcopy(item))
+    if isinstance(additions, list):
+        for item in additions:
+            if isinstance(item, dict) and isinstance(item.get("name"), str):
+                idx = by_name.get(item["name"])
+                if idx is None:
+                    by_name[item["name"]] = len(merged)
+                    merged.append(copy.deepcopy(item))
+                else:
+                    merged[idx] = copy.deepcopy(item)
+            elif item not in merged:
+                merged.append(copy.deepcopy(item))
+    return merged
+
+
+def merge_sandbox_config(existing: object, template: dict) -> dict:
+    """Deep-merge template sandbox settings while preserving user customizations."""
+    base = copy.deepcopy(existing) if isinstance(existing, dict) else {}
+
+    for key, val in template.items():
+        if key == "filesystem" and isinstance(val, dict):
+            fs = copy.deepcopy(base.get("filesystem")) if isinstance(base.get("filesystem"), dict) else {}
+            for fs_key, fs_val in val.items():
+                if fs_key in ("denyRead", "denyWrite", "allowWrite", "allowRead"):
+                    fs[fs_key] = _union_str_list(fs.get(fs_key), fs_val)
+                else:
+                    fs[fs_key] = copy.deepcopy(fs_val)
+            base["filesystem"] = fs
+        elif key == "credentials" and isinstance(val, dict):
+            creds = copy.deepcopy(base.get("credentials")) if isinstance(base.get("credentials"), dict) else {}
+            for c_key, c_val in val.items():
+                if c_key == "envVars":
+                    creds["envVars"] = _merge_env_vars(creds.get("envVars"), c_val)
+                else:
+                    creds[c_key] = copy.deepcopy(c_val)
+            base["credentials"] = creds
+        elif key == "network" and isinstance(val, dict):
+            net = copy.deepcopy(base.get("network")) if isinstance(base.get("network"), dict) else {}
+            for n_key, n_val in val.items():
+                if n_key == "allowedDomains":
+                    # Preserve user's existing allowedDomains if already configured.
+                    if "allowedDomains" not in net or not isinstance(net["allowedDomains"], list):
+                        net["allowedDomains"] = copy.deepcopy(n_val)
+                elif n_key in ("deniedDomains", "allowUnixSockets", "allowMachLookup"):
+                    net[n_key] = _union_str_list(net.get(n_key), n_val)
+                else:
+                    net[n_key] = copy.deepcopy(n_val)
+            base["network"] = net
+        elif key == "excludedCommands" and isinstance(val, list):
+            base["excludedCommands"] = _union_str_list(base.get("excludedCommands"), val)
+        else:
+            base[key] = copy.deepcopy(val)
+    return base
+
+
+def _unique_backup_path(real_target: Path) -> Path:
+    now = time.time()
+    ts = time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
+    us = int((now - int(now)) * 1_000_000)
+    candidate = real_target.with_name(f"{real_target.name}.bak-{ts}-{us:06d}")
+    counter = 1
+    while candidate.exists():
+        candidate = real_target.with_name(f"{real_target.name}.bak-{ts}-{us:06d}-{counter}")
+        counter += 1
+    return candidate
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
     template_path = Path(os.path.expanduser(str(args.template)))
     target_path = Path(os.path.expanduser(str(args.target)))
+    real_target = Path(os.path.realpath(target_path)) if target_path.is_symlink() else target_path
 
     try:
         template_data = json.loads(template_path.read_text(encoding="utf-8"))
@@ -47,9 +135,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"setup-claude-sandbox: template {template_path} must be a JSON object with a 'sandbox' key", file=sys.stderr)
         return 2
 
-    if target_path.exists():
+    orig_mode: int | None = None
+    if real_target.exists():
         try:
-            existing_text = target_path.read_text(encoding="utf-8")
+            orig_mode = stat.S_IMODE(os.stat(real_target).st_mode)
+            existing_text = real_target.read_text(encoding="utf-8")
             target_data = json.loads(existing_text)
         except (OSError, json.JSONDecodeError) as exc:
             print(f"setup-claude-sandbox: failed to read target {target_path}: {exc}", file=sys.stderr)
@@ -62,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         target_data = {}
 
     merged = copy.deepcopy(target_data)
-    merged["sandbox"] = copy.deepcopy(template_data["sandbox"])
+    merged["sandbox"] = merge_sandbox_config(target_data.get("sandbox"), template_data["sandbox"])
     merged_text = json.dumps(merged, indent=2) + "\n"
 
     if not args.apply:
@@ -75,24 +165,26 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.writelines(diff)
         return 0
 
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    if target_path.exists():
-        ts = time.strftime("%Y%m%d-%H%M%S")
-        backup_path = target_path.with_name(f"{target_path.name}.bak-{ts}")
-        shutil.copy2(target_path, backup_path)
+    real_target.parent.mkdir(parents=True, exist_ok=True)
+    if real_target.exists():
+        backup_path = _unique_backup_path(real_target)
+        shutil.copy2(real_target, backup_path)
 
-    tmp_path = target_path.with_name(f".{target_path.name}.tmp-{os.getpid()}")
+    tmp_path = real_target.with_name(f".{real_target.name}.tmp-{os.getpid()}")
     try:
-        tmp_path.write_text(merged_text, encoding="utf-8")
-        os.chmod(tmp_path, 0o644)
-        os.replace(tmp_path, target_path)
+        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, orig_mode if orig_mode is not None else 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(merged_text)
+        if orig_mode is not None:
+            os.chmod(tmp_path, orig_mode)
+        os.replace(tmp_path, real_target)
     except OSError as exc:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
-        print(f"setup-claude-sandbox: failed to write {target_path}: {exc}", file=sys.stderr)
+        print(f"setup-claude-sandbox: failed to write {real_target}: {exc}", file=sys.stderr)
         return 1
 
-    print(f"setup-claude-sandbox: updated {target_path}")
+    print(f"setup-claude-sandbox: updated {real_target}")
     return 0
 
 

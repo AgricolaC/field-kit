@@ -74,3 +74,11 @@ jobs:
           if [ "$rc" -ne 2 ]; then
             echo "guard did not block rm -rf / (exit $rc, expected 2)" >&2; exit 1
           fi
+  seatbelt-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: macOS Seatbelt SBPL compiler and live sandbox-exec escape probes pass
+        run: python3 -m unittest plugins/core/scripts/lib/test_sandbox_sbpl.py -v
+      - name: cross-harness file-ops guard passes on macOS APFS (case-insensitive)
+        run: plugins/core/hooks/test-write-scope-guard.sh
