@@ -117,7 +117,8 @@ class TestSbplCompilation(unittest.TestCase):
             include_defaults=False,
             allow_tmp=False,
         )
-        self.assertIn('(allow file-write* (subpath "/private/tmp/weird\\") (allow default) \\"path"))', profile)
+        real_tmp = os.path.realpath("/tmp")
+        self.assertIn(f'(allow file-write* (subpath "{real_tmp}/weird\\") (allow default) \\"path"))', profile)
         if HAS_SANDBOX_EXEC:
             # Verify sandbox-exec parses the escaped literal cleanly and still enforces (deny file-write*)
             probe = subprocess.run(
@@ -157,7 +158,7 @@ class TestSbplCompilation(unittest.TestCase):
             self.assertIn(f'(allow file-write* (subpath "{real_repo_str}"))', profile)
             self.assertIn(f'(deny file-write* (subpath "{real_hooks_str}"))', profile)
             self.assertIn(f'(deny file-write* (literal "{real_config_str}"))', profile)
-            self.assertIn('(allow file-write* (subpath "/private/tmp"))', profile)
+            self.assertIn(f'(allow file-write* (subpath "{os.path.realpath("/tmp")}"))', profile)
 
             # Strict ordering: (deny file-write*) < allow < protected deny
             idx_base_deny = profile.index("(deny file-write*)")
