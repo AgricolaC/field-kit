@@ -19,6 +19,10 @@ Map the files to create or modify before defining tasks. Keep files focused on o
 
 A task is the smallest unit with its own proof and its own review. Fold setup into the task that needs it. Every task ends with a **Done** command: one command whose output shows the task is finished. A worker pastes that output; the coordinator reruns it.
 
+Slice tasks vertically: each cuts a narrow but complete path through every layer it touches (schema, API, UI, tests) and can be verified on its own. Do any prefactoring first, as its own task. Name the tasks each one is blocked by; a task with no blockers can start at once, and the open, unblocked tasks are the frontier.
+
+A wide refactor is the exception: one mechanical change, such as a rename or a retyped shared symbol, that breaks call sites across the codebase at once, so no vertical slice lands green. Sequence it as expand-contract. Expand: add the new form beside the old so nothing breaks. Migrate: move call sites in batches sized by blast radius (per package or directory), each batch its own task blocked by the expand. Contract: delete the old form in a task blocked by every batch. If even the batches cannot stay green alone, put them on one integration branch and end with an integrate-and-verify task that all of them block; only that task promises green.
+
 Code tasks follow the test-first cycle: write the failing test, run it and see the expected failure, implement the minimum, run it and see it pass, commit. Research, ingestion and documentation tasks skip the cycle and keep the Done command, for example a script that validates the output files.
 
 ## Plan header

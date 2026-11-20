@@ -1,7 +1,6 @@
 ---
 name: to-questionnaire
-description: Turn an open decision into a questionnaire for external feedback.
-disable-model-invocation: true
+description: "When a decision needs knowledge someone else holds: write a questionnaire for them to answer async or in a meeting."
 ---
 
 
