@@ -11,8 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 ARXIV_SCRIPT = ROOT / "plugins" / "research" / "skills" / "paper-lookup" / "scripts" / "arxiv_atom.py"
-CAUSAL_LINT_SCRIPT = ROOT / "plugins" / "research" / "skills" / "hypothesis-generation" / "scripts" / "lint_causal_claims.py"
-REF_CHECK_SCRIPT = ROOT / "plugins" / "research" / "skills" / "scientific-writing" / "scripts" / "check_references.py"
+CAUSAL_LINT_SCRIPT = ROOT / "plugins" / "research" / "skills" / "peer-review" / "scripts" / "lint_causal_claims.py"
+REF_CHECK_SCRIPT = ROOT / "plugins" / "research" / "skills" / "literature-review" / "scripts" / "check_references.py"
 JATS_SCRIPT = ROOT / "plugins" / "research" / "skills" / "paper-lookup" / "scripts" / "jats_to_text.py"
 OPENALEX_SCRIPT = ROOT / "plugins" / "research" / "skills" / "paper-lookup" / "scripts" / "openalex_abstract.py"
 

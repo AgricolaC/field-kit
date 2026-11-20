@@ -131,7 +131,7 @@ Use `scripts/paginate.py` for exhaustive pagination — handles count reconcilia
 
 Never present metadata as full text. If `jats_to_text.py` exits 2, report missing full text.
 
-**Vault integration:** Results feed [`vault:ingest-deep`](../../../vault/skills/ingest-deep/SKILL.md) and [`vault:learn`](../../../vault/skills/learn/SKILL.md) (smart-notes lens). Use alongside [`research:citation-management`](../citation-management/SKILL.md) for metadata extraction, BibTeX formatting, and citation validation.
+**Downstream handoffs:** Results feed [`vault:ingest`](../../../vault/skills/ingest/SKILL.md) and [`vault:learn`](../../../vault/skills/learn/SKILL.md) (smart-notes lens). Use alongside [`research:literature-review`](../literature-review/SKILL.md) for systematic synthesis, metadata extraction, BibTeX formatting, and citation validation.
 
 ---
 
