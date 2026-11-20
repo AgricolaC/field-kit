@@ -49,7 +49,7 @@ For the **Architectural** path:
 4. **Present Design:** Scale sections to complexity. Cover architecture, boundaries, data flow, error handling, and verification. Confirm alignment after each section.
 5. **Write Spec:** Choose between the Product PRD (`docs/prd/`) and Technical Architecture Spec (`docs/specs/`) formats using [`references/spec-templates.md`](references/spec-templates.md). Save the validated design to `docs/specs/YYYY-MM-DD-<topic>-design.md` (or `docs/prd/YYYY-MM-DD-<topic>-prd.md`). Keep numerical thresholds and cutoffs as free parameters until empirical calibration.
 6. **Spec Review Gate:** Fix placeholders, contradictions, or ambiguities inline. Confirm approval from your human partner before handoff.
-7. **Implementation Handoff:** Invoke [`core:writing-plans`](../writing-plans/SKILL.md) to create a detailed step-by-step task plan or [`core:to-tickets`](../to-tickets/SKILL.md) for tracer-bullet tickets. Do not invoke implementation playbooks directly.
+7. **Implementation Handoff:** Invoke [`core:writing-plans`](../writing-plans/SKILL.md) to create a step-by-step task plan of vertical slices. Do not invoke implementation playbooks directly.
 
 ### Invariant: No Premature Numerical Certainty
 

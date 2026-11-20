@@ -48,7 +48,7 @@ Canonical domain vocabulary mapped to `CONTEXT.md`:
 
 ## Format 2: Technical Architecture Spec
 
-Use for internal subsystems, engine modules, infrastructure changes, refactorings, or issue tracker items. Default target: `docs/specs/<feature-slug>.md` or `docs/tracker/` (see [`core:to-tickets`](../../to-tickets/SKILL.md)).
+Use for internal subsystems, engine modules, infrastructure changes, or refactorings. Default target: `docs/specs/<feature-slug>.md`.
 
 ```markdown
 # Tech Spec: <Subsystem / Feature Name>
@@ -83,5 +83,5 @@ Migration steps, feature flags, or telemetry additions.
 
 ## Publication & Publishing
 
-- Default to local Markdown files (`docs/prd/`, `docs/specs/`, or `docs/tracker/`).
-- If publishing to a ticket tracker, apply the `ready-for-agent` label for direct handoff to [`core:writing-plans`](../../writing-plans/SKILL.md) or [`core:to-tickets`](../../to-tickets/SKILL.md).
+- Default to local Markdown files (`docs/prd/` or `docs/specs/`).
+- If publishing to a ticket tracker, apply the `ready-for-agent` label for direct handoff to [`core:writing-plans`](../../writing-plans/SKILL.md).

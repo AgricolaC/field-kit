@@ -1,7 +1,6 @@
 ---
 name: learn
 description: Use for anything done in the name of learning in the vault; a study session, learning a new topic with an agent tutor, a timed exam, onboarding or decomposing a course, writing cards, GRE or language practice, or harvesting an interest; through one router over the study engine.
-disable-model-invocation: true
 ---
 
 # Learn
