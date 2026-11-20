@@ -207,9 +207,8 @@ Literature reviews follow a structured, multi-phase workflow:
 
 1. **Generate PDF**:
    ```bash
-   python scripts/generate_pdf.py my_literature_review.md \
-     --citation-style apa \
-     --output my_review.pdf
+   python3 scripts/generate_pdf.py my_literature_review.md my_review.pdf \
+     --citation-style apa
    ```
 
    Options:

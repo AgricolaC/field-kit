@@ -1,6 +1,6 @@
 ---
 name: action-first
-description: "Shape output for minimal cognitive friction, or retroactively compact verbose outputs with /compress [response|conversation]. Invoke with /action-first; stays active until 'stop action-first'."
+description: "Shape output for minimal cognitive friction, or retroactively compact verbose outputs with the compress [response|conversation] mode. Invoke core:action-first explicitly; stays active until 'stop action-first'."
 disable-model-invocation: true
 ---
 
@@ -60,12 +60,12 @@ Override these defaults only when:
 
 ---
 
-## Retroactive Compaction: `/compress` Sub-Command
+## Retroactive Compaction: `compress` Mode
 
-While `action-first` shapes ongoing responses, use the `/compress [response|conversation]` sub-command to retroactively compact previous verbose outputs or summarize conversation history into clear, concise plain English:
+While `action-first` shapes ongoing responses, invoke retroactive compaction (`compress response` or `compress conversation`; `/compress` in harnesses with slash commands) to shorten previous verbose outputs or summarize conversation history into clear, concise plain English:
 
-- **`/compress response` (default):** Rewrite the last response to be simpler, shorter, and stripped of filler or excessive narration while preserving all technical facts, decisions, and instructions. Do not do anything else.
-- **`/compress conversation`:** 
+- **`compress response` (default):** Rewrite the last response to be simpler, shorter, and stripped of filler or excessive narration while preserving all technical facts, decisions, and instructions. Do not do anything else.
+- **`compress conversation`:** 
   1. Remind the user of how the conversation began by repeating the very first user prompt.
-  2. Provide a 3–5 sentence maximum plain English summary of the active topic: what we are doing, why, what has been completed, and what comes next.
+  2. Provide a 3 to 5 sentence maximum plain English summary of the active topic: what we are doing, why, what has been completed, and what comes next.
   3. Below the recap paragraph, output the previous response rewritten to be simpler and shorter in readable markdown.

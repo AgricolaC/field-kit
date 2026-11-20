@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # TimesFM Forecasting
 
-Zero-shot foundation model for time series forecasting (Google Research), producing point estimates and quantile intervals (10th–90th percentiles) without task-specific fine-tuning.
+Zero-shot foundation model for time series forecasting (Google Research), producing point estimates and quantile intervals (10th-90th percentiles) without task-specific fine-tuning.
 
 ---
 
@@ -21,9 +21,9 @@ Zero-shot foundation model for time series forecasting (Google Research), produc
 ## Operating Protocol
 
 1. **System & Backend Preflight**: Run `scripts/check_system.py` first to verify PyTorch/JAX backend, memory/VRAM, and checkpoint cache. Fall back to CPU when GPU is absent.
-2. **Context Window**: Supply at least $3\times$–$5\times$ the forecast horizon in historical context (e.g., $\ge 60$ steps for a 12-step horizon) so periodic structure is visible.
+2. **Context Window**: Supply at least $3\times$-$5\times$ the forecast horizon in historical context (e.g., $\ge 60$ steps for a 12-step horizon) so periodic structure is visible.
 3. **Regular Sampling**: TimesFM expects uniformly sampled series. Resample and handle missing timestamps explicitly (documenting interpolation/fill rules).
-4. **Quantile Uncertainty**: Report 10th–90th quantile bands alongside point/median forecasts and verify checkpoint quantile-index mapping against the pinned `timesfm` release.
+4. **Quantile Uncertainty**: Report 10th-90th quantile bands alongside point/median forecasts and verify checkpoint quantile-index mapping against the pinned `timesfm` release.
 
 ---
 
@@ -66,13 +66,13 @@ Verify exact API signatures for your installed `timesfm` version in [`references
 
 ## Reference Guides
 
-- [`references/api_reference.md`](references/api_reference.md) — Class APIs, parameters, context lengths, and checkpoint specs.
-- [`references/data_preparation.md`](references/data_preparation.md) — Resampling irregular series, missing-value strategies, and covariates.
-- [`references/output_and_config.md`](references/output_and_config.md) — Output schemas, `ForecastConfig`, and quantile-index mapping.
-- [`references/performance_tuning.md`](references/performance_tuning.md) — Batching, GPU/MPS acceleration, and precision trade-offs.
-- [`references/system_requirements.md`](references/system_requirements.md) — RAM/VRAM footprints and dependency versions.
-- [`references/workflows.md`](references/workflows.md) — Covariates (XReg), anomaly detection, and rolling backtests.
-- [`references/examples_and_validation.md`](references/examples_and_validation.md) — Validation protocols and reference examples in `examples/`.
+- [`references/api_reference.md`](references/api_reference.md): Class APIs, parameters, context lengths, and checkpoint specs.
+- [`references/data_preparation.md`](references/data_preparation.md): Resampling irregular series, missing-value strategies, and covariates.
+- [`references/output_and_config.md`](references/output_and_config.md): Output schemas, `ForecastConfig`, and quantile-index mapping.
+- [`references/performance_tuning.md`](references/performance_tuning.md): Batching, GPU/MPS acceleration, and precision trade-offs.
+- [`references/system_requirements.md`](references/system_requirements.md): RAM/VRAM footprints and dependency versions.
+- [`references/workflows.md`](references/workflows.md): Covariates (XReg), anomaly detection, and rolling backtests.
+- [`references/examples_and_validation.md`](references/examples_and_validation.md): Validation protocols and reference examples in `examples/`.
 
 ---
 

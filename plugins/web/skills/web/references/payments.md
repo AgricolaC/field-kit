@@ -16,7 +16,7 @@ Timeless invariants for checkout flows, subscriptions, webhook processing, and i
 
 ## 2. Idempotency & State Transitions
 
-Network retries, double-clicks, and duplicate webhook deliveries are normal — not edge cases:
+Network retries, double-clicks, and duplicate webhook deliveries are normal; not edge cases:
 
 - **Outbound Charges & Intents:** Attach a deterministic `Idempotency-Key` tied to the logical order/attempt so retries never double-charge.
 - **Inbound Fulfillment:** Record processed provider event IDs (e.g., `event.id` in a unique database constraint) inside the same transaction that grants entitlement or updates order state.
@@ -34,7 +34,7 @@ Never grant paid entitlements from a client redirect URL alone; fulfill from ver
 4. **Fast Ack + Safe Logging:** Return `2xx` only after persisting/enqueuing safely; return `400` on invalid signatures; never log signing secrets or sensitive customer payloads.
 
 ```ts
-// Conceptual pattern — verify exact SDK method against installed version
+// Conceptual pattern; verify exact SDK method against installed version
 const rawBody = await request.text(); // untouched payload bytes
 const signature = request.headers.get('stripe-signature');
 if (!signature) return new Response('Missing signature', { status: 400 });

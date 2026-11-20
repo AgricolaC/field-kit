@@ -52,11 +52,11 @@ python3 scripts/validate_citations.py references.bib --check-dois
 
 ## Sub-References & Assets
 
-- [`citations/core_workflow.md`](citations/core_workflow.md) — End-to-end extraction, enrichment, and formatting guide.
-- [`citations/metadata_extraction.md`](citations/metadata_extraction.md) — Identifier resolution across CrossRef, PubMed, arXiv, and DataCite.
-- [`citations/bibtex_formatting.md`](citations/bibtex_formatting.md) — BibTeX entry types, field rules, and key conventions.
-- [`citations/citation_validation.md`](citations/citation_validation.md) — Validation rules, DOI checks, and manuscript cross-referencing.
-- [`citations/best_practices.md`](citations/best_practices.md) — Preprint-to-published upgrades and hygiene rules.
-- [`citations/example_workflows.md`](citations/example_workflows.md) — Worked examples.
-- [`citations/script_reference.md`](citations/script_reference.md) — Detailed script options.
+- [`citations/core_workflow.md`](citations/core_workflow.md): End-to-end extraction, enrichment, and formatting guide.
+- [`citations/metadata_extraction.md`](citations/metadata_extraction.md): Identifier resolution across CrossRef, PubMed, arXiv, and DataCite.
+- [`citations/bibtex_formatting.md`](citations/bibtex_formatting.md): BibTeX entry types, field rules, and key conventions.
+- [`citations/citation_validation.md`](citations/citation_validation.md): Validation rules, DOI checks, and manuscript cross-referencing.
+- [`citations/best_practices.md`](citations/best_practices.md): Preprint-to-published upgrades and hygiene rules.
+- [`citations/example_workflows.md`](citations/example_workflows.md): Worked examples.
+- [`citations/script_reference.md`](citations/script_reference.md): Detailed script options.
 - Assets: `../assets/bibtex_template.bib`, `../assets/citation_checklist.md`.

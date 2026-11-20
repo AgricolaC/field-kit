@@ -14,9 +14,9 @@ field-kit runs across two active harnesses from one clone:
 
 `bin/setup-global` links the global rules and Antigravity plugin from the main clone. Both active harnesses share the machine-wide fail-closed command guard (`plugins/core/hooks/deny-dangerous.sh`) and sub-agent plan gate (`plugins/core/hooks/ask-subagent.sh`).
 
-## Capability Domains (16 Plugins)
+## Capability Domains (10 Active Plugins)
 
-Skills compete for model attention on every turn. To preserve the context window, field-kit uses adaptive routing ([ADR-0026](docs/adr/0026-adaptive-capability-routing.md)), explicit-only invocation (`disable-model-invocation: true`), and top-level domain suites grouped into four clusters:
+Skills compete for model attention on every turn. To preserve the context window, field-kit uses adaptive routing ([ADR-0026](docs/adr/0026-adaptive-capability-routing.md)), explicit-only invocation (`disable-model-invocation: true`), progressive-disclosure hub skills (`SKILL.md` <= 150 lines + `references/` + `scripts/`), and top-level domain suites grouped into four clusters:
 
 1. **Engineering Substrate**:
    - `core` (ON): Universal cognition substrate, `core:flow` adaptive router, planning, and safety hooks.
@@ -25,23 +25,18 @@ Skills compete for model attention on every turn. To preserve the context window
    - `meta` (ON): Agent skill authoring, harness auditing, and zero-dependency mechanism harvesting (`meta:cannibalize`).
 
 2. **Production Craft**:
-   - `web` (ON): Modern web architecture, TypeScript, React, Next.js, and Web Security craft.
-   - `mobile` (ON): Cross-platform mobile and desktop application craft (Tauri v2, touch, sleek UI).
-   - `design` (ON): High-end aesthetics, Emil spring physics, and CSS animations.
-   - `seo` (ON): Local entity SEO, Schema.org `@graph` engineering, and Next.js technical SEO audits.
-   - `studio` (ON): Multimodal creative direction, cinematography pipelines, and production deck generation.
+   - `web` (ON): Live-docs-first web architecture invariant hub (framework/package version lookup + security, payments, and boundaries).
+   - `design` (ON): Visual design craft (`design` hub + 5 lenses including presentations) and technical/WCAG/performance/SEO auditing (`audit`).
+   - `studio` (ON): Deferred creative direction hub (`director`) and motion-video production (`openfilm`).
 
 3. **Research & Computation**:
-   - `research` (ON): Literature discovery (18 scholarly APIs), citation management, hypothesis tracking, and peer review.
-   - `science-math` (ON): Symbolic algebra (`sympy`), Bayesian MCMC (`pymc`), time-series forecasting, and statistical modeling.
-   - `science-sim` (ON): Network topology (`networkx`), discrete-event simulation (`simpy`), and PDE physics (`fluidsim`).
-   - `science-viz` (ON): Publication figures (`matplotlib`, `seaborn`), LaTeX posters, schematics, and journal templates.
-   - `science-data` (ON): Arrow dataframes (`polars`), out-of-core computing (`dask`), and chunked arrays (`zarr-python`).
+   - `research` (ON): Six workflow-staged research hubs (`paper-lookup`, `peer-review`, `literature-review`, `quant`, `publish`, `timesfm`).
+   - `science-sim` (ON): Deferred domain simulation engines (`cantera`, `fluidsim`, `networkx`, `pennylane`, `pybamm`, `qiskit`, `simpy`, `what-if-oracle`).
 
 4. **Personal Knowledge**:
-   - `vault` (ON): Unified Obsidian Knowledge Management & Agent Operations Toolkit: knowledge ingest, note taxonomy, and graph analysis.
+   - `vault` (ON): Four deferred Obsidian knowledge hubs (`life-interview`, `learn`, `ingest`, `ops`) backed by local MCP and deterministic scripts.
 
-*Experimental or unintegrated primitives sit in `plugins/shelf` (off by default; zero attention cost).*
+*New third-party intake stages in `plugins/shelf` (off by default; zero attention cost). Retired plugins (`mobile`, `seo`, `science-data`, `science-math`, `science-viz`) remain archived at git tag `pre-minimalism-2026-11`.*
 
 ## Personal & Project Seam
 

@@ -18,7 +18,7 @@ For executable local motion graphics and MP4 export, use [`studio:openfilm`](../
 | Full 6-slot brief anatomy specification | [`references/6-slot-spec.md`](references/6-slot-spec.md) |
 | Macro thumbnail + 1:1 crop critique rubric | [`references/dual-scale-eval.md`](references/dual-scale-eval.md) |
 | Brand positioning & `StyleMatrix` aesthetic tokens | [`references/brand-strategy.md`](references/brand-strategy.md) |
-| Narrative beats & 2–4s micro-shot decomposition | [`references/story-engine.md`](references/story-engine.md) |
+| Narrative beats & 2 to 4s micro-shot decomposition | [`references/story-engine.md`](references/story-engine.md) |
 | Keyframe & motion deck compilation (`compile-brief`) | [`references/image-pipeline.md`](references/image-pipeline.md) |
 | 5-part physical acoustic Foley & ambient scoring | [`references/sound-pipeline.md`](references/sound-pipeline.md) |
 
@@ -33,7 +33,7 @@ For executable local motion graphics and MP4 export, use [`studio:openfilm`](../
 1. **Affirmative Physical Physics (No Keyword Soup or Negative Prompt Bans):** Comma-separated tag stacks (`masterpiece, 8k`) degrade cross-attention on Diffusion Transformers (DiTs), and negative prompt strings (`"no rim lights, no neon"`) trigger semantic attention leakage. Keep brand prohibitions inside the review/lint `StyleMatrix` ([`references/brand-strategy.md`](references/brand-strategy.md)), and translate them into **affirmative physical physics** in the prompt (e.g., *"matte ambient occlusion, flat diffuse daylight"*).
 2. **Two Operational Budgets:**
    - **Entity Budget (1+1 Rule):** 1 primary focal subject + 1 secondary contextual prop. Everything else is quiet negative space or broad environmental planes.
-   - **Material Budget:** Max 2–3 physical materials per frame (e.g., *linen + oiled oak + raw slate*).
+   - **Material Budget:** Max 2 to 3 physical materials per frame (e.g., *linen + oiled oak + raw slate*).
 3. **6-Slot Anatomy** (details in [`references/6-slot-spec.md`](references/6-slot-spec.md)):
    - **Subject** (physical markers, clothing, wear) · **Action** (active verb + prop) · **Setting** (depth, negative space) · **Lighting** (directional source, Kelvin, resting shadows) · **Composition** (optics, single focal point) · **Medium** (grounded film stock or physical print process).
 4. **Decouple Variables via Reference Parameters:** Pass identity via `--cref <URL> --cw 0` (or PuLID), style/palette via `--sref <URL> --sw <weight>`, and enclose literal in-image typography in `"QUOTES"` with zero filler taglines.

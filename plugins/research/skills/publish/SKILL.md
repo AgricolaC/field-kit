@@ -12,11 +12,11 @@ Publication figure engineering and academic venue formatting hub combining acces
 
 ## Invariants
 
-1. **Venue contract before formatting.** Lock target venue, submission phase (review vs. camera-ready), column width (single ~89 mm, 1.5-col 120–140 mm, double ~180 mm; max height 225 mm), and page limits before editing figures or LaTeX.
-2. **Accessibility & legibility non-negotiable.** Audit every palette for contrast and grayscale/colorblind distinguishability (`palette_audit.py`); never rely on red/green alone. Enforce >= 5 pt minimum font, 7–8 pt axis labels, and 8–10 pt bold uppercase panel labels (`A`, `B`, `C`).
+1. **Venue contract before formatting.** Lock target venue, submission phase (review vs. camera-ready), column width (single ~89 mm, 1.5-col 120 to 140 mm, double ~180 mm; max height 225 mm), and page limits before editing figures or LaTeX.
+2. **Accessibility & legibility non-negotiable.** Audit every palette for contrast and grayscale/colorblind distinguishability (`palette_audit.py`); never rely on red/green alone. Enforce >= 5 pt minimum font, 7 to 8 pt axis labels, and 8 to 10 pt bold uppercase panel labels (`A`, `B`, `C`).
 3. **Resolution & vector integrity.** Export vector (`pdf`, `eps`, `svg`) for line art; raster (`tiff`, `png`) at >= 300 DPI (photos), >= 600 DPI (combination), >= 1000 DPI (bitmap line art). Verify physical dimensions and DPI on the exported file.
 4. **Double-blind discipline.** For blind conferences (NeurIPS, ICML, ICLR, CVPR), strip author names, affiliations, identifying repo URLs, and PDF metadata leaks before submission.
-5. **Fail visible, not plausible.** Bundled presets are dated snapshots, not publisher certifications—verify final rules against the venue's current author instructions.
+5. **Fail visible, not plausible.** Bundled presets are dated snapshots, not publisher certifications; verify final rules against the venue's current author instructions.
 
 ---
 
@@ -63,21 +63,21 @@ python3 scripts/figure_export.py --demo fig_smoke --style nature --formats pdf,p
 ## Reference & Asset Dispatch
 
 ### Visualization & Figure Standards (`references/` & `assets/`)
-- [`references/journal_requirements.md`](references/journal_requirements.md) — Column widths, fonts, color spaces, and DPI specs (Nature, Science, Cell, IEEE, PNAS).
-- [`references/color_palettes.md`](references/color_palettes.md) — Okabe-Ito, Tol, and ColorBrewer palettes (`assets/color_palettes.py`, `assets/*.mplstyle`, `assets/publisher_profiles.json`).
-- [`references/publication_guidelines.md`](references/publication_guidelines.md) — Multi-panel composition, SD vs. SEM vs. CI error bars, and data density.
-- [`references/matplotlib_examples.md`](references/matplotlib_examples.md) — Reusable Matplotlib layouts (grids, broken axes, insets).
-- [`references/sources.md`](references/sources.md) — Primary publisher and accessibility standard citations.
+- [`references/journal_requirements.md`](references/journal_requirements.md): Column widths, fonts, color spaces, and DPI specs (Nature, Science, Cell, IEEE, PNAS).
+- [`references/color_palettes.md`](references/color_palettes.md): Okabe-Ito, Tol, and ColorBrewer palettes (`assets/color_palettes.py`, `assets/*.mplstyle`, `assets/publisher_profiles.json`).
+- [`references/publication_guidelines.md`](references/publication_guidelines.md): Multi-panel composition, SD vs. SEM vs. CI error bars, and data density.
+- [`references/matplotlib_examples.md`](references/matplotlib_examples.md): Reusable Matplotlib layouts (grids, broken axes, insets).
+- [`references/sources.md`](references/sources.md): Primary publisher and accessibility standard citations.
 
 ### Venue Formatting & Style Guides (`references/` & `assets/{journals,grants,posters,examples}/`)
-- [`references/nature_science_style.md`](references/nature_science_style.md) — Nature & Science word limits, bold opening paragraph, Methods.
-- [`references/cell_press_style.md`](references/cell_press_style.md) — Structured summary, STAR Methods, Key Resources Table.
-- [`references/ml_conference_style.md`](references/ml_conference_style.md) — NeurIPS, ICML, ICLR, CVPR checklists and anonymization.
-- [`references/cs_conference_style.md`](references/cs_conference_style.md) — IEEE and ACM two-column templates and CCS concepts.
-- [`references/medical_journal_styles.md`](references/medical_journal_styles.md) — ICMJE, Lancet, NEJM, trial registration, CONSORT.
-- [`references/journals_formatting.md`](references/journals_formatting.md) & [`references/conferences_formatting.md`](references/conferences_formatting.md) — Elsevier, Springer, PLOS, PNAS, conference formatting.
-- [`references/grants_requirements.md`](references/grants_requirements.md) & [`references/posters_guidelines.md`](references/posters_guidelines.md) — NIH/NSF grant and academic poster layouts.
-- [`references/venue_writing_styles.md`](references/venue_writing_styles.md) & [`references/reviewer_expectations.md`](references/reviewer_expectations.md) — Venue tone and referee screening criteria.
+- [`references/nature_science_style.md`](references/nature_science_style.md): Nature & Science word limits, bold opening paragraph, Methods.
+- [`references/cell_press_style.md`](references/cell_press_style.md): Structured summary, STAR Methods, Key Resources Table.
+- [`references/ml_conference_style.md`](references/ml_conference_style.md): NeurIPS, ICML, ICLR, CVPR checklists and anonymization.
+- [`references/cs_conference_style.md`](references/cs_conference_style.md): IEEE and ACM two-column templates and CCS concepts.
+- [`references/medical_journal_styles.md`](references/medical_journal_styles.md): ICMJE, Lancet, NEJM, trial registration, CONSORT.
+- [`references/journals_formatting.md`](references/journals_formatting.md) & [`references/conferences_formatting.md`](references/conferences_formatting.md): Elsevier, Springer, PLOS, PNAS, conference formatting.
+- [`references/grants_requirements.md`](references/grants_requirements.md) & [`references/posters_guidelines.md`](references/posters_guidelines.md): NIH/NSF grant and academic poster layouts.
+- [`references/venue_writing_styles.md`](references/venue_writing_styles.md) & [`references/reviewer_expectations.md`](references/reviewer_expectations.md): Venue tone and referee screening criteria.
 
 ---
 

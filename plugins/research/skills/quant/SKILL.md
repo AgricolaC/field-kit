@@ -16,7 +16,7 @@ Unified quantitative rigor hub spanning study design, prospective power, redacte
 2. **Provenance output always.** Record script/package versions, RNG seeds, input bounds, sample sizes, and exact parameters.
 3. **Fail visible, not plausible.** Never mask violated assumptions, underpowered designs, missing dependencies, or dimensional errors with approximations.
 4. **No premature numerical certainty.** Profile empirical distributions with redacted local EDA before locking thresholds, transformations, or test families.
-5. **Complete quantitative reporting.** Never report lone $p$-values or bare floats—pair every claim with effect sizes + CIs, units, and GUM-rounded uncertainties.
+5. **Complete quantitative reporting.** Never report lone $p$-values or bare floats; pair every claim with effect sizes + CIs, units, and GUM-rounded uncertainties.
 
 ---
 

@@ -32,7 +32,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 - Set session cookies with `HttpOnly`, `Secure`, and `SameSite=Lax` (or `Strict`). Never store long-lived bearer session tokens in `localStorage` when XSS risk exists.
 - Protect state-changing cookie-authenticated endpoints (`POST`/`PUT`/`PATCH`/`DELETE`) with CSRF defenses: strict `Origin`/`Referer` verification, double-submit or synchronizer tokens, and never mutate state on `GET`.
-- Enforce authorization (object-level ownership and role checks) on every server handler and Server Action — never rely on hidden UI controls or middleware-only checks.
+- Enforce authorization (object-level ownership and role checks) on every server handler and Server Action: never rely on hidden UI controls or middleware-only checks.
 
 ---
 

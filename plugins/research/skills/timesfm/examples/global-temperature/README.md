@@ -140,7 +140,7 @@ Run `python3 visualize_forecast.py` after fixing the quantile-index mapping to r
 uv pip install "timesfm[torch]" matplotlib pandas numpy
 
 # Run the complete example
-cd skills/timesfm-forecasting/examples/global-temperature
+cd skills/timesfm/examples/global-temperature
 ./run_example.sh
 ```
 

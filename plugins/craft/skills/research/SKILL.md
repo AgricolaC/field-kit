@@ -93,5 +93,5 @@ Persistent architectural research goes to `docs/research/<YYYY-MM-DD>_<slug>.md`
 ## 7. Hand off
 
 - The claim rests on a paper, proof, or benchmark → `research:peer-review` for soundness and baselines.
-- The blocker is theory rather than fact → `research:scientific-critical-thinking`.
+- The blocker is theory, bias, or inference validity rather than fact → `research:peer-review` (`references/validity-and-bias.md`).
 - The decision is ready to record → cross-reference the artifact from the ADR (`docs/adr/`), PRD, or idea record that consumes it.

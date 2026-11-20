@@ -45,7 +45,7 @@ Render slide previews (e.g. LibreOffice -> PDF -> PNG or headless browser screen
 | Form | Communicates | Use When |
 |---|---|---|
 | Chevron chain | Sequence, progress | Steps, phases, timelines |
-| KPI cards | Quantified metrics | 1–6 load-bearing figures |
+| KPI cards | Quantified metrics | 1 to 6 load-bearing figures |
 | Side-by-side | Contrast, choice | Before/after, pros/cons |
 | 2x2 Matrix | Two-axis analysis | SWOT, priority matrices |
 | Funnel | Filtering, conversion | Pipelines, funnel drop-off |

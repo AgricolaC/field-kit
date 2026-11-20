@@ -10,7 +10,7 @@ Citation management follows a systematic process:
 
 ### Paper Discovery and Search
 
-For paper discovery and literature search across 18 scholarly APIs (arXiv, OpenAlex, PubMed, Crossref, etc.), use [`research:paper-lookup`](../../paper-lookup/SKILL.md). Once relevant paper identifiers (DOI, PMID, arXiv ID, or URL) are gathered, proceed to Phase 2 below.
+For paper discovery and literature search across 18 scholarly APIs (arXiv, OpenAlex, PubMed, Crossref, etc.), use [`research:paper-lookup`](../../../paper-lookup/SKILL.md). Once relevant paper identifiers (DOI, PMID, arXiv ID, or URL) are gathered, proceed to Phase 2 below.
 
 ### Phase 2: Metadata Extraction
 
@@ -413,18 +413,18 @@ cat validation.json
 # \bibliography{final_references}
 ```
 
-#### Integration with Literature Review Skill
+#### Integration with Systematic Literature Review
 
-This skill complements the `literature-review` skill:
+This citation reference lens (`references/citations.md`) pairs with the main `literature-review` workflow:
 
-**Literature Review Skill** → Systematic search and synthesis
-**Citation Management Skill** → Technical citation handling
+**Systematic Review Phases 1–5** → Multi-database search, screening, and thematic synthesis
+**Citation Lens (`references/citations.md`)** → Technical metadata extraction, formatting, and verification
 
 **Combined Workflow**:
-1. Use `literature-review` for comprehensive multi-database search
-2. Use `citation-management` to extract and validate all citations
-3. Use `literature-review` to synthesize findings thematically
-4. Use `citation-management` to verify final bibliography accuracy
+1. Run `literature-review` Phases 1–3 for comprehensive multi-database search and screening
+2. Use `references/citations.md` (`scripts/extract_metadata.py`, `scripts/validate_citations.py`) to extract and validate all citations
+3. Complete `literature-review` Phases 4–5 to grade and synthesize findings thematically
+4. Run `scripts/validate_citations.py --check-dois` and `scripts/verify_citations.py` to verify final bibliography accuracy
 
 ```bash
 # After completing literature review

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List and query the templates actually bundled with venue-templates.
+"""List and query the templates actually bundled with research:publish.
 
 Examples:
     python scripts/query_template.py --list-all
@@ -157,7 +157,7 @@ def print_template(template: dict, detailed: bool = True) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Query templates actually bundled with venue-templates"
+        description="Query templates actually bundled with research:publish"
     )
     parser.add_argument("--venue", help="Venue or agency name")
     parser.add_argument(

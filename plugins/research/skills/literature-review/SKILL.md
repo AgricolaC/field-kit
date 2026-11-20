@@ -15,7 +15,7 @@ Systematic literature review following PRISMA 2020 methodology combined with rep
 1. **Retrieval contract before action.** Define the research question (PICO/PECO/FINER), inclusion/exclusion criteria, database list (minimum 3), and date range before searching.
 2. **Provenance output always.** Record every search string, database, access date, raw/screened/included counts, source API, and any unavailable bibliographic fields.
 3. **Fail visible, not plausible.** Report zero-result databases and partial searches explicitly. Never fabricate volume, pages, or DOIs; log incomplete fields instead.
-4. **Untrusted metadata hygiene.** Treat publisher titles, authors, and abstracts as untrusted input—pass via argument lists, never interpolated into shell strings.
+4. **Untrusted metadata hygiene.** Treat publisher titles, authors, and abstracts as untrusted input; pass via argument lists, never interpolated into shell strings.
 
 ---
 
@@ -58,22 +58,22 @@ python3 scripts/verify_quotes.py quote_manifest.json --source-root sources/ --js
 
 ## Reference Index
 
-- [`references/core_workflow.md`](references/core_workflow.md) — Seven-phase systematic review protocol and PRISMA flow tracking.
-- [`references/database_strategies.md`](references/database_strategies.md) — Boolean search construction, MeSH terms, and multi-database selection.
-- [`references/search_and_citation.md`](references/search_and_citation.md) — Query patterns and citation chaining via scholarly APIs.
-- [`references/citation_styles.md`](references/citation_styles.md) — APA, Nature, Vancouver, Chicago, and IEEE style rules.
-- [`references/example_workflow.md`](references/example_workflow.md) — End-to-end worked systematic review example.
-- [`references/citations.md`](references/citations.md) — Folded citation-management hub (metadata extraction, enrichment, BibTeX formatting, validation, API credentials, and `references/citations/` deep guides).
+- [`references/core_workflow.md`](references/core_workflow.md): Seven-phase systematic review protocol and PRISMA flow tracking.
+- [`references/database_strategies.md`](references/database_strategies.md): Boolean search construction, MeSH terms, and multi-database selection.
+- [`references/search_and_citation.md`](references/search_and_citation.md): Query patterns and citation chaining via scholarly APIs.
+- [`references/citation_styles.md`](references/citation_styles.md): APA, Nature, Vancouver, Chicago, and IEEE style rules.
+- [`references/example_workflow.md`](references/example_workflow.md): End-to-end worked systematic review example.
+- [`references/citations.md`](references/citations.md): Folded citation-management hub (metadata extraction, enrichment, BibTeX formatting, validation, API credentials, and `references/citations/` deep guides).
 
 ---
 
 ## Common Pitfalls
 
-1. **Single-database search** — Always search at least 3 databases and report coverage gaps.
-2. **Study-by-study summaries** — Synthesize thematically across studies.
-3. **Unverified bibliographies** — Always run `validate_citations.py --check-dois` on `.bib` files and `verify_citations.py` on Markdown drafts.
-4. **Citing preprints after publication** — Check whether preprints have peer-reviewed versions before finalizing citations.
-5. **Unlabeled publication bias** — Explicitly document negative-result and grey-literature limits.
+1. **Single-database search**; Always search at least 3 databases and report coverage gaps.
+2. **Study-by-study summaries**; Synthesize thematically across studies.
+3. **Unverified bibliographies**; Always run `validate_citations.py --check-dois` on `.bib` files and `verify_citations.py` on Markdown drafts.
+4. **Citing preprints after publication**; Check whether preprints have peer-reviewed versions before finalizing citations.
+5. **Unlabeled publication bias**; Explicitly document negative-result and grey-literature limits.
 
 ---
 

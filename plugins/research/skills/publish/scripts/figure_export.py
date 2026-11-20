@@ -208,7 +208,7 @@ def export_figure(
     user_metadata = dict(metadata or {})
     creator = user_metadata.setdefault(
         "Creator",
-        f"scientific-visualization figure_export.py; Matplotlib {mpl.__version__}",
+        f"research:publish figure_export.py; Matplotlib {mpl.__version__}",
     )
     if not isinstance(creator, str):
         raise CliError("metadata Creator must be a string")

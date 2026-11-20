@@ -59,7 +59,7 @@ You can also use the bundled parseable style:
 from pathlib import Path
 import matplotlib.pyplot as plt
 
-skill_root = Path("skills/scientific-visualization")
+skill_root = Path("skills/publish")
 with plt.style.context(skill_root / "assets" / "publication.mplstyle"):
     fig, ax = plt.subplots(layout="constrained")
 ```

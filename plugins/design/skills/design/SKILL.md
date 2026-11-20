@@ -41,7 +41,7 @@ Select the mode **per surface, not per product** (detailed in [`references/modes
 
 1. **Persuade:** Landing pages, marketing surfaces, hero sections, onboarding welcomes. High craft, emotional resonance, measured restraint, authentic character.
 2. **Operate:** Applications, admin consoles, editors, data tables. High information density, keyboard navigation, full state matrices (default, hover, focus-visible, active, disabled, loading skeleton, empty, error).
-3. **Read:** Documentation, technical guides, knowledge bases. Bound line length to 65–75ch, contrast $\ge$ 4.5:1, scannable hierarchies.
+3. **Read:** Documentation, technical guides, knowledge bases. Bound line length to 65 to 75ch, contrast $\ge$ 4.5:1, scannable hierarchies.
 4. **Experience:** Interactive playgrounds, portfolio highlights, 3D worlds. Immersive spatial dynamics powered by canvas or shaders.
 
 ---

@@ -14,7 +14,7 @@ Unified operational toolkit for inspecting, searching, analyzing, and maintainin
 |---|---|---|
 | Health triage, dead links, orphans, expired claims | `vault_health_summary` | [`references/health.md`](references/health.md) |
 | Semantic note search & graph-expanded RAG | `vault_search`, `vault_get_concept`, `vault_retrieve_evidence` | [`references/search.md`](references/search.md) |
-| Community clusters, god nodes, link discovery, D3 export | — | [`references/graph.md`](references/graph.md) |
+| Community clusters, god nodes, link discovery, D3 export |; | [`references/graph.md`](references/graph.md) |
 | Distilled principles, ADR decisions, contradiction linting | `vault_query_principles`, `vault_query_decisions` | [`references/principles.md`](references/principles.md) |
 | Read committed study attempt feedback | `vault_study_feedback` | Read-only MCP tool (never mutates FSRS state) |
 
@@ -65,5 +65,5 @@ python3 "$CLI" graph --vault "<vault_path>" --json
 
 1. **Always Pass `--vault`:** Never assume `cwd` is the vault root; pass `--vault "<vault_path>"` explicitly on every CLI invocation.
 2. **Scoped Repair Boundary:** `vault_cli.py lint --fix` deterministically removes broken wikilinks whose target files do not exist. Linking orphans, merging duplicates, or editing note prose ALWAYS requires operator confirmation.
-3. **Offline Compute vs. Optional HTML Viewer:** Indexing, linting, search (once local ONNX model weights are cached), and graph JSON analysis run locally without paid APIs. The optional `graph --html` export loads D3.js from CDN in the browser — never claim the HTML viewer works without network access.
+3. **Offline Compute vs. Optional HTML Viewer:** Indexing, linting, search (once local ONNX model weights are cached), and graph JSON analysis run locally without paid APIs. The optional `graph --html` export loads D3.js from CDN in the browser; never claim the HTML viewer works without network access.
 4. **Refresh Index After Edits:** After repairing links or creating hub notes, run `vault_cli.py index --vault "<vault_path>"` so `.understory/vectors.sqlite` stays synchronized.

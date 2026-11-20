@@ -8,7 +8,7 @@ Bounded, deterministic, local profiling of tabular and supported scientific file
 2. **Privacy by Default**: Raw cell values, sequence text, EXIF/OME-XML strings, and full paths are never emitted. Pass `--reveal-identifiers` only when sanitized column names are safe to expose.
 3. **Fail Closed**: Unknown or unsupported file formats fail closed rather than guessing.
 4. **Observation Only**: Profiling never deletes outliers, imputes missing values, or mutates source data.
-5. **No Premature Cutoffs**: Profile empirical distributions and robust vs. classical sensitivity before setting thresholds or choosing transformations.
+5. **No Premature Cutoffs**: Profile empirical distributions and reliable vs. classical sensitivity before setting thresholds or choosing transformations.
 
 ## Verified CLI Tool Suite (`../scripts/`)
 
@@ -22,7 +22,7 @@ python3 scripts/tabular_profile.py data.csv --root . --output profile.json
 python3 scripts/missingness_leakage_audit.py data.csv --root . \
   --entity-column subject_id --split-column split --time-column timestamp --output leakage.json
 
-# 3. Classical vs. robust summary and outlier/skew sensitivity on numeric columns
+# 3. Classical vs. reliable summary and outlier/skew sensitivity on numeric columns
 python3 scripts/distribution_sensitivity.py data.csv --root . --column val --output sensitivity.json
 
 # 4. Multi-format bounded EDA dispatcher (CSV/TSV/JSON/NPY/NPZ/HDF5/FASTA/FASTQ/PNG/JPEG/TIFF)

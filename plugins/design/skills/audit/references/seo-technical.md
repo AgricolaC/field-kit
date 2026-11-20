@@ -11,11 +11,11 @@ Audit and calibrate search engine metadata, dynamic discovery files, and routing
 2. Verify `title` uses a descriptive fallback default and a template:
    ```ts
    title: {
-     default: 'Brand Name — Primary Service & Value Proposition',
+     default: 'Brand Name; Primary Service & Value Proposition',
      template: '%s | Brand Name'
    }
    ```
-3. Verify `description` length is 120–160 characters and states core capabilities and domain focus.
+3. Verify `description` length is 120 to 160 characters and states core capabilities and domain focus.
 
 ### Step 2: Dynamic Sitemap & Robots Routing
 1. **Dynamic Sitemap (`app/sitemap.ts` or `src/app/sitemap.ts`):**

@@ -1,6 +1,6 @@
 ---
 name: learn
-description: Use for anything done in the name of learning in the vault — a study session, learning a new topic with an agent tutor, a timed exam, onboarding or decomposing a course, writing cards, GRE or language practice, or harvesting an interest — through one router over the study engine.
+description: Use for anything done in the name of learning in the vault; a study session, learning a new topic with an agent tutor, a timed exam, onboarding or decomposing a course, writing cards, GRE or language practice, or harvesting an interest; through one router over the study engine.
 disable-model-invocation: true
 ---
 
@@ -40,15 +40,15 @@ Read `90_Meta/Study Policy.md` once per session for strictness, persona, and pro
 | GRE Quant, Verbal, or vocabulary work | [playbooks/gre.md](playbooks/gre.md) | `references/gre/` |
 | Italian or another language | [playbooks/language.md](playbooks/language.md) | `references/language/` |
 | to keep something met in a book, film, or game (love sector), or to distil a source into permanent notes | [playbooks/harvest.md](playbooks/harvest.md) | `references/lenses/smart-notes/` |
-| frontier research, a literature review, finding papers | hand off to the `research` plugin | — |
-| morning calibration or evening debrief | hand off to `vault:life-interview` | — |
+| frontier research, a literature review, finding papers | hand off to the `research` plugin |; |
+| morning calibration or evening debrief | hand off to `vault:life-interview` |; |
 
-When two rows fit, follow the operator’s requested activity and demonstrated prior knowledge. Initial instruction, guided practice, retrieval, and assessment are distinct; explanation can be part of learning. An existing note does not prove understanding.
+When two rows fit, follow the operator's requested activity and demonstrated prior knowledge. Initial instruction, guided practice, retrieval, and assessment are distinct; explanation can be part of learning. An existing note does not prove understanding.
 
 ## 3. Invariants for every playbook
 
 1. **Match help to the activity.** In instruction, explain and demonstrate as needed. In practice, preserve a useful step for the operator and adapt help to the observed gap. In assessment, withhold the assessed answer until an attempt or submission; exam rules remain stricter. Follow explicit requests for explanation, repair, or no quiz. Build work may prioritize producing the result.
-2. **Grade actual review attempts.** For an engine-backed assessed item, use `grade --verdict '{result, hints_used, latency_s, error_class, bug_type}' --rationale "..."`. The engine derives the rating; never choose 1–4. Check assumptions, key steps, and execution. Ordinary teaching feedback is not automatically a scheduled review.
+2. **Grade actual review attempts.** For an engine-backed assessed item, use `grade --verdict '{result, hints_used, latency_s, error_class, bug_type}' --rationale "..."`. The engine derives the rating; never choose 1 to 4. Check assumptions, key steps, and execution. Ordinary teaching feedback is not automatically a scheduled review.
 3. **Record honestly.** Count assistance actually given; never invent latency, confidence, attempts, or mastery. For assessed reviews, elicit confidence before correctness when feasible; if absent, leave it absent. Distinguish assisted production from independent performance.
 4. **Writes go through the engine or through diffs.** Review state only via `study_cli.py`. Concept notes, pursuit files, and interest hubs change only as markdown diffs the operator approves.
 5. **Match checks to the claim.** Independent explanation, application to a changed problem, and delayed retention measure different outcomes. Use no-hint checks for independent competence and exam conditions for exam readiness; one immediate answer does not establish durable mastery. Schedule through the engine when applicable, without universal intervals or fabricated cutoffs.

@@ -56,5 +56,5 @@ Choose the right browser store for the data shape:
 ### Offline & Sync Invariants
 1. **Handle `QuotaExceededError`:** Catch storage write failures explicitly, surface degraded persistence to the user, and prune disposable caches rather than throwing uncaught errors.
 2. **Idempotent Offline Outbox:** Queue offline mutations with client-generated UUIDs and monotonic timestamps/sequence numbers so reconnecting replays never duplicate server writes.
-3. **Explicit Conflict Policy:** Choose and document a concrete conflict strategy before writing sync code (e.g., server-authoritative with optimistic rollback, per-field LWW with version vectors, or CRDTs for collaborative text/sets) — never silently overwrite newer remote edits on reconnect.
+3. **Explicit Conflict Policy:** Choose and document a concrete conflict strategy before writing sync code (e.g., server-authoritative with optimistic rollback, per-field LWW with version vectors, or CRDTs for collaborative text/sets); never silently overwrite newer remote edits on reconnect.
 4. **Cross-Tab Coherence:** Listen to `storage` events (for `localStorage`) or `BroadcastChannel` (for `IndexedDB`) when multiple open tabs mutate shared state.

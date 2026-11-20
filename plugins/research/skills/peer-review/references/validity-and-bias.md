@@ -25,10 +25,10 @@ Systematic protocol for evaluating methodological rigor, inferential validity, b
 
 ## Sub-References
 
-- [`critical-thinking/core_capabilities.md`](critical-thinking/core_capabilities.md) — Core evaluation areas, diagnostic questions, and inferential implications.
-- [`critical-thinking/scientific_method.md`](critical-thinking/scientific_method.md) — Scientific methodology principles, red flags, and open science standards.
-- [`critical-thinking/common_biases.md`](critical-thinking/common_biases.md) — Taxonomy of experimental, sampling, measurement, and cognitive biases.
-- [`critical-thinking/statistical_pitfalls.md`](critical-thinking/statistical_pitfalls.md) — Recurrent errors in p-values, multiplicity, sample sizes, and regression.
-- [`critical-thinking/evidence_hierarchy.md`](critical-thinking/evidence_hierarchy.md) — Study design hierarchy, GRADE system, and synthesis frameworks.
-- [`critical-thinking/logical_fallacies.md`](critical-thinking/logical_fallacies.md) — Recurrent fallacies in scientific discourse (causation, generalization, authority).
-- [`critical-thinking/experimental_design.md`](critical-thinking/experimental_design.md) — Experimental design checklist and internal/external validity threats.
+- [`critical-thinking/core_capabilities.md`](critical-thinking/core_capabilities.md): Core evaluation areas, diagnostic questions, and inferential implications.
+- [`critical-thinking/scientific_method.md`](critical-thinking/scientific_method.md): Scientific methodology principles, red flags, and open science standards.
+- [`critical-thinking/common_biases.md`](critical-thinking/common_biases.md): Taxonomy of experimental, sampling, measurement, and cognitive biases.
+- [`critical-thinking/statistical_pitfalls.md`](critical-thinking/statistical_pitfalls.md): Recurrent errors in p-values, multiplicity, sample sizes, and regression.
+- [`critical-thinking/evidence_hierarchy.md`](critical-thinking/evidence_hierarchy.md): Study design hierarchy, GRADE system, and synthesis frameworks.
+- [`critical-thinking/logical_fallacies.md`](critical-thinking/logical_fallacies.md): Recurrent fallacies in scientific discourse (causation, generalization, authority).
+- [`critical-thinking/experimental_design.md`](critical-thinking/experimental_design.md): Experimental design checklist and internal/external validity threats.
