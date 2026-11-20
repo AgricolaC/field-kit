@@ -28,7 +28,8 @@ STRIPPED_API_KEY_VARS = (
     "AWS_SESSION_TOKEN",
 )
 _CREDENTIAL_KEY_RE = re.compile(
-    r"(?:^|_)(?:TOKEN|API_KEY|SECRET|SECRET_KEY|PASSWORD|PASSWD|CREDENTIALS?)$",
+    r"(?:^|_)(?:TOKEN|API_KEY|SECRET|SECRET_KEY|PASSWORD|PASSWD|CREDENTIALS?|PRIVATE_KEY|PAT|DATABASE_URL)$"
+    r"|^(?:OPENAI|ANTHROPIC|GEMINI|GOOGLE|AZURE_OPENAI|OPENROUTER|COHERE|MISTRAL|GROQ|DEEPSEEK|XAI|PERPLEXITY)_KEY$",
     re.IGNORECASE,
 )
 
@@ -90,21 +91,22 @@ def _resolve_commondir(git_dir: Path) -> Path | None:
 
 
 def _ancestors_within_allowed(protected: Path, allowed_paths: Sequence[Path]) -> list[Path]:
-    """Return ancestors of `protected` that sit strictly inside any allowed path.
+    """Return ancestors of `protected` inside any allowed path, including the allowed root itself.
 
-    In macOS Seatbelt, renaming a directory (e.g. `mv .git .gitX` or moving a
-    parent folder) only checks file-write* on the renamed path itself, not its
-    protected descendants. Emitting `(deny file-write* (literal <ancestor>))`
-    prevents renaming any ancestor while still allowing writes to sibling files.
+    In macOS Seatbelt, renaming a directory (e.g. `mv .git .gitX` or
+    `mv <allowed_root> /tmp/x`) only checks file-write* on the renamed path
+    itself, not its protected descendants. Emitting `(deny file-write* (literal <ancestor>))`
+    for every ancestor up to and including the allowed root prevents moving any
+    containing directory while still allowing writes to sibling files inside it.
     """
     ancestors: list[Path] = []
     for allowed in allowed_paths:
-        if protected == allowed or not protected.is_relative_to(allowed):
+        if not protected.is_relative_to(allowed):
             continue
-        cur = protected.parent
-        while cur != allowed and cur.is_relative_to(allowed):
+        cur = protected.parent if protected != allowed else allowed
+        while cur.is_relative_to(allowed):
             ancestors.append(cur)
-            if cur.parent == cur:
+            if cur == allowed or cur.parent == cur:
                 break
             cur = cur.parent
     return ancestors
@@ -369,7 +371,7 @@ def compile_sbpl(
 
     # Emit literal denies on ancestors of every protected or read-denied path
     # inside any allowed directory to block directory-rename escapes (`mv`).
-    for p in _dedupe_paths(protected_subpaths):
+    for p in _dedupe_paths([*protected_subpaths, *protected_literals]):
         protected_literals.extend(_ancestors_within_allowed(p, deduped_allowed))
 
     for p in _dedupe_paths(protected_literals):

@@ -290,15 +290,21 @@ def check_sensitive(target: Path, *, is_search: bool = False) -> None:
     ci = True
 
     ssh_real = Path(os.path.realpath(home / ".ssh"))
-    if is_within(target, ssh_real, case_insensitive=ci):
+    if is_within(target, ssh_real, case_insensitive=ci) or (
+        is_search and is_within(ssh_real, target, case_insensitive=ci)
+    ):
         raise Deny(f"Blocked access to sensitive SSH path '{target}'.")
 
     for name in (".git-credentials", ".netrc"):
         cred_real = Path(os.path.realpath(home / name))
-        if is_within(target, cred_real, case_insensitive=ci):
+        if is_within(target, cred_real, case_insensitive=ci) or (
+            is_search and is_within(cred_real, target, case_insensitive=ci)
+        ):
             raise Deny(f"Blocked access to sensitive credential file '{target}'.")
 
     gh_real = Path(os.path.realpath(home / ".config" / "gh"))
+    if is_search and is_within(gh_real, target, case_insensitive=ci):
+        raise Deny(f"Blocked search covering sensitive GitHub CLI path '{target}'.")
     if is_within(target, gh_real, case_insensitive=ci):
         fname = target.name.casefold()
         if is_search or is_same_path(target, gh_real, case_insensitive=ci) or any(
@@ -310,6 +316,31 @@ def check_sensitive(target: Path, *, is_search: bool = False) -> None:
     if len(parts_cf) >= 4 and parts_cf[-4:] == (".understory", "experiments", "model-trials", "keys.json"):
         raise Deny(f"Blocked access to sensitive model-trials answer keys '{target}'.")
 
+    if is_search:
+        for suffix in (
+            (".understory",),
+            (".understory", "experiments"),
+            (".understory", "experiments", "model-trials"),
+        ):
+            if len(parts_cf) >= len(suffix) and parts_cf[-len(suffix) :] == suffix:
+                raise Deny(f"Blocked search covering sensitive model-trials store '{target}'.")
+        for rel in (
+            "keys.json",
+            "model-trials/keys.json",
+            "experiments/model-trials/keys.json",
+            ".understory/experiments/model-trials/keys.json",
+        ):
+            candidate = target / rel
+            if candidate.exists():
+                cand_parts = tuple(p.casefold() for p in Path(os.path.realpath(candidate)).parts)
+                if len(cand_parts) >= 4 and cand_parts[-4:] == (
+                    ".understory",
+                    "experiments",
+                    "model-trials",
+                    "keys.json",
+                ):
+                    raise Deny(f"Blocked search rooted above sensitive model-trials answer keys '{candidate}'.")
+
     for vault_parent in ("Documents", "Vaults"):
         keys_real = Path(
             os.path.realpath(
@@ -318,9 +349,11 @@ def check_sensitive(target: Path, *, is_search: bool = False) -> None:
         )
         if is_same_path(target, keys_real, case_insensitive=ci):
             raise Deny(f"Blocked access to sensitive model-trials answer keys '{target}'.")
-        # Also block recursive searches rooted directly at the model-trials store dir.
-        if is_search and is_within(target, keys_real.parent, case_insensitive=ci):
-            raise Deny(f"Blocked search inside sensitive model-trials store '{target}'.")
+        if is_search and (
+            is_within(target, keys_real.parent, case_insensitive=ci)
+            or is_within(keys_real, target, case_insensitive=ci)
+        ):
+            raise Deny(f"Blocked search covering sensitive model-trials answer keys '{target}'.")
 
 
 def check_protected_write(target: Path, cwd: Path) -> None:

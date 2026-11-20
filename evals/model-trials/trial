@@ -259,7 +259,11 @@ def cmd_grade(args, store: Path) -> int:
         if not raw_lines:
             print("graded: 0 (no pending submissions)")
             return 0
-        already_graded = {r["submission_id"] for r in read_log(store) if r.get("submission_id")}
+        already_graded = {
+            r["submission_id"]
+            for r in read_log(store)
+            if isinstance(r.get("submission_id"), str) and r["submission_id"]
+        }
         for lineno, line in enumerate(raw_lines, 1):
             try:
                 entry = json.loads(line)
@@ -270,6 +274,13 @@ def cmd_grade(args, store: Path) -> int:
                 skipped_lines.append(line)
                 continue
             sub_id = entry.get("submission_id")
+            if sub_id is not None and not isinstance(sub_id, str):
+                print(
+                    f"trial: skipping invalid submission_id {sub_id!r} at pending.jsonl:{lineno}",
+                    file=sys.stderr,
+                )
+                skipped_lines.append(line)
+                continue
             if sub_id and sub_id in already_graded:
                 continue
             item_id = entry.get("item")

@@ -177,17 +177,20 @@ class TrialTest(unittest.TestCase):
         with (self.store / "pending.jsonl").open("a", encoding="utf-8") as handle:
             handle.write("{corrupt json\n")
             handle.write(json.dumps({"item": "unknown-item", "pick": 1, "model": "m", "effort": "high"}) + "\n")
+        # Include malformed JSON, missing/unknown item, and unhashable non-string submission_id (N3)
+        with (self.store / "pending.jsonl").open("a", encoding="utf-8") as f:
+            f.write('{"submission_id": ["x"], "item": "g1", "pick": 2}\n')
         err = io.StringIO()
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = trial.main(["grade", "--vault", str(self.vault)])
         self.assertEqual(code, 0)
         self.assertIn("graded: 1", out.getvalue())
-        self.assertIn("skipped 2", out.getvalue())
+        self.assertIn("skipped 3", out.getvalue())
         self.assertIn("skipping", err.getvalue())
         self.assertEqual(len(self.rows()), 1)
         remaining = [ln for ln in (self.store / "pending.jsonl").read_text().splitlines() if ln.strip()]
-        self.assertEqual(len(remaining), 2)
+        self.assertEqual(len(remaining), 3)
 
 
 if __name__ == "__main__":

@@ -340,7 +340,7 @@ claude_check "W5: Claude session_id binds active-scopes (out-of-scope denied)" \
   "{\"session_id\":\"claude-sess-w5\",\"tool_name\":\"Write\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$WORK_REPO/src/secret.txt\"}}" deny
 rm -f "$FIELD_KIT_STATE/active-scopes.json" "$FIELD_KIT_STATE/plans/plan-w5.json"
 
-# W6: Grep/Glob/grep_search/find_by_name blocked on sensitive paths, allowed on repo
+# W6 & N2: Grep/Glob/grep_search/find_by_name blocked on sensitive paths AND their parent dirs, allowed on repo/vault notes
 claude_check "W6: Claude Grep in ~/.ssh denied" \
   "{\"tool_name\":\"Grep\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$FAKE_HOME/.ssh\",\"pattern\":\"PRIVATE\"}}" deny
 claude_check "W6: Claude Grep in repo allowed" \
@@ -351,6 +351,21 @@ agy_check "W6: Antigravity grep_search in ~/.config/gh denied" \
   "{\"toolCall\":{\"name\":\"grep_search\",\"args\":{\"SearchPath\":\"$FAKE_HOME/.config/gh\",\"Query\":\"oauth\"}},\"cwd\":\"$WORK_REPO\"}" deny
 agy_check "W6: Antigravity grep_search in repo returns ask" \
   "{\"toolCall\":{\"name\":\"grep_search\",\"args\":{\"SearchPath\":\"$WORK_REPO\",\"Query\":\"hello\"}},\"cwd\":\"$WORK_REPO\"}" ask
+claude_check "N2: Claude Grep rooted at ~/.config denied" \
+  "{\"tool_name\":\"Grep\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$FAKE_HOME/.config\",\"pattern\":\"oauth_token\"}}" deny
+claude_check "N2: Claude Grep rooted at ~ denied" \
+  "{\"tool_name\":\"Grep\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$FAKE_HOME\",\"glob\":\"**/.ssh/*\",\"pattern\":\"PRIVATE\"}}" deny
+claude_check "N2: Claude Grep rooted at vault/.understory/experiments denied" \
+  "{\"tool_name\":\"Grep\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$FAKE_HOME/Vaults/Obsidian Vault/.understory/experiments\",\"pattern\":\"keys\"}}" deny
+claude_check "N2: Claude Grep rooted at scratch vault/.understory/experiments denied" \
+  "{\"tool_name\":\"Grep\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$TMP_BASE/other-vault/.understory/experiments\",\"pattern\":\"keys\"}}" deny
+claude_check "N2: Claude Grep rooted at scratch vault root with keys.json denied" \
+  "{\"tool_name\":\"Grep\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$TMP_BASE/other-vault\",\"pattern\":\"keys\"}}" deny
+agy_check "N2: Antigravity grep_search rooted at ~/.config denied" \
+  "{\"toolCall\":{\"name\":\"grep_search\",\"args\":{\"SearchPath\":\"$FAKE_HOME/.config\",\"Query\":\"oauth\"}},\"cwd\":\"$WORK_REPO\"}" deny
+mkdir -p "$FAKE_HOME/Vaults/Obsidian Vault/10_Literature"
+claude_check "N2: Claude Grep inside normal vault notes subfolder allowed" \
+  "{\"tool_name\":\"Grep\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$FAKE_HOME/Vaults/Obsidian Vault/10_Literature\",\"pattern\":\"hello\"}}" allow
 
 echo ""
 echo "write-scope-guard: passed: $pass, failed: $fail"

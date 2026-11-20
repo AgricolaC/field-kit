@@ -571,8 +571,32 @@ class TestLiveSandboxExec(unittest.TestCase):
             self.assertNotEqual(cd_proc.returncode, 0)
             self.assertFalse((repo / ".git" / "commondir").exists())
 
-            # Normal git add + commit inside repo MUST still work with literal .git deny
-            (repo / "ok.txt").write_text("hi\n")
+            # N1: renaming the allowed repo root itself into another allowed dir MUST be blocked
+            escape_dest = Path(tmp) / "other"
+            escape_dest.mkdir()
+            mv_root_proc = subprocess.run(
+                [
+                    str(FK_SANDBOX),
+                    "--no-tmp",
+                    "--repo-root",
+                    str(repo),
+                    "--allow-write",
+                    str(repo),
+                    "--allow-write",
+                    str(escape_dest),
+                    "--",
+                    "/bin/mv",
+                    str(repo),
+                    str(escape_dest / "moved_repo"),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(mv_root_proc.returncode, 0)
+            self.assertTrue(repo.exists())
+            self.assertFalse((escape_dest / "moved_repo").exists())
+
+            # Normal file creation + git add + commit inside repo MUST still work with literal root & .git denies
             commit_proc = subprocess.run(
                 [
                     str(FK_SANDBOX),
@@ -584,7 +608,7 @@ class TestLiveSandboxExec(unittest.TestCase):
                     "--",
                     "/bin/sh",
                     "-c",
-                    f"git -C {str(repo)!r} add ok.txt && git -C {str(repo)!r} -c user.email=t@example.com -c user.name=Test commit -m ok",
+                    f"printf 'hi\\n' > {str(repo / 'ok.txt')!r} && git -C {str(repo)!r} add ok.txt && git -C {str(repo)!r} -c user.email=t@example.com -c user.name=Test commit -m ok",
                 ],
                 capture_output=True,
                 text=True,
@@ -595,6 +619,8 @@ class TestLiveSandboxExec(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store = Path(tmp) / "store"
             store.mkdir()
+            other = Path(tmp) / "other"
+            other.mkdir()
             keys = store / "keys.json"
             keys.write_text('{"keys": {"g1": 2}}\n')
             # Rename escape on deny-read file inside writable dir MUST be blocked
@@ -617,6 +643,30 @@ class TestLiveSandboxExec(unittest.TestCase):
             self.assertNotEqual(mv_proc.returncode, 0)
             self.assertTrue(keys.exists())
             self.assertFalse((store / "k.json").exists())
+
+            # N1/B3 variant: renaming the allowed store directory itself into another allowed dir MUST be blocked
+            mv_store_proc = subprocess.run(
+                [
+                    str(FK_SANDBOX),
+                    "--no-tmp",
+                    "--allow-write",
+                    str(store),
+                    "--allow-write",
+                    str(other),
+                    "--deny-read",
+                    str(keys),
+                    "--",
+                    "/bin/mv",
+                    str(store),
+                    str(other / "st"),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(mv_store_proc.returncode, 0)
+            self.assertTrue(store.exists())
+            self.assertFalse((other / "st").exists())
+
             # Sibling write (like pending.jsonl) MUST still succeed
             sib_proc = subprocess.run(
                 [
@@ -643,11 +693,20 @@ class TestLiveSandboxExec(unittest.TestCase):
             st.mkdir()
             env = os.environ.copy()
             env["FIELD_KIT_STATE"] = str(st)
-            env["CLAUDE_CODE_OAUTH_TOKEN"] = "tok_1"
-            env["CLAUDE_CODE_MESSAGING_TOKEN"] = "tok_2"
-            env["GOOGLE_API_KEY"] = "gk_1"
-            env["AWS_SECRET_ACCESS_KEY"] = "aws_1"
-            env["GH_ENTERPRISE_TOKEN"] = "ghe_1"
+            extra_vars = (
+                "CLAUDE_CODE_OAUTH_TOKEN",
+                "CLAUDE_CODE_MESSAGING_TOKEN",
+                "GOOGLE_API_KEY",
+                "AWS_SECRET_ACCESS_KEY",
+                "GH_ENTERPRISE_TOKEN",
+                "OPENAI_KEY",
+                "AZURE_OPENAI_KEY",
+                "GITHUB_PAT",
+                "GH_PAT",
+                "DATABASE_URL",
+            )
+            for idx, k in enumerate(extra_vars):
+                env[k] = f"secret_{idx}"
             proc = subprocess.run(
                 [
                     str(FK_SANDBOX),
@@ -657,7 +716,7 @@ class TestLiveSandboxExec(unittest.TestCase):
                     "--",
                     sys.executable,
                     "-c",
-                    "import os, json; print(json.dumps({k: os.environ.get(k) for k in ('CLAUDE_CODE_OAUTH_TOKEN','CLAUDE_CODE_MESSAGING_TOKEN','GOOGLE_API_KEY','AWS_SECRET_ACCESS_KEY','GH_ENTERPRISE_TOKEN')}))",
+                    f"import os, json; print(json.dumps({{k: os.environ.get(k) for k in {extra_vars!r}}}))",
                 ],
                 capture_output=True,
                 text=True,
