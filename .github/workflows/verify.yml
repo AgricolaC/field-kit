@@ -17,6 +17,8 @@ jobs:
         run: plugins/core/hooks/test-guard.sh
       - name: the sub-agent gate requires human approval
         run: plugins/core/hooks/test-subagent-gate.sh
+      - name: the file-ops guard enforces write scopes and sensitive read boundaries
+        run: plugins/core/hooks/test-write-scope-guard.sh
       - name: every routing eval names a real, auto-invocable skill
         run: bin/check-evals
       - name: no deferred skill is orphaned
@@ -27,6 +29,8 @@ jobs:
         run: bin/check-provenance
       - name: the core library suite passes
         run: bin/check-core
+      - name: the model-trials scoring seam suite passes
+        run: python3 -m unittest evals/model-trials/test_trial.py -v
       - name: every instruction file resolves and every CLAUDE.md imports its AGENTS.md
         run: bin/check-agent-rules --repo-only
       - uses: actions/setup-python@v5

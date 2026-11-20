@@ -63,6 +63,16 @@ After writing approvals and counts (and printing `{}` for Antigravity), the Post
 
 Run `plugins/core/hooks/test-subagent-gate.sh` after any change.
 
+## File-Ops Write-Scope & Sensitive-Read Guard (`guard-file-ops.sh`)
+
+Built-in file tools (`Write`, `Edit`, `NotebookEdit`, `Read` in Claude Code; `write_file`, `edit_file`, `write_to_file`, `replace_file_content`, `multi_replace_file_content`, `read_file`, `view_file`, `client_view_file` in Antigravity) run outside OS shell sandboxes. `guard-file-ops.sh` wraps `write_scope_guard.py` on `PreToolUse` in both harnesses and fails closed if Python or hook JSON parsing breaks.
+
+1. **Always-active sensitive-read and protected-write blocks:** Denies reads and writes on `~/.config/gh/` credential files, `~/.ssh/*`, `~/.git-credentials`, `~/.netrc`, and `*/.understory/experiments/model-trials/keys.json` (resolved through `os.path.realpath()`). Always denies writes to `.git/hooks`, `.git/config`, `$STATE/plans/*`, `$STATE/approvals/*`, and `$STATE/active-scopes.json`.
+2. **Active role `write_scope` enforcement:** When bound via `$FIELD_KIT_PLAN_ROLE=<plan_id>/<role>` or `$STATE/active-scopes.json` (recorded on `PostToolUse` by `subagent_gate.py` for isolated child threads/worktrees), every edit must resolve inside the role's `write_scope` prefixes (`[]` denies all writes). Unbound interactive sessions are not restricted on normal project edits.
+3. **OS Seatbelt companion (`bin/fk-sandbox` and `harness/claude/sandbox-settings.json`):** `bin/fk-sandbox` compiles macOS `/usr/bin/sandbox-exec` SBPL profiles with `realpath` resolution, last-rule-wins protected denies, `--no-net` network isolation, and git/API credential env stripping. `bin/setup-claude-sandbox --dry-run|--apply` merges the native Claude Code Seatbelt template into `~/.claude/settings.json` opt-in.
+
+Run `plugins/core/hooks/test-write-scope-guard.sh` and `bin/check-core` after any change.
+
 ## Hard-Won Gotchas
 
 - **Antigravity `allow` Auto-Approves:** Antigravity's PreToolUse has no "no opinion" answer. `{"decision":"allow"}` runs the command without the user's review, whatever their permission preset. The guard answers `"ask"` for safe commands, which hands the call back to Antigravity's normal permission flow and its Always Allow grants.
