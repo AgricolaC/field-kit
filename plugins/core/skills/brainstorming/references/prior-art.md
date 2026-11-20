@@ -36,7 +36,7 @@ Calibrate search depth by estimating build cost, maintenance surface, and revers
 | **DIFFERENT-PROBLEM** | Real problem is X, not Y. | Pivot problem statement and restart. |
 | **DEPEND** | Adopt existing library unmodified. | Proceed (unless flagged). |
 | **FORK** | Adopt repository and diverge; own the delta. | Proceed (unless flagged). |
-| **VENDOR** | Copy self-contained logic into repo ([`meta:cannibalize`](../../../meta/skills/cannibalize/SKILL.md)). | Proceed (unless flagged). |
+| **VENDOR** | Copy self-contained logic into repo ([`meta:cannibalize`](../../../../meta/skills/cannibalize/SKILL.md)). | Proceed (unless flagged). |
 | **BUILD** | Nothing fits; design and build custom. | **Requires human sign-off with receipts.** |
 
 ## 4. The Asymmetric Gate

@@ -32,3 +32,10 @@ These items were already on the branch when the gate was created on 2026-11-03. 
 - 2026-11-03 plugins/vault/skills/meadows-systems-dynamics — baseline at gate creation, not individually reviewed
 - 2026-11-03 plugins/vault/skills/newport-slow-productivity — baseline at gate creation, not individually reviewed
 - 2026-11-03 plugins/vault/skills/relational-mesh — baseline at gate creation, not individually reviewed
+
+## Plan A1 Hub Consolidations
+
+- 2026-11-20 plugins/vault/skills/ingest — Berk approved Plan A1 consolidation of 5 existing vault ingest skills into vault:ingest hub
+- 2026-11-20 plugins/vault/skills/ops — Berk approved Plan A1 consolidation of 4 existing vault ops skills into vault:ops hub
+- 2026-11-20 plugins/web/skills/web — Berk approved Plan A1 consolidation of 8 legacy web skills into 1 deferred live-docs-first invariant hub
+

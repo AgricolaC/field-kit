@@ -56,5 +56,5 @@ Computational fluid dynamics (CFD) simulation framework for Cartesian pseudospec
 ## Vault Integration
 
 Downstream simulation parameters, conservation metrics, and stability regimes feed into the Obsidian Vault:
-- Distill structured findings and methodological insights using [`vault:ingest-deep`](../../../vault/skills/ingest-deep/SKILL.md) into `10_Literature/` or `20_Concepts/`.
+- Distill structured findings and methodological insights using [`vault:ingest-deep`](../../../vault/skills/ingest/SKILL.md) into `10_Literature/` or `20_Concepts/`.
 - Synthesize permanent conceptual notes and atomic models via [`vault:learn`](../../../vault/skills/learn/SKILL.md) (smart-notes lens).

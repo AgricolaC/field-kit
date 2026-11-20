@@ -97,7 +97,7 @@ def check(root: Path = ROOT) -> int:
 
         # Backbone & Domain Line Count Ceiling (<= 150 lines)
         lines = text.splitlines()
-        if rel.parts[1] in {"core", "craft", "meta", "factory", "design", "seo", "studio", "mobile", "research", "science-data", "science-sim", "science-viz", "science-math"}:
+        if rel.parts[1] in {"core", "craft", "meta", "factory", "design", "studio", "web", "research", "science-sim"}:
             if len(lines) > 150:
                 bad += fail(f"{rel}: root SKILL.md exceeds 150 lines ({len(lines)} lines)")
 

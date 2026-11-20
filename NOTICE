@@ -57,6 +57,16 @@ claude-plugins-official
   command). field-kit's `meta:writing-skills` already covers that ground; taking
   it would duplicate rather than complement.
 
+impeccable
+  Copyright Paul Bakaus <paul.bakaus@gmail.com>
+  Source:   https://github.com/pbakaus/impeccable
+  Commit:   831cabee8b4bc1a2b66e5ae22003e9a19b57d464 (v4.2.1)
+  License:  Apache-2.0 — https://www.apache.org/licenses/LICENSE-2.0
+
+  Adapted into `plugins/design/` (see `plugins/design/NOTICE.md`):
+  1-entry-skill / N-lens architecture, rule-ID convention, surface modes,
+  and craft floor bans adapted into field-kit voice.
+
 ================================================================================
 MIT License
 ================================================================================
@@ -100,28 +110,45 @@ davidondrej-skills
   Command guards moved to `plugins/core/hooks/`:
     deny-dangerous.sh, dangerous-patterns.txt, test-guard.sh
 
-archify
-  Copyright (c) 2026 tt-a1i (Archify)
-  Copyright (c) 2025 Cocoon AI
-  Source:   https://github.com/tt-a1i/archify
+design-measure
+  Copyright (c) Barry Aljawari <barry.aljawari@gmail.com>
+  Source:   https://github.com/BarryThrill/design-measure
+  Commit:   58a6a5f4414c944ad971b22a934ea88b9b206580
   License:  MIT — https://opensource.org/licenses/MIT
 
-  Vendored into `plugins/shelf/skills/archify/`.
+  Calibration data and headless measurement scripts in `plugins/design/`
+  (see `plugins/design/NOTICE.md`).
 
-ponytail
-  Copyright (c) Dietrich Gebert
-  Source:   https://github.com/DietrichGebert/ponytail
-  Commit:   356918eba965ee1eac64bd3a7f0dd02108350de5
+claude-scientific-skills (K-Dense AI)
+  Copyright (c) K-Dense AI
+  Source:   https://github.com/K-Dense-AI/claude-scientific-skills
   License:  MIT — https://opensource.org/licenses/MIT
 
-  Vendored into `plugins/shelf/skills/ponytail/` and
-  `plugins/shelf/skills/ponytail-review/`.
+  Surviving procedural guides, templates, and helper scripts adapted into
+  `plugins/research/skills/{literature-review,quant,publish,timesfm}/`
+  (see `plugins/research/NOTICE` for per-hub details and modifications;
+  upstream Google Research TimesFM referenced by `timesfm` is Apache-2.0).
 
-overnight-hillclimb
-  Copyright (c) Andrej Karpathy
-  Source:   https://github.com/karpathy/autoresearch
-  Commit:   228791fb499afffb54b46200aca536f79142f117
+i-have-adhd
+  Copyright (c) ayghri
+  Source:   https://github.com/ayghri/i-have-adhd
+  Commit:   9fa4b0d87fa83d1feaa1a78ee90181515bb56a7a
   License:  MIT — https://opensource.org/licenses/MIT
 
-  Vendored into `plugins/shelf/skills/overnight-hillclimb/`.
+  Adapted into `plugins/core/skills/action-first/SKILL.md`.
 
+deja-vu
+  Copyright (c) Vishnu J <vishnuj81093@gmail.com>
+  Source:   https://github.com/vishnujayvel/deja-vu
+  Commit:   ad842c1e99d3e86c0c169b1a59296c09bc1ff4db
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Adapted into `plugins/core/skills/brainstorming/references/prior-art.md`.
+
+tonone
+  Copyright (c) tonone-ai
+  Source:   https://github.com/tonone-ai/tonone (`team/shared/report_schema.py`)
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  `Finding` dataclass schema grafted into
+  `plugins/meta/skills/plugin-review/scripts/plugin_review.py`.
