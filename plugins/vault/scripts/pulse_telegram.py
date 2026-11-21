@@ -48,18 +48,19 @@ class TranscriptionUnavailable(RuntimeError):
     """Local Whisper tooling is not installed; retried only after a restart."""
 
 
-# Keyboard rows: day boundaries and work first, then the count taps.
+# Keyboard rows: day boundaries and work first, then food and count taps.
 KEYBOARD = (('Awake', 'Sleep'), ('Hard work start', 'Done'), ('Off the rails', 'Joint'),
-            ('Water', 'Supplements', 'Brush'), ('Skin care', 'Push-ups', 'Squats'), ('Ready tomorrow',))
+            ('Meal', 'Snack'), ('Water', 'Supplements', 'Brush'), ('Skin care', 'Push-ups', 'Squats'), ('Ready tomorrow',))
 KIND_LABELS = {'awake': 'Awake', 'sleep': 'Sleep', 'hard_work_start': 'Hard work start', 'off_the_rails': 'Off the rails',
-               'done': 'Done', 'joint': 'Joint', 'water': 'Water', 'supplements': 'Supplements', 'brush': 'Brush',
+               'done': 'Done', 'joint': 'Joint', 'meal': 'Meal', 'snack': 'Snack', 'water': 'Water', 'supplements': 'Supplements', 'brush': 'Brush',
                'skin_care': 'Skin care', 'pushup_set': 'Push-ups', 'squat_set': 'Squats', 'ready_tomorrow': 'Ready tomorrow'}
 BUTTONS = {label: kind for kind, label in KIND_LABELS.items()}
 assert sorted(BUTTONS) == sorted(label for row in KEYBOARD for label in row)
 HELP_TEXT = (
     "Buttons: Awake, Sleep, Hard work start, Done, Off the rails, Joint,\n"
-    "Water, Supplements, Brush, Skin care, Push-ups, Squats, Ready tomorrow\n"
+    "Meal, Snack, Water, Supplements, Brush, Skin care, Push-ups, Squats, Ready tomorrow\n"
     "Sleep means phone down, lights out. Awake means out of bed.\n"
+    "Meal = real food (health Axis 2: protein plus a whole carbohydrate or vegetables); Snack = anything else eaten.\n"
     "One tap: Water = 500 mL, Brush = 2 min, Skin care = one AM or PM routine,\n"
     "Supplements = the full daily stack, Push-ups = 10 reps, Squats = 15 reps.\n"
     "Retroactive commands (HH:MM or YYYY-MM-DD HH:MM):\n"
@@ -70,6 +71,7 @@ HELP_TEXT = (
     "• done 11:30 | /done 11:30\n"
     "• off the rails 14:00 | /off_the_rails 14:00\n"
     "• joint 22:15 | /joint 22:15\n"
+    "• meal 13:10 | snack 16:30 | /meal 13:10 | /snack 16:30\n"
     "• ready tomorrow 21:40 | /ready_tomorrow 21:40\n"
     "• water 14:00 | brush 23:10 | skin care 08:40 | supplements 13:00 | push-ups 18:00 | squats 18:05\n"
     "• work 09:00-11:30 | /work 2026-11-13 09:00-11:30 | hard work 09:00 to 11:30\n"
@@ -86,6 +88,8 @@ _SINGLE_CMDS = (
     (re.compile(r'^(?:sleep|slept|asleep)(?:\s+(.*))?$', re.IGNORECASE), 'sleep'),
     (re.compile(r'^done(?:\s+(.*))?$', re.IGNORECASE), 'done'),
     (re.compile(r'^joint(?:\s+(.*))?$', re.IGNORECASE), 'joint'),
+    (re.compile(r'^meal(?:\s+(.*))?$', re.IGNORECASE), 'meal'),
+    (re.compile(r'^snack(?:\s+(.*))?$', re.IGNORECASE), 'snack'),
     (re.compile(r'^ready[\s_-]+tomorrow(?:\s+(.*))?$', re.IGNORECASE), 'ready_tomorrow'),
     (re.compile(r'^water(?:\s+(.*))?$', re.IGNORECASE), 'water'),
     (re.compile(r'^supplements?(?:\s+(.*))?$', re.IGNORECASE), 'supplements'),

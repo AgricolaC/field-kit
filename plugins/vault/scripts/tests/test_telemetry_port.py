@@ -279,7 +279,7 @@ class FullTreeTests(unittest.TestCase):
         point = captured['root']._subparsers._group_actions[0].choices['point']
         kind = next(a for a in point._actions if a.dest == 'kind')
         self.assertEqual(kind.choices, ['awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'ready_tomorrow',
-                                        'water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set'])
+                                        'water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set', 'meal', 'snack'])
 
     def test_require_returns_the_module(self):
         import telemetry_port

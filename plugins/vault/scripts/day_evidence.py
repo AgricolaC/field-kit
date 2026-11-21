@@ -556,16 +556,19 @@ def ready_for_day(all_points, day):
 
 
 def body_day(all_points, points, day):
-    """Tap-only sleep/wake and joint times for one day; empty when nothing was tapped."""
+    """Tap-only sleep/wake, joint, and food times for one day; empty when nothing was tapped."""
     night = operator_sleep(all_points, day)
     clock = lambda ts: dt.datetime.fromtimestamp(ts).strftime('%H:%M') if ts is not None else None
-    joints = [clock(p['event_ts']) for p in sorted(points, key=lambda p: p['event_ts']) if p['event_kind'] == 'joint' and p['waking_day'] == day]
+    ordered = sorted(points, key=lambda p: p['event_ts'])
+    joints = [clock(p['event_ts']) for p in ordered if p['event_kind'] == 'joint' and p['waking_day'] == day]
+    meals = [clock(p['event_ts']) for p in ordered if p['event_kind'] == 'meal' and p['waking_day'] == day]
+    snacks = [clock(p['event_ts']) for p in ordered if p['event_kind'] == 'snack' and p['waking_day'] == day]
     counts = {}
     for p in points:
         if p['event_kind'] in store.COUNT_KINDS and p['waking_day'] == day:
             counts[p['event_kind']] = counts.get(p['event_kind'], 0) + 1
     body = {'wake':clock(night['wake']),'sleep':clock(night['sleep']),'sleep_hours':night['sleep_hours'],'joints':joints,
-            'counts':dict(sorted(counts.items()))}
+            'meals':meals,'snacks':snacks,'counts':dict(sorted(counts.items()))}
     ready = ready_for_day(all_points, day)
     if ready is not None:  # absent when nothing was tapped: no tap is unknown, never a negative
         body['ready_for_day'] = ready

@@ -57,6 +57,7 @@ class ButtonsAndCommandsTests(Base):
             [{'text': 'Awake'}, {'text': 'Sleep'}],
             [{'text': 'Hard work start'}, {'text': 'Done'}],
             [{'text': 'Off the rails'}, {'text': 'Joint'}],
+            [{'text': 'Meal'}, {'text': 'Snack'}],
             [{'text': 'Water'}, {'text': 'Supplements'}, {'text': 'Brush'}],
             [{'text': 'Skin care'}, {'text': 'Push-ups'}, {'text': 'Squats'}],
             [{'text': 'Ready tomorrow'}],
@@ -186,7 +187,7 @@ class TapOnlySleepTests(Base):
         self.assertIn('sleep-duration-hours: 7.5', text)
         self.assertIn('cannabis-doses: 2', text)
         body = day_evidence.compile_evidence(self.v, DAY, DAY, as_of=ts(10, day=NEXT))['body'][DAY]
-        self.assertEqual(body, {'wake': '08:30', 'sleep': '00:40', 'sleep_hours': 7.5, 'joints': ['21:00', '22:00'], 'counts': {}})
+        self.assertEqual(body, {'wake': '08:30', 'sleep': '00:40', 'sleep_hours': 7.5, 'joints': ['21:00', '22:00'], 'meals': [], 'snacks': [], 'counts': {}})
 
     def test_no_joint_tap_is_not_zero_joints_and_awake_between_blocks_duration(self):
         store.point(self.v, ts(1), 'sleep')
