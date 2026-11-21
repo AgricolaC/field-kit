@@ -75,7 +75,8 @@ HELP_TEXT = (
     "• ready tomorrow 21:40 | /ready_tomorrow 21:40\n"
     "• water 14:00 | brush 23:10 | skin care 08:40 | supplements 13:00 | push-ups 18:00 | squats 18:05\n"
     "• work 09:00-11:30 | /work 2026-11-13 09:00-11:30 | hard work 09:00 to 11:30\n"
-    "• /undo removes the last event you logged here"
+    "• /undo removes the last event you logged here\n"
+    "Any other text is saved as a note on today's journal. /undo does not remove notes."
 )
 _DATE_RE = r'\d{4}-\d{2}-\d{2}'
 _TIME_RE = r'\d{1,2}:\d{2}'
@@ -369,6 +370,7 @@ class Telegram:
             with store.writer(self.vault) as db:
                 db.execute('DELETE FROM pulse_state WHERE key IN (?,?,?)',(key,'inbox_failures:'+uid,'inbox_transient:'+uid))
         self.retry_voice()
+        self.retry_notes()
         return len(pending)
 
     def _reply(self, chat_id, text, reply_markup=None):
@@ -397,7 +399,9 @@ class Telegram:
             uid = update['update_id']
             try:
                 parsed = parse_retro_command(label, msg_ts)
-                if parsed is not None:
+                if parsed is None:
+                    self._note(message)
+                else:
                     action, data = parsed
                     if action == 'help':
                         if self._reply(chat_id, HELP_TEXT, reply_markup=_controls_markup()):
@@ -541,6 +545,43 @@ class Telegram:
                     self._append(row)
                 except Exception as error:  # the transcript is safe in the store; do not stall the others
                     log(f"voice {mid} could not be appended to its daily note: {type(error).__name__}")
+
+    def _note(self, message) -> None:
+        mid = int(message['message_id'])
+        ts = int(message['date'])
+        text = str(message.get('text') or '').strip()
+        chat_id = message['chat']['id']
+        day = store.waking_day(self.vault, ts)
+        with store.writer(self.vault) as db:
+            db.execute(
+                'INSERT OR IGNORE INTO text_notes(telegram_message_id,message_ts,waking_day,text) VALUES(?,?,?,?)',
+                (mid, ts, day, text),
+            )
+        store.point(self.vault, ts, 'text_note', 'telegram_text', external_key=f'text:{mid}')
+        marker = f'<!-- text:{mid} -->'
+        stamp = dt.datetime.fromtimestamp(ts).strftime('%H:%M')
+        entry = f'[{stamp} · text] {text} {marker}'
+        if self._append_entry(day, marker, entry):
+            with store.writer(self.vault) as db:
+                db.execute('UPDATE text_notes SET appended_to_note=1 WHERE telegram_message_id=?', (mid,))
+            self._reply(chat_id, f'Noted at {stamp} (waking day {day}).')
+        else:
+            self._reply(chat_id, f'Waking day {day} is frozen. Note kept in activity.sqlite, not in the journal.')
+
+    def retry_notes(self):
+        for row in store.snapshot(self.vault)['text_notes']:
+            if row['appended_to_note']:
+                continue
+            mid = row['telegram_message_id']
+            marker = f'<!-- text:{mid} -->'
+            stamp = dt.datetime.fromtimestamp(row['message_ts']).strftime('%H:%M')
+            entry = f"[{stamp} · text] {row['text']} {marker}"
+            try:
+                if self._append_entry(row['waking_day'], marker, entry):
+                    with store.writer(self.vault) as db:
+                        db.execute('UPDATE text_notes SET appended_to_note=1 WHERE id=?', (row['id'],))
+            except Exception as error:
+                log(f"text note {mid} could not be appended to its daily note: {type(error).__name__}")
 
     def _append_entry(self, day: str, marker: str, entry: str) -> bool:
         """Append one entry under `## Voice dump` only. Never touches frontmatter."""

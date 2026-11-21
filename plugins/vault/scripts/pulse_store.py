@@ -31,7 +31,7 @@ MIN_SLEEP_SECONDS = 4 * 3600
 GAP_CLOSE_REASONS = ('idle', 'sleep')  # a daemon outage ('shutdown') is not operator sleep
 
 TABLES = ('heartbeat_spans', 'inferred_domains', 'power_events', 'point_events',
-          'voice_dumps', 'nudge_events', 'rationalization_ledger', 'question_bank', 'debrief_metrics',
+          'voice_dumps', 'text_notes', 'nudge_events', 'rationalization_ledger', 'question_bank', 'debrief_metrics',
           'voice_sessions')
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS heartbeat_spans (
@@ -61,6 +61,10 @@ CREATE TABLE IF NOT EXISTS voice_dumps (
  message_ts INTEGER NOT NULL, waking_day TEXT NOT NULL, audio_path TEXT NOT NULL,
  language TEXT, transcript TEXT NOT NULL, appended_to_note INTEGER NOT NULL DEFAULT 0,
  confirmed_at INTEGER, audio_deleted_at INTEGER);
+CREATE TABLE IF NOT EXISTS text_notes (
+ id INTEGER PRIMARY KEY, telegram_message_id INTEGER UNIQUE NOT NULL,
+ message_ts INTEGER NOT NULL, waking_day TEXT NOT NULL, text TEXT NOT NULL,
+ appended_to_note INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_power_type ON power_events(event_type,event_ts);
 CREATE TABLE IF NOT EXISTS nudge_events (
  id INTEGER PRIMARY KEY, nudge_ts INTEGER NOT NULL, waking_day TEXT NOT NULL,
@@ -425,7 +429,7 @@ def update_note(vault, path, transform, attempts=4):
         return rewrite_note(path, transform, attempts)
 
 
-POINT_KINDS = ('awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'voice_dump', 'rest_declared', 'ready_tomorrow')
+POINT_KINDS = ('awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'voice_dump', 'text_note', 'rest_declared', 'ready_tomorrow')
 # Count taps: one tap is one fixed unit (pulse_telegram HELP_TEXT); no tap is unknown, never zero.
 COUNT_KINDS = ('water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set')
 POINT_KINDS += COUNT_KINDS

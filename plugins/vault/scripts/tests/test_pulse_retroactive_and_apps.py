@@ -205,6 +205,8 @@ class TelegramRetroactiveTests(unittest.TestCase):
         self.assertEqual([(p['event_kind'], p['source']) for p in points], [
             ('awake', 'telegram_button'),
             ('awake', 'telegram_backfill'),
+            ('text_note', 'telegram_text'),
+            ('text_note', 'telegram_text'),
         ])
         self.bot.drain([self._msg(5, '/help', msg_ts), self._msg(6, '/start', msg_ts)], msg_ts)
         self.assertEqual(len(self.transport.sent), 2)

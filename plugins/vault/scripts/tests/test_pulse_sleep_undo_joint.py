@@ -102,7 +102,7 @@ class ButtonsAndCommandsTests(Base):
     def test_woke_alias_and_prose_stays_prose(self):
         self.send('woke up 09:05', ts(12))
         self.send('slept badly', ts(12))
-        self.assertEqual(self.kinds(), [('awake', ts(9, 5))])
+        self.assertEqual(self.kinds(), [('awake', ts(9, 5)), ('text_note', ts(12))])
 
 
 class UndoTests(Base):
@@ -247,10 +247,10 @@ class CareAndCountTapTests(Base):
         self.assertIn('Logged Water at 15:00', self.send('water 15:00', ts(16)))
         self.send('skin care 22:30', ts(23))
         self.send('push-ups 17:00', ts(23))
-        self.send('brushed my teeth', ts(23))  # prose without a time stays prose
+        self.send('brushed my teeth', ts(23))  # prose without a time becomes a text note, not a brush tap
         kinds = [k for k, _ in self.kinds()]
         self.assertEqual(kinds, ['awake', 'water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set',
-                                 'water', 'pushup_set', 'skin_care'])
+                                 'water', 'pushup_set', 'skin_care', 'text_note'])
         body = day_evidence.compile_evidence(self.v, DAY, DAY, as_of=ts(23, 30))['body'][DAY]
         self.assertEqual(body['counts'], {'brush': 1, 'pushup_set': 2, 'skin_care': 2, 'squat_set': 1,
                                           'supplements': 1, 'water': 2})

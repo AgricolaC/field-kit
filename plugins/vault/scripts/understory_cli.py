@@ -36,8 +36,8 @@ def main(argv=None):
                 debrief_flags_unknown = True  # running `debrief` reports the missing module
         if name == 'point':
             try:
-                # The kinds an operator logs by hand; voice dumps and declared rest arrive by other paths.
-                kinds = [k for k in telemetry_port.require('pulse_store').POINT_KINDS if k not in ('voice_dump', 'rest_declared')]
+                # The kinds an operator logs by hand; voice dumps, text notes, and declared rest arrive by other paths.
+                kinds = [k for k in telemetry_port.require('pulse_store').POINT_KINDS if k not in ('voice_dump', 'text_note', 'rest_declared')]
             except telemetry_port.TelemetryUnavailable:
                 kinds = None  # running `point` reports the missing module
             command.add_argument('--kind', choices=kinds)

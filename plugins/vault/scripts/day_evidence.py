@@ -516,7 +516,7 @@ def bounded(packet):
     if size() <= MAX_CHARS:
         return packet
     packet['truncated'] = True
-    paths = [('voice_issues',),('voice_dumps',),('point_events',),('power_events',),('rationalization_matches',),('horizon','deadlines'),('horizon','milestones'),('domains',),('retrieval','by_deck'),('retrieval','sessions'),('wake_boundaries',)]
+    paths = [('voice_issues',),('voice_dumps',),('text_notes',),('point_events',),('power_events',),('rationalization_matches',),('horizon','deadlines'),('horizon','milestones'),('domains',),('retrieval','by_deck'),('retrieval','sessions'),('wake_boundaries',)]
     for path in paths:
         obj = packet
         for key in path[:-1]: obj = obj[key]
@@ -526,6 +526,9 @@ def bounded(packet):
     for voice in packet['voice_dumps']:
         if len(voice['transcript'])>600:
             voice['transcript'] = voice['transcript'][:600]+'…'
+    for note in packet['text_notes']:
+        if len(note['text'])>600:
+            note['text'] = note['text'][:600]+'…'
     for c in packet['actuals']['sources']:
         values = packet['actuals']['sources'][c]
         if len(values)>4:
@@ -533,7 +536,7 @@ def bounded(packet):
     # Deterministically shed optional detail until the JSON (including default
     # separators) fits. Full sources remain addressable in the local stores.
     while size()>MAX_CHARS:
-        candidates = [packet['voice_dumps'],packet['point_events'],packet['power_events'],packet['domains'],packet['rationalization_matches'],packet['horizon']['deadlines'],packet['horizon']['milestones']]
+        candidates = [packet['voice_dumps'],packet['text_notes'],packet['point_events'],packet['power_events'],packet['domains'],packet['rationalization_matches'],packet['horizon']['deadlines'],packet['horizon']['milestones']]
         candidates += list(packet['actuals']['sources'].values())
         candidates += [packet['retrieval']['by_deck'],packet['retrieval']['sessions'],packet['wake_boundaries']]
         for source in packet['actuals']['sources']['retrieval']:
@@ -681,11 +684,13 @@ def compile_evidence(vault, start=None, end=None, *, mode='wake', today=None, as
     if not store.db_path(vault).is_file(): limitations.append('activity.sqlite missing; Pulse coverage unknown')
     if retrieved['effective_minutes'] is None: limitations.append('srs.sqlite missing or unsupported; Retrieval duration unknown')
     voice = [{k:r[k] for k in ('id','message_ts','waking_day','language','transcript','confirmed_at')} for r in data['voice_dumps'] if str(first)<=r['waking_day']<=str(last)]
+    text_notes = [{k:r[k] for k in ('id','message_ts','waking_day','text')} for r in data['text_notes'] if str(first)<=r['waking_day']<=str(last)]
     # Notes can contain pre-daemon voice captures; retain them as authored text.
     for day,_,text in notes:
-        if not any(v['waking_day'] == day for v in voice) and '## Voice dump' in text:
+        if not any(v['waking_day'] == day for v in voice) and not any(n['waking_day'] == day for n in text_notes) and '## Voice dump' in text:
             transcript = text.split('## Voice dump',1)[1].split('\n## ',1)[0].strip()
             if transcript: voice.append({'waking_day':day,'transcript':transcript,'source':f'40_Journal/{day}.md:Voice dump'})
+    claim_sources = voice + [{'waking_day':n['waking_day'],'transcript':n['text']} for n in text_notes]
     issues = voice_issues(vault)
     if issues:
         limitations.append(f'{len(issues)} voice item(s) failed, were silent, or were quarantined (see voice_issues); tell Berk to re-send them.')
@@ -703,12 +708,12 @@ def compile_evidence(vault, start=None, end=None, *, mode='wake', today=None, as
               'activity_minutes':{k:round(v/60,1) for k,v in sorted(category_seconds.items())},
               'domains':domains,'retrieval':retrieved,'off_pc':{'minutes':round(union_seconds([(s['start'],s['end']) for s in offpc])/60,1),'completed_spans':len(offpc)},
               'vault_edits':{k:{'count':len(v),'paths':sorted(set(v))[:3],**({'agent_or_bulk':withheld[k]} if withheld[k] else {})} for k,v in sorted(grouped.items())},
-              'voice_dumps':voice,'point_events':points,
+              'voice_dumps':voice,'text_notes':text_notes,'point_events':points,
               'power_events':[e for e in data['power_events'] if start_ts<=e['event_ts']<end_ts],
               'horizon':horizon,'intent':{day:{'study-output':fm.get('study-output'),'status':fm.get('status')} for day,fm,_ in notes},
               'rationalization_matches':matches,
               'body':{day:body_day(data['point_events'],points,day) for day,_,_ in notes},
-              'contradictions':contradictions(notes,spans,points,operator_wakes(data['point_events']),edits,reviews,offpc,horizon,as_of,voice,pursuit_terms(vault),all_points=data['point_events']),
+              'contradictions':contradictions(notes,spans,points,operator_wakes(data['point_events']),edits,reviews,offpc,horizon,as_of,claim_sources,pursuit_terms(vault),all_points=data['point_events']),
               'voice_issues':issues,
               'actuals':span_actuals(spans,offpc,retrieved,edits,domains),
               'generation':_weekly_generation(vault,notes) if mode == 'weekly' else None,

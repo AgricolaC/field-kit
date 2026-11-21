@@ -175,5 +175,77 @@ class AppendEntryTests(Base):
         self.assertEqual(note.read_bytes(), before)
 
 
+class TextNoteTests(Base):
+    def note(self, fm='status: active\n', body=''):
+        path = self.v / f'40_Journal/{DAY}.md'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f'---\n{fm}---\n{body}', encoding='utf-8')
+        return path
+
+    def test_plain_text_becomes_a_note_and_is_appended(self):
+        note = self.note()
+        reply = self.send('tired, skipped lunch', ts(14, 15))
+        rows = store.snapshot(self.v)['text_notes']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['text'], 'tired, skipped lunch')
+        self.assertEqual(rows[0]['appended_to_note'], 1)
+        content = note.read_text(encoding='utf-8')
+        self.assertIn('## Voice dump', content)
+        self.assertIn('[14:15 · text] tired, skipped lunch <!-- text:', content)
+        self.assertEqual(reply, f'Noted at 14:15 (waking day {DAY}).')
+
+    def test_retried_update_stores_one_note(self):
+        note = self.note()
+        self.send('retried note', ts(14, 20), update_id=50, message_id=50)
+        self.send('retried note', ts(14, 20), update_id=51, message_id=50)
+        rows = store.snapshot(self.v)['text_notes']
+        self.assertEqual(len(rows), 1)
+        content = note.read_text(encoding='utf-8')
+        self.assertEqual(content.count('<!-- text:50 -->'), 1)
+
+    def test_command_text_is_not_a_note(self):
+        reply = self.send('water 14:00', ts(14, 30))
+        self.assertIn('Logged Water at 14:00', reply)
+        self.assertEqual(store.snapshot(self.v)['text_notes'], [])
+
+    def test_unparsed_command_like_text_is_a_note(self):
+        self.note()
+        reply = self.send('watr 14:00', ts(14, 30))
+        rows = store.snapshot(self.v)['text_notes']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['text'], 'watr 14:00')
+        self.assertTrue(reply.startswith('Noted'))
+
+    def test_frozen_day_keeps_note_in_store(self):
+        note = self.note('status: frozen\n')
+        before = note.read_bytes()
+        reply = self.send('late thought', ts(14, 40))
+        rows = store.snapshot(self.v)['text_notes']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['appended_to_note'], 0)
+        self.assertEqual(note.read_bytes(), before)
+        self.assertIn('frozen', reply.lower())
+
+    def test_text_note_counts_as_output_claim(self):
+        self.note('status: active\nstudy-output: Finish the AWA essay\n')
+        store.point(self.v, ts(8, 0), 'awake')
+        self.send('finished the AWA essay', ts(15, 0))
+        packet = day_evidence.compile_evidence(self.v, DAY, DAY, as_of=ts(20, 0))
+        self.assertEqual(len(packet['text_notes']), 1)
+        self.assertEqual(packet['text_notes'][0]['text'], 'finished the AWA essay')
+        con = next((c for c in packet['contradictions'] if c['id'] == 'CON_OUTPUT_UNCORROBORATED'), None)
+        self.assertIsNotNone(con)
+        self.assertIn(f'40_Journal/{DAY}.md:voice-dump', con['sources'])
+
+    def test_undo_ignores_text_notes(self):
+        self.note()
+        self.send('Water', ts(14, 0))
+        self.send('just a note', ts(14, 5))
+        reply = self.send('/undo', ts(14, 6))
+        self.assertIn('Undid Water', reply)
+        self.assertEqual([p for p in self.points() if p['event_kind'] == 'water'], [])
+        self.assertEqual(len(store.snapshot(self.v)['text_notes']), 1)
+
+
 if __name__ == '__main__':
     unittest.main()
