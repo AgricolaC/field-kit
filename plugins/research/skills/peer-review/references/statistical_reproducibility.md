@@ -315,7 +315,7 @@ Say what expertise is needed and which claim depends on it. Do not mask uncertai
 Copy `assets/statistical_reproducibility_template.json`, record evidence locations without pasting manuscript prose into report fields, and run:
 
 ```bash
-python3 scripts/audit_statistics_reproducibility.py local-checklist.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/audit_statistics_reproducibility.py" local-checklist.json
 ```
 
 Statuses:

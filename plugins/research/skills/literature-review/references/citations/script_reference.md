@@ -27,25 +27,25 @@ Extract complete metadata from paper identifiers.
 **Usage**:
 ```bash
 # Single DOI
-python scripts/extract_metadata.py --doi 10.1038/s41586-021-03819-2
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --doi 10.1038/s41586-021-03819-2
 
 # Single PMID
-python scripts/extract_metadata.py --pmid 34265844
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --pmid 34265844
 
 # Single arXiv ID
-python scripts/extract_metadata.py --arxiv 2103.14030
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --arxiv 2103.14030
 
 # From URL
-python scripts/extract_metadata.py \
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" \
   --url "https://www.nature.com/articles/s41586-021-03819-2"
 
 # Batch processing (file with one identifier per line)
-python scripts/extract_metadata.py \
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" \
   --input paper_ids.txt \
   --output references.bib
 
 # Different output formats
-python scripts/extract_metadata.py \
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" \
   --doi 10.1038/nature12345 \
   --format json  # or bibtex, yaml
 ```
@@ -66,21 +66,21 @@ Validate BibTeX entries for accuracy, completeness, citation count standard comp
 **Usage**:
 ```bash
 # Basic validation
-python scripts/validate_citations.py references.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
 
 # Validate against a venue standard (e.g., Nature, NeurIPS, Literature Review)
-python scripts/validate_citations.py references.bib --venue nature
-python scripts/validate_citations.py references.bib --venue neurips
-python scripts/validate_citations.py references.bib --venue review
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --venue nature
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --venue neurips
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --venue review
 
 # Validate with custom minimum citation count
-python scripts/validate_citations.py references.bib --min-count 40
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --min-count 40
 
 # Check references against a written manuscript file (detect missing or unused citations)
-python scripts/validate_citations.py references.bib --manuscript paper.md
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --manuscript paper.md
 
 # Combined full validation
-python scripts/validate_citations.py references.bib \
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib \
   --venue nature \
   --manuscript paper.md \
   --report validation_report.json \
@@ -102,21 +102,21 @@ Format and clean BibTeX files.
 **Usage**:
 ```bash
 # Basic formatting
-python scripts/format_bibtex.py references.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib
 
 # Sort by year (newest first)
-python scripts/format_bibtex.py references.bib \
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
   --sort year \
   --descending \
   --output sorted_refs.bib
 
 # Remove duplicates
-python scripts/format_bibtex.py references.bib \
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
   --deduplicate \
   --output clean_refs.bib
 
 # Complete cleanup
-python scripts/format_bibtex.py references.bib \
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
   --rekey \
   --deduplicate \
   --sort year \
@@ -136,17 +136,17 @@ Quick DOI to BibTeX conversion.
 **Usage**:
 ```bash
 # Single DOI
-python scripts/doi_to_bibtex.py 10.1038/s41586-021-03819-2
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/doi_to_bibtex.py" 10.1038/s41586-021-03819-2
 
 # Multiple DOIs
-python scripts/doi_to_bibtex.py \
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/doi_to_bibtex.py" \
   10.1038/nature12345 \
   10.1126/science.abc1234 \
   10.1016/j.cell.2023.01.001
 
 # From file (one DOI per line)
-python scripts/doi_to_bibtex.py --input dois.txt --output references.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/doi_to_bibtex.py" --input dois.txt --output references.bib
 
 # Copy to clipboard (macOS; use xclip on Linux)
-python scripts/doi_to_bibtex.py 10.1038/nature12345 | pbcopy
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/doi_to_bibtex.py" 10.1038/nature12345 | pbcopy
 ```

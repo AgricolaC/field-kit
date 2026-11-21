@@ -7,7 +7,7 @@ Operational protocol for managing contacts, meeting rollups, touchpoint cadences
 ## 1. Core Principles & Seam Architecture
 
 1. **Zero-Friction Invariant:** The machine absorbs backlink indexing and interaction rollups. Never manually copy-paste meeting notes or timestamps into person markdown files.
-2. **Single Source of Truth:** Interaction logs live where the interaction occurred (daily journal notes or project/academic meeting notes).
+2. **Single Source of Truth:** Interaction logs live where the interaction occurred (`40_Journal/` for daily encounters or `30_Academic Operations/` / `60_Projects/` for formal meetings).
 3. **Automated Cadence Alerts:** Cadences (`cadence: <N>`) are audited deterministically via `python3 .understory/scripts/horizon.py`.
 
 ---
@@ -45,6 +45,18 @@ When adding a new person to the vault:
    - `relationship-type`: `partner`, `immediate-family`, `close-friend`, `academic-peer`, `faculty-advisor`, `collaborator`, `extended-network`, `mentor`.
    - `cadence`: integer days (default: `partner: 1`, `family: 2`, `close-friend: 14`, `academic-peer: 14`, `faculty-advisor: 21`, `extended-network: 30`).
    - `last-contact`: `YYYY-MM-DD`.
+4. **Embedded Dataview Queries:** Include these blocks in the body of `50_Personal/People/<Name>.md` to surface interactions and tasks automatically:
+
+   ```dataview
+   TABLE date, project, summary
+   WHERE contains(people, this.file.link) OR contains(attendees, this.file.link)
+   SORT date DESC
+   ```
+
+   ```dataview
+   TASK
+   WHERE !completed AND (contains(text, this.file.name) OR contains(tags, "#discuss/" + lower(replace(this.file.name, " ", "-"))))
+   ```
 
 ---
 

@@ -255,7 +255,7 @@ def load_checkpoints(
         fm = p["frontmatter"]
         pid = p["pursuit_id"]
         study_weight = float(fm.get("study-weight", 1.0))
-        # A parent pursuit (PoliTO over its courses) would count every child
+        # A parent pursuit (<program> over its courses) would count every child
         # item twice through its folder; it studies only what it declares.
         has_child = any(f.startswith(folder + "/") for f in folders)
         default_scope = () if has_child else (folder,)

@@ -31,4 +31,6 @@ PY
 cat <<TXT
 Vault script projection has drifted from field-kit SSOT.
 Run: bin/sync-vault-scripts --write --vault "$vault"
+If it refuses because vault_config.json is missing, migrate first:
+  python3 plugins/vault/scripts/vault_config.py migrate --vault "$vault"   (dry run; add --write to apply)
 TXT

@@ -542,6 +542,19 @@ def bounded(packet):
     return packet
 
 
+def ready_for_day(all_points, day):
+    """Ready tomorrow taps from the Waking Day before `day`, or None.
+
+    A tap on one Waking Day readies the next one. Positive signal only: None means
+    no tap was logged, which is unknown, never a sign of not being ready.
+    """
+    prior = max((p['waking_day'] for p in all_points if p['waking_day'] < day), default=None)
+    taps = sorted(p['event_ts'] for p in all_points if p['event_kind'] == 'ready_tomorrow' and p['waking_day'] == prior)
+    if not taps:
+        return None
+    return {'tapped_at': dt.datetime.fromtimestamp(taps[-1]).strftime('%H:%M'), 'from_day': prior, 'taps': len(taps)}
+
+
 def body_day(all_points, points, day):
     """Tap-only sleep/wake and joint times for one day; empty when nothing was tapped."""
     night = operator_sleep(all_points, day)
@@ -551,8 +564,12 @@ def body_day(all_points, points, day):
     for p in points:
         if p['event_kind'] in store.COUNT_KINDS and p['waking_day'] == day:
             counts[p['event_kind']] = counts.get(p['event_kind'], 0) + 1
-    return {'wake':clock(night['wake']),'sleep':clock(night['sleep']),'sleep_hours':night['sleep_hours'],'joints':joints,
+    body = {'wake':clock(night['wake']),'sleep':clock(night['sleep']),'sleep_hours':night['sleep_hours'],'joints':joints,
             'counts':dict(sorted(counts.items()))}
+    ready = ready_for_day(all_points, day)
+    if ready is not None:  # absent when nothing was tapped: no tap is unknown, never a negative
+        body['ready_for_day'] = ready
+    return body
 
 
 TWICE_GAP_SECONDS = 4 * 3600

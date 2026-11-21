@@ -5,9 +5,11 @@ import argparse
 import json
 import datetime as dt
 import sqlite3
+import sys
 from dataclasses import asdict
 from pathlib import Path
 
+import telemetry_port
 import vault_root
 from understory_maintenance import create_backup, doctor, verify_backup
 
@@ -15,6 +17,7 @@ from understory_maintenance import create_backup, doctor, verify_backup
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    debrief_flags_unknown = False
     for name in ("doctor", "backup", "verify-backup", "decisions", "retrieve", "feedback", "evidence", "debrief", "point"):
         command = commands.add_parser(name)
         command.add_argument("--json", action="store_true", help="Emit the complete structured report")
@@ -27,10 +30,17 @@ def main(argv=None):
             command.add_argument('--to', dest='to_day')
             command.add_argument('--mode', choices=['wake','weekly','reentry'], default='wake')
         if name == 'debrief':
-            from wake_debrief import add_arguments
-            add_arguments(command)
+            try:
+                telemetry_port.require('wake_debrief').add_arguments(command)
+            except telemetry_port.TelemetryUnavailable:
+                debrief_flags_unknown = True  # running `debrief` reports the missing module
         if name == 'point':
-            command.add_argument('--kind', choices=['awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set'])
+            try:
+                # The kinds an operator logs by hand; voice dumps and declared rest arrive by other paths.
+                kinds = [k for k in telemetry_port.require('pulse_store').POINT_KINDS if k not in ('voice_dump', 'rest_declared')]
+            except telemetry_port.TelemetryUnavailable:
+                kinds = None  # running `point` reports the missing module
+            command.add_argument('--kind', choices=kinds)
             command.add_argument('--at', help='Timestamp (HH:MM, YYYY-MM-DD HH:MM, YYYY-MM-DDTHH:MM, or Unix seconds)')
             command.add_argument('--span', nargs=2, metavar=('START', 'END'), help='Paired off-PC work span (records hard_work_start then done)')
         if name == 'decisions':
@@ -46,16 +56,18 @@ def main(argv=None):
             filters.add_argument('--session', dest='session_id')
             filters.add_argument('--card', dest='card_id')
             filters.add_argument('--concept', dest='concept_path')
-    arguments = parser.parse_args(argv)
+    # parse_args is parse_known_args plus this error; the one exception is `debrief`
+    # without telemetry, whose flags are unknown and whose missing module is the real error.
+    arguments, extra = parser.parse_known_args(argv)
+    if extra and not (arguments.command == 'debrief' and debrief_flags_unknown):
+        parser.error(f"unrecognized arguments: {' '.join(extra)}")
     try:
         if arguments.command == 'evidence':
-            from day_evidence import compile_evidence
-            report = compile_evidence(vault_root.require(explicit=arguments.vault), arguments.from_day, arguments.to_day, mode=arguments.mode)
+            report = telemetry_port.compile_evidence(vault_root.require(explicit=arguments.vault), arguments.from_day, arguments.to_day, mode=arguments.mode)
         elif arguments.command == 'debrief':
-            from wake_debrief import command
-            report = command(vault_root.require(explicit=arguments.vault), arguments)
+            report = telemetry_port.require('wake_debrief').command(vault_root.require(explicit=arguments.vault), arguments)
         elif arguments.command == 'point':
-            import pulse_store as store
+            store = telemetry_port.require('pulse_store')
             vault = vault_root.require(explicit=arguments.vault)
             now_ts = int(dt.datetime.now().timestamp())
             if arguments.span:
@@ -105,6 +117,12 @@ def main(argv=None):
             report = verify_backup(arguments.snapshot)
     except (OSError, ValueError, sqlite3.Error) as error:
         report = {"status": "fail", "detail": str(error)}
+    except telemetry_port.TelemetryUnavailable as error:
+        if arguments.json:
+            print(json.dumps({"status": "unavailable", "detail": str(error)}, ensure_ascii=False))
+        else:
+            print(f"{arguments.command}: {error}", file=sys.stderr)
+        return 2
     if arguments.json:
         print(json.dumps(report, indent=None if arguments.command == 'evidence' else 2, ensure_ascii=False))
     else:

@@ -21,13 +21,13 @@ Exit codes:
 - `1`: a validly parsed audit is blocked or has rule errors
 - `2`: malformed input, unsafe path, unsupported field, or CLI validation error
 
-Run tools from the skill directory or use absolute script paths.
+Run tools from your project directory, calling each script by its `${CLAUDE_PLUGIN_ROOT}` path.
 
 ## Intake validator
 
 ```bash
-python3 scripts/validate_review_intake.py \
-  assets/review_intake_template.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/validate_review_intake.py" \
+  "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/assets/review_intake_template.json"
 ```
 
 Purpose:
@@ -58,16 +58,16 @@ The report validates declarations, not their truth.
 Selection only:
 
 ```bash
-python3 scripts/select_reporting_guidelines.py \
-  assets/study_profile_template.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/select_reporting_guidelines.py" \
+  "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/assets/study_profile_template.json"
 ```
 
 Selection plus coverage:
 
 ```bash
-python3 scripts/select_reporting_guidelines.py \
-  assets/study_profile_template.json \
-  --coverage assets/reporting_checklist_template.csv
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/select_reporting_guidelines.py" \
+  "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/assets/study_profile_template.json" \
+  --coverage "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/assets/reporting_checklist_template.csv"
 ```
 
 Profile fields:
@@ -92,8 +92,8 @@ The catalog is `assets/reporting_guidelines.json`, verified on the date embedded
 ## Claim–evidence matrix validator
 
 ```bash
-python3 scripts/validate_claim_evidence.py \
-  assets/claim_evidence_matrix_template.csv
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/validate_claim_evidence.py" \
+  "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/assets/claim_evidence_matrix_template.csv"
 ```
 
 Columns:
@@ -120,8 +120,8 @@ The tool does not determine whether evidence is true or sufficient.
 ## Statistics and reproducibility checklist
 
 ```bash
-python3 scripts/audit_statistics_reproducibility.py \
-  assets/statistical_reproducibility_template.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/audit_statistics_reproducibility.py" \
+  "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/assets/statistical_reproducibility_template.json"
 ```
 
 The JSON contains:
@@ -154,9 +154,9 @@ Several sources may be grouped [@ref-one; @ref-two].
 Run:
 
 ```bash
-python3 scripts/audit_citations.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/audit_citations.py" \
   local-manuscript.md \
-  assets/citation_references_template.csv
+  "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/assets/citation_references_template.csv"
 ```
 
 Reference CSV columns:
@@ -184,7 +184,7 @@ It validates DOI/URL shape only. It does not resolve identifiers, search the web
 The intake must pass first:
 
 ```bash
-python3 scripts/generate_review_scaffold.py \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/generate_review_scaffold.py" \
   completed-intake.json \
   -o private-review.md
 ```
@@ -203,7 +203,7 @@ It refuses unresolved intake controls and implicit overwrite.
 ## Tone and actionability lint
 
 ```bash
-python3 scripts/lint_review.py private-review.md
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/lint_review.py" private-review.md
 ```
 
 Required headings:

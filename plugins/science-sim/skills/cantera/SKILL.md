@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Cantera: homogeneous ignition calculations
 
-> Grafted from K-Dense scientific-agent-skills `cantera`. Stripped: CI/license boilerplate, attribution footer. Preserved: core procedural methodology, verification scripts, domain references.
+> Grafted from K-Dense scientific-agent-skills `cantera`. Attribution: K-Dense Inc., MIT; see NOTICE. Stripped: CI boilerplate. Preserved: core procedural methodology, verification scripts, domain references.
 
 ---
 
@@ -57,12 +57,12 @@ comparing experiments, or interpreting unresolved/two-stage ignition.
 
 ## Execute the tested example
 
-From the collection root:
+From your project directory:
 
 ```bash
 uv run --no-project --python 3.12 --with cantera==3.2.0 --with numpy==2.5.3 \
-  python skills/cantera/scripts/ignition_delay.py \
-  skills/cantera/assets/hydrogen-ignition.json hydrogen-result
+  python "${CLAUDE_PLUGIN_ROOT}/skills/cantera/scripts/ignition_delay.py" \
+  "${CLAUDE_PLUGIN_ROOT}/skills/cantera/assets/hydrogen-ignition.json" hydrogen-result
 ```
 
 Tested on Python 3.12, Cantera 3.2.0, and NumPy 2.5.3. No external solver executable or

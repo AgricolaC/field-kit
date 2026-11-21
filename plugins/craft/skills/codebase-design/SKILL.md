@@ -13,7 +13,7 @@ Design **deep modules** _(John Ousterhout, A Philosophy of Software Design)_: su
 
 > [!CAUTION]
 > **Mode 2 Mandatory Mechanical Gate:**
-> When auditing an existing codebase for architectural refactoring (Mode 2), you MUST generate the single-file HTML visual report in `<tmpdir>/architecture-review-<timestamp>.html` (per [`references/HTML-REPORT.md`](references/HTML-REPORT.md)) and record the Deletion Test evaluation for every candidate BEFORE proposing structural refactorings or code mutations. Proposing refactors without the visual report and Deletion Test is strictly prohibited.
+> When auditing an existing codebase for architectural refactoring (Mode 2), you MUST generate the single-file HTML visual report (loads Tailwind CSS and Mermaid.js from CDNs) in `<tmpdir>/architecture-review-<timestamp>.html` (per [`references/HTML-REPORT.md`](references/HTML-REPORT.md)) and record the Deletion Test evaluation for every candidate BEFORE proposing structural refactorings or code mutations. Proposing refactors without the visual report and Deletion Test is strictly prohibited.
 
 ---
 

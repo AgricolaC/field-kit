@@ -58,7 +58,7 @@ claude-plugins-official
   it would duplicate rather than complement.
 
 impeccable
-  Copyright Paul Bakaus <paul.bakaus@gmail.com>
+  Copyright 2025 Paul Bakaus
   Source:   https://github.com/pbakaus/impeccable
   Commit:   831cabee8b4bc1a2b66e5ae22003e9a19b57d464 (v4.2.1)
   License:  Apache-2.0 — https://www.apache.org/licenses/LICENSE-2.0
@@ -66,6 +66,14 @@ impeccable
   Adapted into `plugins/design/` (see `plugins/design/NOTICE.md`):
   1-entry-skill / N-lens architecture, rule-ID convention, surface modes,
   and craft floor bans adapted into field-kit voice.
+
+Floom autonomous-research
+  Copyright 2026 Floom
+  Commit:   1a3380eaffadc97d6cda117533379e28d9343caf
+  License:  Apache-2.0 — https://www.apache.org/licenses/LICENSE-2.0
+
+  `plugins/research/skills/literature-review/scripts/verify_quotes.py`, with its
+  license beside it (`verify_quotes.LICENSE`); see `plugins/research/NOTICE`.
 
 ================================================================================
 MIT License
@@ -110,45 +118,56 @@ davidondrej-skills
   Command guards moved to `plugins/core/hooks/`:
     deny-dangerous.sh, dangerous-patterns.txt, test-guard.sh
 
-design-measure
-  Copyright (c) Barry Aljawari <barry.aljawari@gmail.com>
-  Source:   https://github.com/BarryThrill/design-measure
-  Commit:   58a6a5f4414c944ad971b22a934ea88b9b206580
-  License:  MIT — https://opensource.org/licenses/MIT
-
-  Calibration data and headless measurement scripts in `plugins/design/`
-  (see `plugins/design/NOTICE.md`).
-
-claude-scientific-skills (K-Dense AI)
-  Copyright (c) K-Dense AI
-  Source:   https://github.com/K-Dense-AI/claude-scientific-skills
+K-Dense scientific-agent-skills
+  Copyright (c) 2025 K-Dense Inc.
+  Source:   https://github.com/K-Dense-AI/scientific-agent-skills
+  Commit:   ec59a29a03d5c40f73ab40878df04860bc00e876 (read 2026-11-19)
   License:  MIT — https://opensource.org/licenses/MIT
 
   Surviving procedural guides, templates, and helper scripts adapted into
-  `plugins/research/skills/{literature-review,quant,publish,timesfm}/`
+  `plugins/research/skills/{literature-review,quant,publish,timesfm}/` and
+  `plugins/science-sim/skills/{cantera,pybamm}/`
   (see `plugins/research/NOTICE` for per-hub details and modifications;
   upstream Google Research TimesFM referenced by `timesfm` is Apache-2.0).
 
 i-have-adhd
-  Copyright (c) ayghri
+  Copyright (c) 2026 Ayoub Ghriss
   Source:   https://github.com/ayghri/i-have-adhd
-  Commit:   9fa4b0d87fa83d1feaa1a78ee90181515bb56a7a
+  Commit:   1ecea1993b7fce257ffbd686c070948b5e07eda6 (read 2026-11-19)
   License:  MIT — https://opensource.org/licenses/MIT
 
   Adapted into `plugins/core/skills/action-first/SKILL.md`.
 
 deja-vu
-  Copyright (c) Vishnu J <vishnuj81093@gmail.com>
+  Copyright (c) 2026 Vishnu Jayavel
   Source:   https://github.com/vishnujayvel/deja-vu
-  Commit:   ad842c1e99d3e86c0c169b1a59296c09bc1ff4db
+  Commit:   5256e4e426061087cb5e2d28996f409d3ee5f87c (read 2026-11-19)
   License:  MIT — https://opensource.org/licenses/MIT
 
   Adapted into `plugins/core/skills/brainstorming/references/prior-art.md`.
 
-tonone
-  Copyright (c) tonone-ai
-  Source:   https://github.com/tonone-ai/tonone (`team/shared/report_schema.py`)
+tonone-ai/tonone
+  Copyright (c) 2026 tonone-ai
+  Source:   https://github.com/tonone-ai/tonone
+  Commit:   117b48ffd82ffc8429954da42f2bf062e84e1b26 (read 2026-11-19)
   License:  MIT — https://opensource.org/licenses/MIT
 
-  `Finding` dataclass schema grafted into
-  `plugins/meta/skills/plugin-review/scripts/plugin_review.py`.
+  The `Finding` schema in `plugins/meta/skills/plugin-review/scripts/plugin_review.py`.
+
+BarryThrill/design-measure
+  Copyright (c) 2026 Barry Aljawari
+  Source:   https://github.com/BarryThrill/design-measure
+  Commit:   58a6a5f4414c944ad971b22a934ea88b9b206580
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Vendored into `plugins/design/skills/design/scripts/` and `references/FINDINGS.md`;
+  see `plugins/design/NOTICE.md`.
+
+openfilm/openfilm
+  Copyright (c) 2026 OpenFilm contributors
+  Source:   https://github.com/openfilm/openfilm
+  Commit:   120193c63329c61ae2863dd681f6c5ed31b5a9bf
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Ported into `plugins/studio/scripts/lib/openfilm/`, with its LICENSE beside it.
+

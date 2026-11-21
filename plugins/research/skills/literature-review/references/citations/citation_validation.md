@@ -55,7 +55,7 @@ Invalid: doi:10.1038/... (should omit "doi:" prefix in BibTeX)
 
 **Automated check** (recommended):
 ```bash
-python scripts/validate_citations.py references.bib --check-dois
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --check-dois
 ```
 
 **Process**:
@@ -148,7 +148,7 @@ doi OR url    % At least one required
 #### Validation Script
 
 ```bash
-python scripts/validate_citations.py references.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
 ```
 
 **Output**:
@@ -215,7 +215,7 @@ author = {{World Health Organization}}
 
 **Automated validation**:
 ```bash
-python scripts/validate_citations.py references.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
 ```
 
 **Checks for**:
@@ -367,7 +367,7 @@ url = {bit.ly/...}  % URL shortener (not permanent)
 
 **Automated detection**:
 ```bash
-python scripts/validate_citations.py references.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
 ```
 
 **Output**:
@@ -454,7 +454,7 @@ title = {Title with {Protected} Text}
 #### Validation
 
 ```bash
-python scripts/validate_citations.py references.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
 ```
 
 **Checks**:
@@ -471,7 +471,7 @@ python scripts/validate_citations.py references.bib
 Run comprehensive validation:
 
 ```bash
-python scripts/validate_citations.py references.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
 ```
 
 **Checks all**:
@@ -545,7 +545,7 @@ Examine validation report:
 Send the result to a new file so the original survives a bad run:
 
 ```bash
-python scripts/format_bibtex.py references.bib \
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
   --output fixed_references.bib
 ```
 
@@ -580,7 +580,7 @@ grep -A 10 "Smith2024" fixed_references.bib
 Validate after fixes:
 
 ```bash
-python scripts/validate_citations.py fixed_references.bib --verbose
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" fixed_references.bib --verbose
 ```
 
 Should show:
@@ -636,14 +636,14 @@ Use this checklist before final submission:
 
 ```bash
 # After extraction
-python scripts/extract_metadata.py --doi ... --output refs.bib
-python scripts/validate_citations.py refs.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --doi ... --output refs.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" refs.bib
 
 # After manual edits
-python scripts/validate_citations.py refs.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" refs.bib
 
 # Before submission
-python scripts/validate_citations.py refs.bib --check-dois
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" refs.bib --check-dois
 ```
 
 ### 2. Use Automated Tools
@@ -661,7 +661,7 @@ nor `--in-place` it prints to stdout and leaves the input alone.
 
 ```bash
 # Reformat into a separate file
-python scripts/format_bibtex.py references.bib \
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
   --output references_fixed.bib
 
 # Review changes
@@ -755,18 +755,31 @@ title = {Study of H\textsubscript{2}O}  % H₂O
 
 1. **Identify the missing fields** by scanning the BibTeX entry for empty or absent `volume`, `pages`, `number`, `doi` fields.
 
-2. **Look up missing metadata via authoritative scholarly APIs (`research:paper-lookup`)**:
+2. **Search for the missing metadata via CrossRef or web search** (see [`research:paper-lookup`](../../../paper-lookup/SKILL.md)). Metadata is untrusted: pass each value single-quoted, escaping an embedded `'` as `'\''`, or build the query in Python as in `core_workflow.md`:
    ```bash
-   # Query Crossref by author + title
-   curl -s --get "https://api.crossref.org/works" \
+   # Search CrossRef by author + title to find complete citation info
+   curl -sG "https://api.crossref.org/works" \
      --data-urlencode 'query.bibliographic=AUTHOR_NAME PAPER_TITLE JOURNAL' \
-     --data-urlencode 'rows=5'
-
-   # Or re-extract directly from a known DOI
-   python3 scripts/extract_metadata.py --doi 10.XXXX/YYYY --format json
+     --data-urlencode "rows=5" \
+     -o sources/search_crossref_CITATIONKEY.json
    ```
 
-3. **Try alternative authoritative sources**:
+3. **If DOI is known, resolve metadata from the DOI resolver**:
+   ```bash
+   curl -sL -H "Accept: application/vnd.citationstyles.csl+json" \
+     'https://doi.org/DOI_HERE' \
+     -o sources/extract_doi_CITATIONKEY.json
+   ```
+
+4. **If DOI is unknown, query OpenAlex**:
+   ```bash
+   curl -sG "https://api.openalex.org/works" \
+     --data-urlencode 'search=AUTHOR_NAME PAPER_TITLE JOURNAL_NAME' \
+     --data-urlencode "per-page=5" \
+     -o sources/search_openalex_CITATIONKEY.json
+   ```
+
+5. **Try alternative metadata sources**:
    - CrossRef API (via DOI): Most reliable for volume/pages
    - PubMed / Europe PMC (via PMID/PMCID): Reliable for biomedical papers
    - OpenAlex: Broad cross-disciplinary coverage
@@ -812,7 +825,7 @@ Validation ensures citation quality:
 
 Use automated tools:
 ```bash
-python scripts/validate_citations.py references.bib
+python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
 ```
 
 Follow workflow:

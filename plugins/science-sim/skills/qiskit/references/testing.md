@@ -16,15 +16,15 @@ Do not use QPU jobs as unit tests.
 ## Run the Bundled Smoke Test
 
 ```bash
-python scripts/check_environment.py
-python scripts/run_local_primitives.py --shots 256 --seed 43
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/check_environment.py"
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/run_local_primitives.py" --shots 256 --seed 43
 ```
 
 Machine-readable output:
 
 ```bash
-python scripts/check_environment.py --json
-python scripts/run_local_primitives.py --json
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/check_environment.py" --json
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/run_local_primitives.py" --json
 ```
 
 ## Deterministic Seeds
@@ -251,7 +251,7 @@ Fake backend names can change. Choose one present in the pinned Runtime version.
 Run examples with warnings enabled:
 
 ```bash
-python -W default scripts/run_local_primitives.py
+python -W default "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/run_local_primitives.py"
 ```
 
 For migration tests:

@@ -5,7 +5,7 @@ Use this template when dispatching an isolated code reviewer subagent.
 **Purpose:** Review completed work against requirements, 12 Fowler refactoring smells, and code quality standards with zero author-context bias.
 
 ```
-Subagent (reviewer — see plugins/core/agents/reviewer.md):
+Subagent (core:reviewer):
   description: "Two-Axis Code Reviewer"
   prompt: |
     You are a Senior Code Reviewer with expertise in software architecture,

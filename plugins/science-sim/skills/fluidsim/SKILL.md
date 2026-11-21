@@ -29,16 +29,16 @@ Computational fluid dynamics (CFD) simulation framework for Cartesian pseudospec
 
 ---
 
-## Bundled CLI Tool Suite (`scripts/`)
+## Bundled CLI Tool Suite (`scripts/`; run from your project directory)
 
 | Stage | Command | Action |
 |---|---|---|
-| **Validate Config** | `python3 scripts/solver_config_validator.py config.json` | Validates solver schema, CFL, and boundary bounds |
-| **Estimate Resources** | `python3 scripts/grid_resource_estimator.py config.json` | Computes memory footprint, FFT grid sizes, and disk rate |
-| **Generate Dry-Run** | `python3 scripts/simulation_dry_run.py config.json` | Produces vetted, executable simulation runner script |
-| **Energy & Budgets** | `python3 scripts/budget_summary.py sim_dir/` | Analyzes enstrophy, dissipation, and kinetic energy |
-| **Audit Outputs** | `python3 scripts/output_inventory.py sim_dir/` | Inventories HDF5 output files, state saves, and manifests |
-| **Restart Check** | `python3 scripts/restart_compatibility.py state.h5 config.json` | Validates mesh resolution and time compatibility for resume |
+| **Validate Config** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/solver_config_validator.py" --config config.json` | Validates solver schema, CFL, and boundary bounds |
+| **Estimate Resources** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/grid_resource_estimator.py" --config config.json` | Computes memory footprint, FFT grid sizes, and disk rate |
+| **Generate Dry-Run** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/simulation_dry_run.py" --config config.json` | Produces vetted, executable simulation runner script |
+| **Energy & Budgets** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/budget_summary.py" --path sim_dir/` | Analyzes enstrophy, dissipation, and kinetic energy |
+| **Audit Outputs** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/output_inventory.py" --path sim_dir/` | Inventories HDF5 output files, state saves, and manifests |
+| **Restart Check** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/fluidsim/scripts/restart_compatibility.py" --source state.h5 --target-config config.json` | Validates mesh resolution and time compatibility for resume |
 
 ---
 

@@ -71,8 +71,8 @@ Least busy is not necessarily best. For a production experiment, compare:
 The bundled read-only inspector summarizes one selected backend:
 
 ```bash
-python scripts/inspect_runtime.py --min-qubits 20
-python scripts/inspect_runtime.py --backend BACKEND_NAME --json
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/inspect_runtime.py" --min-qubits 20
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/inspect_runtime.py" --backend BACKEND_NAME --json
 ```
 
 ## Inspect Target Capabilities

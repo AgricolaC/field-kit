@@ -8,6 +8,8 @@ disable-model-invocation: true
 
 Systematic literature review following PRISMA 2020 methodology combined with reproducible citation extraction, BibTeX formatting, and DOI/bibliography validation.
 
+> Grafted from K-Dense scientific-agent-skills `literature-review` v1.10. Stripped: external `parallel-cli` dependency (not shipped), `scientific-schematics` mandatory figure requirement, `brand-guidelines`/`internal-comms` BYOK integrations, K-Dense attribution footer. Preserved: 7-phase methodology, PRISMA guidance, citation style references, verification tooling. Bundled scripts in `scripts/`.
+
 ---
 
 ## Invariants (apply before every review)

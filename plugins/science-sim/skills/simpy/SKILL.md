@@ -29,16 +29,16 @@ Process-based discrete-event simulation framework for queuing networks, capacity
 
 ---
 
-## Bundled CLI Tool Suite (`scripts/`)
+## Bundled CLI Tool Suite (`scripts/`; run from your project directory)
 
 | Stage | Command | Action |
 |---|---|---|
-| **Validate Config** | `python3 scripts/validate_simulation_config.py config.json` | Validates event distribution, resources, and horizon |
-| **Run Replications**| `python3 scripts/replication_runner.py --reps 50 --warmup 200` | Executes independent replications and computes 95% CIs |
-| **Queue Scenario** | `python3 scripts/bounded_queue_scenario.py --capacity 5` | Runs bounded-buffer M/M/c/k queuing model |
-| **Trace Summary** | `python3 scripts/event_trace_summary.py trace.log` | Aggregates event wait times, bottlenecks, and utilization |
-| **Resource Monitor**| `python3 scripts/resource_monitor.py trace.log` | Computes time-weighted queue length and server utilization |
-| **Template Gen** | `python3 scripts/basic_simulation_template.py -o sim.py` | Generates verified skeleton for custom discrete-event models |
+| **Validate Config** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/simpy/scripts/validate_simulation_config.py" config.json` | Validates event distribution, resources, and horizon |
+| **Run Replications**| `python3 "${CLAUDE_PLUGIN_ROOT}/skills/simpy/scripts/replication_runner.py" --config experiment.json --output intervals.json` | Executes independent replications and computes 95% CIs |
+| **Queue Scenario** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/simpy/scripts/bounded_queue_scenario.py" --config queue.json --output scenario.json` | Runs bounded-buffer M/M/c/k queuing model |
+| **Trace Summary** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/simpy/scripts/event_trace_summary.py" trace.jsonl` | Aggregates event wait times, bottlenecks, and utilization |
+| **Resource Monitor**| `python3 "${CLAUDE_PLUGIN_ROOT}/skills/simpy/scripts/resource_monitor.py" --samples resource.csv --output monitor.json` | Computes time-weighted queue length and server utilization |
+| **Template Gen** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/simpy/scripts/basic_simulation_template.py" --config queue.json --output run.json` | Runs finite-horizon queue template and emits JSON report |
 
 ---
 

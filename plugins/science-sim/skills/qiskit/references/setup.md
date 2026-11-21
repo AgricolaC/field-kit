@@ -77,9 +77,9 @@ Resolve all selected packages together in a fresh environment. Do not force-inst
 Use the bundled checker:
 
 ```bash
-python scripts/check_environment.py
-python scripts/check_environment.py --require-runtime --require-aer
-python scripts/check_environment.py --json
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/check_environment.py"
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/check_environment.py" --require-runtime --require-aer
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/check_environment.py" --json
 ```
 
 Or inspect versions directly:
@@ -97,7 +97,7 @@ for distribution in ("qiskit", "qiskit-ibm-runtime", "qiskit-aer"):
 Run the local smoke test before configuring cloud access:
 
 ```bash
-python scripts/run_local_primitives.py --shots 256 --seed 7
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/run_local_primitives.py" --shots 256 --seed 7
 ```
 
 ## IBM Quantum Platform Setup
@@ -178,8 +178,8 @@ If an API key is exposed, revoke it immediately in IBM Cloud and replace it ever
 The bundled inspector uses saved credentials, performs read-only service queries, and never submits a workload:
 
 ```bash
-python scripts/inspect_runtime.py --min-qubits 5
-python scripts/inspect_runtime.py --backend BACKEND_NAME --json
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/inspect_runtime.py" --min-qubits 5
+python "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/inspect_runtime.py" --backend BACKEND_NAME --json
 ```
 
 Equivalent minimal check:

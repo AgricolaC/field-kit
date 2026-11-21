@@ -33,9 +33,9 @@ Quantum computing SDK for building, transpiling, and executing quantum circuits 
 
 | Tool | Command | Purpose |
 |---|---|---|
-| **Environment Check** | `python3 scripts/check_environment.py` | Audits Qiskit 1.x, Aer, and IBM provider dependencies |
-| **Local Primitives Runner** | `python3 scripts/run_local_primitives.py` | Runs verification benchmarks on local statevector primitives |
-| **Runtime Inspector** | `python3 scripts/inspect_runtime.py` | Queries IBM Quantum backend availability and queue status |
+| **Environment Check** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/check_environment.py"` | Audits Qiskit 1.x, Aer, and IBM provider dependencies |
+| **Local Primitives Runner** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/run_local_primitives.py"` | Runs verification benchmarks on local statevector primitives |
+| **Runtime Inspector** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/qiskit/scripts/inspect_runtime.py"` | Queries IBM Quantum backend availability and queue status |
 
 ---
 

@@ -72,10 +72,10 @@ Literature reviews follow a structured, multi-phase workflow:
 
 3. **Export and Aggregate Results**:
    - Export results in JSON format from each database
-   - Combine all results into a single file
+   - Normalize each database export into one JSON array of records with these keys on every record: `title` (string), `authors` (one string), `year` (four-digit string, `""` if unknown), `doi` (string, `""` when the API returns null), `source` (database name), and `citations` (integer, `0` if unknown) for `--rank citations`, and combine into `combined_results.json`
    - Use `scripts/search_databases.py` for post-processing:
      ```bash
-     python search_databases.py combined_results.json \
+     python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/search_databases.py" combined_results.json \
        --deduplicate \
        --format markdown \
        --output aggregated_results.md
@@ -181,7 +181,7 @@ Literature reviews follow a structured, multi-phase workflow:
 
 1. **Verify All DOIs**:
    ```bash
-   python scripts/verify_citations.py my_literature_review.md
+   python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/verify_citations.py" my_literature_review.md
    ```
 
    This script:
@@ -205,9 +205,9 @@ Literature reviews follow a structured, multi-phase workflow:
 
 ### Phase 7: Document Generation
 
-1. **Generate PDF**:
+1. **Generate PDF** (from your project directory):
    ```bash
-   python3 scripts/generate_pdf.py my_literature_review.md my_review.pdf \
+   python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/generate_pdf.py" my_literature_review.md my_review.pdf \
      --citation-style apa
    ```
 

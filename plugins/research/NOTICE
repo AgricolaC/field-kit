@@ -7,13 +7,13 @@ helper scripts adapted from third-party open-source projects.
 MIT License — K-Dense AI `claude-scientific-skills` / `scientific-agent-skills`
 ================================================================================
 
-Source:  https://github.com/K-Dense-AI/claude-scientific-skills
+Source:  https://github.com/K-Dense-AI/scientific-agent-skills
 License: MIT — https://opensource.org/licenses/MIT
 
 Surviving grafts consolidated into workflow-staged hubs in `plugins/research/skills/`:
 
 1. `skills/literature-review/`
-   - Adapted from `literature-review` (v1.10) and folded `citation-management` (v2.2).
+   - Adapted from K-Dense scientific-agent-skills `literature-review` (v1.10) and folded `citation-management` (v2.2).
    - Modifications: stripped `parallel-cli`/`parallel-web`, `gget`, `bioservices`,
      `pyzotero`, `scientific-schematics`, and BYOK integrations; routed search to
      `research:paper-lookup`; added `argparse` CLIs and exit-code enforcement to
@@ -35,9 +35,34 @@ Surviving grafts consolidated into workflow-staged hubs in `plugins/research/ski
      and personal vault references, and unified into a single hub.
 
 4. `skills/timesfm/`
-   - Adapted from `timesfm-forecasting` (zero-shot forecasting with Google Research's
+   - Adapted from K-Dense scientific-agent-skills `timesfm-forecasting` (zero-shot forecasting with Google Research's
      TimesFM foundation model; upstream TimesFM is Apache-2.0,
      https://github.com/google-research/timesfm).
    - Modifications: fixed `forecast_csv.py` CLI flag documentation and deferred optional
      imports for stdlib `--help`, fixed broken example image link, stripped personal
      vault paths and attribution footers.
+
+================================================================================
+Apache License 2.0 — Floom `autonomous-research`
+================================================================================
+
+Portions of `skills/literature-review/scripts/verify_quotes.py` adapt the small quote-normalization and
+verbatim-substring checking mechanism from `autonomous-research/scripts/evidence.py`
+at commit `1a3380eaffadc97d6cda117533379e28d9343caf`.
+
+Copyright 2026 Floom. The upstream work is licensed under the Apache License,
+Version 2.0; the verbatim upstream license is included at
+`plugins/research/skills/literature-review/scripts/verify_quotes.LICENSE` and is
+also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+
+Source file SHA-256 at the pinned commit:
+`598b6841582578a348feed239f7f1fca6d7316cad85483f6153eba639d63b5b1`
+
+Modifications in this repository:
+
+- retained only NFKC, whitespace, quote-style, dash-style, and soft-hyphen
+  normalization plus exact substring comparison;
+- added bounded `field-kit.quote-evidence/1` manifest validation, raw source
+  SHA-256 binding, and symlink-safe local `.txt` reads;
+- added redacted JSON reporting and a local command-line interface;
+- omitted the upstream retrieval, scoring, provider, and research-pipeline code.

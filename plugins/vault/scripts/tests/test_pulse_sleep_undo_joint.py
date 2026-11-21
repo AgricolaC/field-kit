@@ -59,7 +59,24 @@ class ButtonsAndCommandsTests(Base):
             [{'text': 'Off the rails'}, {'text': 'Joint'}],
             [{'text': 'Water'}, {'text': 'Supplements'}, {'text': 'Brush'}],
             [{'text': 'Skin care'}, {'text': 'Push-ups'}, {'text': 'Squats'}],
+            [{'text': 'Ready tomorrow'}],
         ])
+
+    def test_ready_tomorrow_button_records_point_and_confirms(self):
+        reply = self.send('Ready tomorrow', ts(21, 40))
+        self.assertEqual(self.kinds(), [('ready_tomorrow', ts(21, 40))])
+        self.assertEqual(reply, f'Logged Ready tomorrow at 21:40 (waking day {DAY}).')
+
+    def test_ready_tomorrow_tap_can_be_undone(self):
+        self.send('Ready tomorrow', ts(21, 40))
+        reply = self.send('/undo', ts(21, 41))
+        self.assertEqual(self.kinds(), [])
+        self.assertIn('Undid Ready tomorrow', reply)
+
+    def test_ready_tomorrow_text_backfills_a_time(self):
+        reply = self.send('ready tomorrow 21:40', ts(22, 5))
+        self.assertEqual(self.kinds(), [('ready_tomorrow', ts(21, 40))])
+        self.assertEqual(reply, f'Logged Ready tomorrow at 21:40 (waking day {DAY}).')
 
     def test_clock_only_sleep_later_than_now_means_last_night(self):
         reply = self.send('sleep 23:50', ts(10, day=NEXT))
@@ -196,6 +213,23 @@ class TapOnlySleepTests(Base):
         points = store.snapshot(self.v)['point_events']
         self.assertEqual(day_evidence.off_pc_spans(points), [])
 
+
+
+class ReadyTomorrowSignalTests(Base):
+    def test_tap_is_a_positive_signal_for_the_next_waking_day_only(self):
+        store.point(self.v, ts(8), 'awake')
+        self.send('Ready tomorrow', ts(21, 40))
+        store.point(self.v, ts(7, 30, NEXT), 'awake')
+        packet = day_evidence.compile_evidence(self.v, DAY, NEXT, as_of=ts(9, day=NEXT))
+        self.assertEqual(packet['body'][NEXT]['ready_for_day'], {'tapped_at': '21:40', 'from_day': DAY, 'taps': 1})
+        self.assertNotIn('ready_for_day', packet['body'][DAY])
+
+    def test_no_tap_is_unknown_not_a_negative(self):
+        store.point(self.v, ts(8), 'awake')
+        store.point(self.v, ts(7, 30, NEXT), 'awake')
+        packet = day_evidence.compile_evidence(self.v, DAY, NEXT, as_of=ts(9, day=NEXT))
+        self.assertNotIn('ready_for_day', packet['body'][NEXT])
+        self.assertEqual(packet['body'][NEXT]['counts'], {})
 
 
 class CareAndCountTapTests(Base):

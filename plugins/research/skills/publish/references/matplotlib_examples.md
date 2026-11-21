@@ -2,7 +2,7 @@
 
 Verified 2026-07-23 against Matplotlib 3.11.1, Seaborn 0.13.2, Plotly 6.9.0, Kaleido 1.3.0, Pillow 12.3.0, and pypdf 6.14.2. Source IDs resolve in `sources.md`.
 
-Run examples from the skill directory with pinned direct dependencies:
+Run examples from your project directory with pinned direct dependencies:
 
 ```bash
 uv run --isolated --no-project --python 3.13 \
@@ -234,7 +234,7 @@ Then inspect:
 ```bash
 uv run --isolated --no-project --python 3.13 \
   --with "pillow==12.3.0" \
-  python scripts/image_metadata.py outputs/microscopy_panel.tiff \
+  python "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/image_metadata.py" outputs/microscopy_panel.tiff \
   --format tiff --mode RGB --min-dpi 300 --target-width-mm 85 \
   --alpha-policy forbid
 ```
@@ -328,7 +328,7 @@ Matplotlib 3.11.1 defaults PDF/PS to Type 3 and SVG text to paths. The bundled p
 ```bash
 uv run --isolated --no-project --python 3.13 \
   --with "pypdf==6.14.2" \
-  python scripts/image_metadata.py outputs/figure1.pdf
+  python "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/image_metadata.py" outputs/figure1.pdf
 ```
 
 SVG text is not an embedded font; its appearance depends on the renderer’s installed fonts. If portability matters more than editable/searchable text, use paths and retain an editable source separately.

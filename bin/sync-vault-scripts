@@ -25,7 +25,7 @@ VAULT_SCRIPTS_DIR = FIELD_KIT_ROOT / "plugins" / "vault" / "scripts"
 if str(VAULT_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(VAULT_SCRIPTS_DIR))
 
-from projection import EXPECTED_SYNC_FILES
+from projection import EXPECTED_SYNC_FILES, TELEMETRY_SYNC_FILES
 import vault_root
 
 
@@ -53,8 +53,30 @@ def check_import_closure(scripts_dir: Path) -> list[str]:
     return failures
 
 
+def needs_migration(vault_path: Path) -> bool:
+    """An owner vault (telemetry already projected, or an activity store) with no vault config.
+
+    The engine's personal defaults moved to .understory/vault_config.json. Resyncing such a
+    vault before migrating would swap the owner's cockpit for the neutral one without a word.
+    """
+    understory = vault_path / ".understory"
+    if (understory / "vault_config.json").exists():
+        return False
+    owner = (understory / "activity.sqlite").exists() or any(
+        (understory / "scripts" / rel).exists() for rel in TELEMETRY_SYNC_FILES if rel.endswith(".py"))
+    return owner
+
+
 def run_sync(vault_path: Path, write: bool = True, prune: bool = False) -> int:
     understory_scripts = vault_path / ".understory" / "scripts"
+    if write and needs_migration(vault_path):
+        migrate = VAULT_SCRIPTS_DIR / "vault_config.py"
+        print(f"Refusing to sync: {vault_path} has the telemetry engine but no .understory/vault_config.json.\n"
+              f"Migrate its defaults first, then resync:\n"
+              f"  python3 {migrate} migrate --vault {vault_path}          # dry run: shows what it writes\n"
+              f"  python3 {migrate} migrate --vault {vault_path} --write",
+              file=sys.stderr)
+        return 1
     if not understory_scripts.exists():
         if write:
             understory_scripts.mkdir(parents=True, exist_ok=True)

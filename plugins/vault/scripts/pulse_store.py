@@ -425,7 +425,7 @@ def update_note(vault, path, transform, attempts=4):
         return rewrite_note(path, transform, attempts)
 
 
-POINT_KINDS = ('awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'voice_dump', 'rest_declared')
+POINT_KINDS = ('awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'voice_dump', 'rest_declared', 'ready_tomorrow')
 # Count taps: one tap is one fixed unit (pulse_telegram HELP_TEXT); no tap is unknown, never zero.
 COUNT_KINDS = ('water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set')
 POINT_KINDS += COUNT_KINDS
