@@ -389,9 +389,10 @@ def output_claims(day, fm, voice, terms=()):
     return sources
 
 
-def contradictions(notes, spans, points, wakes, edits, reviews, offpc, horizon, as_of, voice=(), terms=()):
+def contradictions(notes, spans, points, wakes, edits, reviews, offpc, horizon, as_of, voice=(), terms=(), all_points=None):
     found = {}
     resolve = effective_category(edits)
+    sleep_points = points if all_points is None else all_points
     def add(rule, summary, sources):
         item = found.setdefault(rule,{'id':rule,'summary':summary,'sources':[]})
         for source in sources:
@@ -437,6 +438,13 @@ def contradictions(notes, spans, points, wakes, edits, reviews, offpc, horizon, 
             games = [s for s in day_spans if s['is_game'] and s['active_seconds']>0 and s['started_ts']<b and s['ended_ts']>a]
             if games:
                 add('CON_GAME_DURING_WINDOW','Active game evidence overlaps the study window (authored, or wake+12h while output is uncorroborated).',[f"activity.sqlite:heartbeat_spans:{s['id']}" for s in games]+[basis])
+        sleep_ts = operator_sleep(sleep_points, day)['sleep']
+        if sleep_ts is not None:
+            near_food = [e for e in points if e['waking_day'] == day and e['event_kind'] in store.FOOD_KINDS and sleep_ts - 3*3600 < e['event_ts'] <= sleep_ts]
+            if near_food:
+                sleep_ids = [f"activity.sqlite:point_events:{e['id']}" for e in sleep_points if e['event_kind'] == 'sleep' and e['event_ts'] == sleep_ts]
+                add('CON_FOOD_NEAR_SLEEP', 'Food tapped within 3 h before the tapped Sleep (health Axis 2).',
+                    [f"activity.sqlite:point_events:{e['id']}" for e in near_food] + sleep_ids)
     for item in horizon['deadlines']+horizon['milestones']:
         if not item['is_overdue']:
             continue
@@ -447,7 +455,7 @@ def contradictions(notes, spans, points, wakes, edits, reviews, offpc, horizon, 
             movement = movement or (event['event_kind'] == 'hard_work_start' and payload.get('pursuit_path','').startswith(folder))
         if not movement:
             add('CON_STALE_MILESTONE','Overdue milestone has no pursuit movement in this window.',[item['rel_path']])
-    order = ('CON_OUTPUT_UNCORROBORATED','CON_BUILD_BEFORE_STUDY','CON_SLOW_START','CON_GAME_DURING_WINDOW','CON_STALE_MILESTONE')
+    order = ('CON_OUTPUT_UNCORROBORATED','CON_BUILD_BEFORE_STUDY','CON_SLOW_START','CON_GAME_DURING_WINDOW','CON_STALE_MILESTONE','CON_FOOD_NEAR_SLEEP')
     return [{**found[k],'rank':i+1,'sources':found[k]['sources'][:5]} for i,k in enumerate(order) if k in found]
 
 
@@ -700,7 +708,7 @@ def compile_evidence(vault, start=None, end=None, *, mode='wake', today=None, as
               'horizon':horizon,'intent':{day:{'study-output':fm.get('study-output'),'status':fm.get('status')} for day,fm,_ in notes},
               'rationalization_matches':matches,
               'body':{day:body_day(data['point_events'],points,day) for day,_,_ in notes},
-              'contradictions':contradictions(notes,spans,points,operator_wakes(data['point_events']),edits,reviews,offpc,horizon,as_of,voice,pursuit_terms(vault)),
+              'contradictions':contradictions(notes,spans,points,operator_wakes(data['point_events']),edits,reviews,offpc,horizon,as_of,voice,pursuit_terms(vault),all_points=data['point_events']),
               'voice_issues':issues,
               'actuals':span_actuals(spans,offpc,retrieved,edits,domains),
               'generation':_weekly_generation(vault,notes) if mode == 'weekly' else None,

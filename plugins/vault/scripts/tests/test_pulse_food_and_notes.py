@@ -103,5 +103,66 @@ class FoodTapTests(Base):
         self.assertEqual(rows.index(['Meal', 'Snack']), rows.index(['Off the rails', 'Joint']) + 1)
 
 
+class FoodNearSleepTests(Base):
+    def note(self, fm='status: active\n'):
+        path = self.v / f'40_Journal/{DAY}.md'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f'---\n{fm}---\n', encoding='utf-8')
+        return path
+
+    def test_snack_within_three_hours_of_sleep_flags(self):
+        store.point(self.v, ts(8, 0), 'awake')
+        store.point(self.v, ts(1, 30, NEXT), 'snack')
+        store.point(self.v, ts(3, 0, NEXT), 'sleep')
+        store.point(self.v, ts(10, 0, NEXT), 'awake')
+        snack_id = next(p['id'] for p in self.points() if p['event_kind'] == 'snack')
+        sleep_id = next(p['id'] for p in self.points() if p['event_kind'] == 'sleep')
+        cons = day_evidence.compile_evidence(self.v, DAY, DAY, as_of=ts(11, 0, NEXT))['contradictions']
+        food = next((c for c in cons if c['id'] == 'CON_FOOD_NEAR_SLEEP'), None)
+        self.assertIsNotNone(food)
+        self.assertEqual(food['summary'], 'Food tapped within 3 h before the tapped Sleep (health Axis 2).')
+        self.assertIn(f'activity.sqlite:point_events:{snack_id}', food['sources'])
+        self.assertIn(f'activity.sqlite:point_events:{sleep_id}', food['sources'])
+
+    def test_meal_four_hours_before_sleep_is_clean(self):
+        store.point(self.v, ts(8, 0), 'awake')
+        store.point(self.v, ts(22, 0), 'meal')
+        store.point(self.v, ts(2, 30, NEXT), 'sleep')
+        store.point(self.v, ts(10, 0, NEXT), 'awake')
+        cons = day_evidence.compile_evidence(self.v, DAY, DAY, as_of=ts(11, 0, NEXT))['contradictions']
+        self.assertNotIn('CON_FOOD_NEAR_SLEEP', [c['id'] for c in cons])
+
+    def test_no_sleep_tap_no_flag(self):
+        store.point(self.v, ts(8, 0), 'awake')
+        store.point(self.v, ts(1, 30, NEXT), 'snack')
+        store.point(self.v, ts(10, 0, NEXT), 'awake')
+        cons = day_evidence.compile_evidence(self.v, DAY, DAY, as_of=ts(11, 0, NEXT))['contradictions']
+        self.assertNotIn('CON_FOOD_NEAR_SLEEP', [c['id'] for c in cons])
+
+    def test_no_food_tap_no_flag(self):
+        store.point(self.v, ts(8, 0), 'awake')
+        store.point(self.v, ts(3, 0, NEXT), 'sleep')
+        store.point(self.v, ts(10, 0, NEXT), 'awake')
+        cons = day_evidence.compile_evidence(self.v, DAY, DAY, as_of=ts(11, 0, NEXT))['contradictions']
+        self.assertNotIn('CON_FOOD_NEAR_SLEEP', [c['id'] for c in cons])
+
+    def test_food_rule_ranks_after_operator_rules(self):
+        from pulse_daemon import Sampler
+        self.note('status: active\nstudy-output: Solve\nstudy-window: {start: "09:00", end: "12:00"}\n')
+        store.point(self.v, ts(8, 0), 'awake')
+        s = Sampler(self.v)
+        s.tick(ts(10, 0), 'g', 'Game', 0, 'game', True)
+        s.tick(ts(10, 1), 'g', 'Game', 0, 'game', True)
+        s.close()
+        store.point(self.v, ts(1, 30, NEXT), 'snack')
+        store.point(self.v, ts(3, 0, NEXT), 'sleep')
+        store.point(self.v, ts(10, 0, NEXT), 'awake')
+        cons = day_evidence.compile_evidence(self.v, DAY, DAY, as_of=ts(11, 0, NEXT))['contradictions']
+        by_id = {c['id']: c for c in cons}
+        self.assertIn('CON_GAME_DURING_WINDOW', by_id)
+        self.assertIn('CON_FOOD_NEAR_SLEEP', by_id)
+        self.assertGreater(by_id['CON_FOOD_NEAR_SLEEP']['rank'], by_id['CON_GAME_DURING_WINDOW']['rank'])
+
+
 if __name__ == '__main__':
     unittest.main()
