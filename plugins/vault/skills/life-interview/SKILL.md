@@ -43,7 +43,7 @@ Night capture asks no questions. Do not summon voices from other chats.
 
 ## Turn 1: Contradiction-first opening
 
-Open with the highest-ranked **Contradiction**: its concrete evidence and the missing context that could explain it. Skip any greeting or "how are you?" preamble, voiced or plain. When `90_Meta/Voices/` exists, also deliver the opening under [references/voice-contract.md](references/voice-contract.md). Example: "{observed_build_span} preceded {first_study_evidence}. Your rule puts problems first. What happened between {wake} and {first_work}?"
+Open with the highest-ranked **Contradiction**: its concrete evidence and the missing context that could explain it. Skip any greeting or "how are you?" preamble, voiced or plain. When `90_Meta/Voices/` exists, also deliver the opening under [references/voice-contract.md](references/voice-contract.md). Example: "{observed_build_span} preceded {first_study_evidence}. Your rule puts problems first. What happened between {wake} and {first_work}?" The five Operator Manual rules rank 1–5; `CON_FOOD_NEAR_SLEEP` (food tapped within 3 h before a tapped Sleep, positive evidence only) may appear as the sixth contradiction.
 
 If no contradiction has support, state the specific evidence gap and present the draft. Do not invent a mismatch.
 
@@ -83,9 +83,9 @@ Study fields:
 - For a Retrieval plan, use the study planner. Do not forecast the whole day. `study-budget:` is a ceiling. The plan's minutes come from the median size of recent sessions, in value-first blocks of about 20 items. Berk may stop after any block.
 - Read yesterday's study numbers (reviews, items by kind, minutes) from `study_cli.py day --date D --json`. Never store a review count in a note.
 
-## Voice transcripts
+## Voice transcripts and text notes
 
-Show each unconfirmed `## Voice dump` transcript with its Waking Day and detected language. Take the owner day from Telegram `message.date`, never from the Mac's queue drain time. Invite corrections in the same pass.
+Show each unconfirmed `## Voice dump` transcript with its Waking Day and detected language. Take the owner day from Telegram `message.date`, never from the Mac's queue drain time. Invite corrections in the same pass. Read `text_notes` from the evidence packet alongside voice transcripts; typed notes need no confirmation step (there is no transcription to correct and no audio to delete).
 
 Before showing transcripts, read `voice_issues` in the evidence packet. Each entry is a dump that never reached the note:
 
