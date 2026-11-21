@@ -542,41 +542,46 @@ class Telegram:
                 except Exception as error:  # the transcript is safe in the store; do not stall the others
                     log(f"voice {mid} could not be appended to its daily note: {type(error).__name__}")
 
-    def _append(self, row):
-        """Append under `## Voice dump` only. Never touches frontmatter."""
+    def _append_entry(self, day: str, marker: str, entry: str) -> bool:
+        """Append one entry under `## Voice dump` only. Never touches frontmatter."""
         from frontmatter import parse_note_header
-        note = self.vault/'40_Journal'/f"{row['waking_day']}.md"
+        note = self.vault/'40_Journal'/f'{day}.md'
         if not note.exists():
             from day_boundary import DayBoundaryEngine
             from wake_debrief import null_scaffold_defaults
             with store.journal_lock(self.vault):
                 if not note.exists():
-                    DayBoundaryEngine.scaffold_today(vault=self.vault,target_date=row['waking_day'])
+                    DayBoundaryEngine.scaffold_today(vault=self.vault,target_date=day)
                     # The template's 08:30 wake and `false` habits are defaults, not
                     # observations; leave them unknown for the wake prefill to fill.
                     store.rewrite_note(note, null_scaffold_defaults)
-        marker = f"<!-- voice:{row['telegram_message_id']} -->"
         outcome = {}
 
         def transform(content):
-            # Frozen notes require an explicit correction; leave transcript in DB.
+            # Frozen notes require an explicit correction; leave entry in DB.
             if parse_note_header(content).frontmatter.get('status') == 'frozen':
                 outcome['frozen'] = True
                 return None
             if marker in content:
                 return None
             section = '## Voice dump'
-            stamp = dt.datetime.fromtimestamp(row['message_ts']).strftime('%H:%M')
-            entry = f"\n[{stamp} · {row['language'] or 'auto'}] {row['transcript']} {marker}\n"
+            block = f'\n{entry.strip()}\n'
             if section not in content:
                 content += '\n'+section+'\n'
             # Append inside its section, ahead of a following peer heading.
             start = content.index(section)+len(section)
             end = content.find('\n## ',start)
             end = len(content) if end == -1 else end
-            return content[:end].rstrip()+'\n'+entry+content[end:]
+            return content[:end].rstrip()+'\n'+block+content[end:]
         store.update_note(self.vault, note, transform)
-        if outcome.get('frozen'):
+        return not outcome.get('frozen')
+
+    def _append(self, row):
+        """Append under `## Voice dump` only. Never touches frontmatter."""
+        marker = f"<!-- voice:{row['telegram_message_id']} -->"
+        stamp = dt.datetime.fromtimestamp(row['message_ts']).strftime('%H:%M')
+        entry = f"[{stamp} · {row['language'] or 'auto'}] {row['transcript']} {marker}"
+        if not self._append_entry(row['waking_day'], marker, entry):
             return
         with store.writer(self.vault) as db:
             db.execute('UPDATE voice_dumps SET appended_to_note=1 WHERE id=?',(row['id'],))

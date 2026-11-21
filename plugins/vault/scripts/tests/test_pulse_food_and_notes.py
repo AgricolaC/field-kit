@@ -164,5 +164,16 @@ class FoodNearSleepTests(Base):
         self.assertGreater(by_id['CON_FOOD_NEAR_SLEEP']['rank'], by_id['CON_GAME_DURING_WINDOW']['rank'])
 
 
+class AppendEntryTests(Base):
+    def test_append_entry_frozen_returns_false_and_writes_nothing(self):
+        note = self.v / f'40_Journal/{DAY}.md'
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text('---\nstatus: frozen\n---\n\n## Voice dump\n', encoding='utf-8')
+        before = note.read_bytes()
+        result = self.bot._append_entry(DAY, '<!-- text:1 -->', '[12:00 · text] hi <!-- text:1 -->')
+        self.assertIs(result, False)
+        self.assertEqual(note.read_bytes(), before)
+
+
 if __name__ == '__main__':
     unittest.main()
