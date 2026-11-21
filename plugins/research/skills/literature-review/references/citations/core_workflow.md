@@ -124,7 +124,7 @@ curl -s --get "https://api.crossref.org/works" \
 
 **Option B — Crossref / DataCite lookup by DOI** (best when DOI is known):
 ```bash
-python3 scripts/extract_metadata.py --doi 10.XXXX/YYYY --format json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --doi 10.XXXX/YYYY --format json
 ```
 
 **Option C — OpenAlex / Europe PMC fallback** (for biomedical PMIDs, PMCIDs, or preprints):
@@ -448,10 +448,10 @@ When the user already keeps references in Zotero, treat the Zotero library as th
 
 ```bash
 # 1. Validate the exported bibliography
-python3 scripts/validate_citations.py zotero_export.bib --report zotero_validation.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" zotero_export.bib --report zotero_validation.json
 
 # 2. Normalize the export (venue style comes from the .bst at build time)
-python3 scripts/format_bibtex.py zotero_export.bib \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" zotero_export.bib \
   --output formatted_refs.bib --deduplicate
 ```
 

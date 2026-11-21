@@ -16,22 +16,22 @@ All scripts are stdlib-only (optional `numpy`/`h5py` only for `.npy`/`.npz`/`.h5
 
 ```bash
 # 1. Redacted CSV/TSV schema, types, quantiles, and null rates
-python3 scripts/tabular_profile.py data.csv --root . --output profile.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/tabular_profile.py" data.csv --root . --output profile.json
 
 # 2. Missingness mechanisms and group/entity/time split leakage audit
-python3 scripts/missingness_leakage_audit.py data.csv --root . \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/missingness_leakage_audit.py" data.csv --root . \
   --entity-column subject_id --split-column split --time-column timestamp --output leakage.json
 
 # 3. Classical vs. reliable summary and outlier/skew sensitivity on numeric columns
-python3 scripts/distribution_sensitivity.py data.csv --root . --column val --output sensitivity.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/distribution_sensitivity.py" data.csv --root . --column val --output sensitivity.json
 
 # 4. Multi-format bounded EDA dispatcher (CSV/TSV/JSON/NPY/NPZ/HDF5/FASTA/FASTQ/PNG/JPEG/TIFF)
-python3 scripts/eda_analyzer.py data.csv --root . --format markdown --output eda_report.md
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/eda_analyzer.py" data.csv --root . --format markdown --output eda_report.md
 
 # 5. Capability inspection & specialized container inspectors
-python3 scripts/capability_manifest.py list
-python3 scripts/sequence_inspector.py seqs.fasta --root . --output seq_profile.json
-python3 scripts/image_inspector.py img.tiff --root . --output img_meta.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/capability_manifest.py" list
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/sequence_inspector.py" seqs.fasta --root . --output seq_profile.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/image_inspector.py" img.tiff --root . --output img_meta.json
 ```
 
 ## Profiling Checklist Before Modeling

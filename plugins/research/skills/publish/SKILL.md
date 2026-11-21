@@ -27,35 +27,35 @@ Run any script with `--help` for full options.
 ### Venue Templates & PDF Validation
 ```bash
 # Query bundled templates and official requirement notes (--list-all lists all 9 bundled templates)
-python3 scripts/query_template.py --venue neurips --requirements
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/query_template.py" --venue neurips --requirements
 
 # Customize a bundled LaTeX template from assets/
-python3 scripts/customize_template.py --template nature_article.tex --output paper/main.tex --title "Study Title"
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/customize_template.py" --template nature_article.tex --output paper/main.tex --title "Study Title"
 
 # Audit PDF page count, embedded fonts, and metadata (presets: cvpr-2026, iclr-2026, icml-2026, neurips-2026, nih-r01, nsf-standard)
-python3 scripts/validate_format.py --file paper/main.pdf --venue neurips-2026 --check all
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/validate_format.py" --file paper/main.pdf --venue neurips-2026 --check all
 ```
 
 ### Publication Figures, Palettes & Export Verification
 ```bash
 # Audit palette WCAG contrast & grayscale separation (--list-palettes: okabe_ito, tol_bright, wong, ...)
-python3 scripts/palette_audit.py --palette okabe_ito --role graphical
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/palette_audit.py" --palette okabe_ito --role graphical
 
 # Inspect or write deterministic Matplotlib style presets (default, nature, science, cell, minimal, presentation)
-python3 scripts/style_presets.py --list
-python3 scripts/style_presets.py --write nature nature.mplstyle --palette okabe_ito
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/style_presets.py" --list
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/style_presets.py" --write nature nature.mplstyle --palette okabe_ito
 
 # Render a deterministic style preview (line, bar, heatmap, raw observations)
-python3 scripts/style_preview.py --output preview --style nature --palette okabe_ito --formats pdf,png
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/style_preview.py" --output preview --style nature --palette okabe_ito --formats pdf,png
 
 # Plan export against publisher profile snapshots & screen a local figure (--list lists publishers)
-python3 scripts/export_plan.py --publisher nature --figure-type combination --input fig1.pdf
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/export_plan.py" --publisher nature --figure-type combination --input fig1.pdf
 
 # Inspect local raster/vector metadata (DPI, mode, dimensions, alpha, byte limits)
-python3 scripts/image_metadata.py fig1.png --min-dpi 300 --target-width-mm 89
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/image_metadata.py" fig1.png --min-dpi 300 --target-width-mm 89
 
 # Run deterministic Matplotlib export smoke-test (or import helpers from figure_export.py)
-python3 scripts/figure_export.py --demo fig_smoke --style nature --formats pdf,png --dpi 300 --manifest
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/figure_export.py" --demo fig_smoke --style nature --formats pdf,png --dpi 300 --manifest
 ```
 
 ---

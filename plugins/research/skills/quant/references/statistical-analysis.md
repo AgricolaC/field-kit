@@ -25,7 +25,7 @@ Test selection, assumption checking, effect size estimation with confidence inte
 Requires optional `numpy`, `pandas`, `scipy`, `matplotlib`, `seaborn`.
 
 ```bash
-python3 scripts/assumption_checks.py data.csv --value-col score --group-col group --alpha 0.05
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/assumption_checks.py" data.csv --value-col score --group-col group --alpha 0.05
 ```
 
 ## Sub-References

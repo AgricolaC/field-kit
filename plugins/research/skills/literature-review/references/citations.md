@@ -15,9 +15,9 @@
 CrossRef is the primary source for DOIs; URLs without a DOI in the path resolve via embedded `citation_doi` meta tags. All scripts emit the same citation key for a given paper so entries deduplicate cleanly across sources.
 
 ```bash
-python3 scripts/doi_to_bibtex.py 10.1038/s41586-021-03819-2
-python3 scripts/extract_metadata.py --pmid 34265844
-python3 scripts/extract_metadata.py --input identifiers.txt --output citations.bib
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/doi_to_bibtex.py" 10.1038/s41586-021-03819-2
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --pmid 34265844
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --input identifiers.txt --output citations.bib
 ```
 
 ### 2. Metadata Enrichment
@@ -27,18 +27,18 @@ After extraction and before formatting, audit incomplete entries against publish
 Writing is opt-in: without `--output` or `--in-place`, formatted entries print to stdout. Use `--rekey` when merging records from multiple sources.
 
 ```bash
-python3 scripts/format_bibtex.py references.bib --output clean.bib --deduplicate
-python3 scripts/format_bibtex.py references.bib --output clean.bib --rekey --deduplicate --sort year
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib --output clean.bib --deduplicate
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib --output clean.bib --rekey --deduplicate --sort year
 ```
 
 ### 4. BibTeX & Manuscript Validation
 Exits non-zero on high-severity errors (missing required fields, malformed years, unresolved citations).
 
 ```bash
-python3 scripts/validate_citations.py references.bib --report report.json
-python3 scripts/validate_citations.py references.bib --venue nature
-python3 scripts/validate_citations.py references.bib --manuscript paper.tex
-python3 scripts/validate_citations.py references.bib --check-dois
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --report report.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --venue nature
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --manuscript paper.tex
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --check-dois
 ```
 
 ## API Credentials (Optional)

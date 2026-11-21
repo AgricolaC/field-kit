@@ -63,7 +63,7 @@ All CLIs are local, deterministic, and dependency-free:
 - `scripts/audit_citations.py`: Pandoc citation syntax and reference consistency checker.
 - `scripts/generate_review_scaffold.py`: Generates private Markdown review drafts.
 - `scripts/lint_review.py`: Checks channel separation, professional tone, and actionability.
-- `scripts/lint_causal_claims.py`: Lints Markdown for causal/associational claim overreach (`python3 scripts/lint_causal_claims.py draft.md`).
+- `"${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/lint_causal_claims.py"`: Lints Markdown for causal/associational claim overreach (`python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/lint_causal_claims.py" draft.md`).
 
 ---
 

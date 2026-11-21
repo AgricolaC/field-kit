@@ -33,8 +33,8 @@ Run any script with `--help` for full options.
 
 | Stage | Command | Action |
 |---|---|---|
-| **System Preflight** | `python3 scripts/check_system.py --model v2.5 --json` | Audits Python, PyTorch/JAX, CUDA/MPS memory, and model cache |
-| **Forecast CSV** | `python3 scripts/forecast_csv.py series.csv --horizon 24 --output forecast.csv` | Generates point estimates and quantile intervals (`--date-col`, `--value-cols`, `--format json`) |
+| **System Preflight** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/timesfm/scripts/check_system.py" --model v2.5 --json` | Audits Python, PyTorch/JAX, CUDA/MPS memory, and model cache |
+| **Forecast CSV** | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/timesfm/scripts/forecast_csv.py" series.csv --horizon 24 --output forecast.csv` | Generates point estimates and quantile intervals (`--date-col`, `--value-cols`, `--format json`) |
 
 ---
 
