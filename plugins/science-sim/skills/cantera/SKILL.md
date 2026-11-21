@@ -139,5 +139,5 @@ and their own checks; do not relabel this helper's result as one of them.
 ## Vault integration
 
 Downstream findings, models, literature summaries, and derived principles feed directly into the Obsidian Vault:
-- Distill structured findings and methodological insights using [`vault:ingest-deep`](../../../vault/skills/ingest/SKILL.md) into `10_Literature/` or `20_Concepts/`.
+- Distill structured findings and methodological insights using [`vault:ingest`](../../../vault/skills/ingest/SKILL.md) into `10_Literature/` or `20_Concepts/`.
 - Synthesize permanent conceptual notes and atomic models via [`vault:learn`](../../../vault/skills/learn/SKILL.md) (smart-notes lens).
