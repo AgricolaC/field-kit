@@ -36,7 +36,20 @@ The plan document (`docs/plans/<slug>.md`, see `core:writing-plans`) carries one
 - `agent` is one of implementer, reviewer, researcher, ingester, scribe ([`agents/`](../../agents/)).
 - `max` is the spawns allowed for that role (default 1); `budget.spawns` caps the whole plan.
 - Write scopes of different roles must not overlap. Two workers on the same files are one role with a higher `max`.
-- Starting shapes, not limits: **pair** (1 implementer and 1 reviewer, the default), **wide** (2 or 3 implementers with separate scopes and 1 reviewer), **research** (1 researcher and up to 3 ingesters), **ingest** (1 ingester).
+- Starting shapes, not limits: **pair** (1 implementer and 1 reviewer, the default), **wide** (2 or 3 implementers with separate scopes and 1 reviewer), **council** (2 or 3 read-only reviewers from different model families in parallel over one diff, resolved via `orchestrator_capabilities`, bounded by `budget.spawns` and per-role `max <= 2`), **research** (1 researcher and up to 3 ingesters), **ingest** (1 ingester).
+
+<!--
+# ---------------------------------------------------------------
+# VENDORED: adapted from upstream; re-derive rather than patching blindly.
+#   Source:    https://github.com/t3dotgg/tstack
+#   Path:      skills/council/SKILL.md
+#   Commit:    11e37a74d0a6868c121cd0910ab2b3bd9873b92a  (2026-11-11)
+#   Author:    Theo Browne
+#   License:   MIT
+#   Adapted:   plugins/core/skills/delegate/SKILL.md: bounded council starting shape and cross-family review protocol
+#   Deviation: Replaced unbounded 1-10 score chasing with plan-gated budget.spawns/max caps and [BLOCK]/[ADVISE] verdicts.
+# ---------------------------------------------------------------
+-->
 
 Then run `scripts/plan-file docs/plans/<slug>.md`. It validates the block with the gate's own rules, writes the gate's copy, and prints one `[plan:<slug>/<role>]` tag per role. Editing the plan later changes its hash, so the gate asks again.
 
@@ -77,6 +90,7 @@ A host rule can override this: T3 starts every new review or re-check as a new t
 
 - **Task reviewer**: fresh context for each diff, never the implementer itself.
 - **Project reviewer**: persists through its own review log and runs a blind pass over files before reading any chat.
+- **Bounded council** (high-stakes or security-sensitive diffs): spawn 2 or 3 read-only reviewers from distinct model families in parallel (`orchestrator_capabilities` + `delegate_task`, never substituting an unavailable provider silently). Check each finding against the code as results arrive, do not edit files while another reviewer still inspects the same checkout, and never loop on arbitrary numeric scores: evaluate `[BLOCK]`/`[ADVISE]` findings via `craft:code-review` Lead Judgment within the plan's `max` and `budget.spawns` cap.
 
 Authorize every reviewer to inspect surrounding code and challenge the brief, plan, or problem framing, not only diff mechanics. Either way the reviewer is a different model from the author.
 
