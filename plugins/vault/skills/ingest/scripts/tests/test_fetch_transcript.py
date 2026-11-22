@@ -403,10 +403,38 @@ class TestProbe(unittest.TestCase):
 
     def test_asr_tier_requires_both_ffmpeg_and_whisper(self):
         rendered = ft.format_probe({
-            "yt_dlp": "/x/yt-dlp", "ffmpeg": "/x/ffmpeg", "whisper": None,
+            "yt_dlp": "/x/yt-dlp", "ffmpeg": "/x/ffmpeg", "whisper": None, "mlx_whisper": False,
             "tiers": {ft.TIER_UPLOADED: True, ft.TIER_AUTOMATIC: True, ft.TIER_ASR: False},
         })
         self.assertIn("MISSING", rendered)
+
+    def test_probe_marks_asr_ready_when_mlx_whisper_is_present(self):
+        from unittest.mock import patch
+        with patch.object(ft, "which", side_effect=lambda c: f"/usr/bin/{c}" if c in {"yt-dlp", "ffmpeg"} else None), \
+             patch.object(ft, "find_whisper", return_value=None), \
+             patch.object(ft, "find_mlx_whisper", return_value=True):
+            result = ft.probe()
+        self.assertTrue(result["tiers"][ft.TIER_ASR])
+        self.assertIn("mlx-whisper", ft.format_probe(result))
+
+    def test_transcribe_uses_mlx_whisper_when_whisper_cpp_absent(self):
+        from unittest.mock import patch, MagicMock
+        fake_mlx = MagicMock()
+        fake_mlx.transcribe.return_value = {
+            "segments": [
+                {"start": 0.5, "text": "Hello from MLX."},
+                {"start": 3.0, "text": "Apple Silicon ASR."},
+            ]
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "audio16k.wav"
+            wav.write_bytes(b"RIFF")
+            with patch.object(ft, "find_whisper", return_value=None), \
+                 patch.object(ft, "find_mlx_whisper", return_value=True), \
+                 patch.dict(sys.modules, {"mlx_whisper": fake_mlx}):
+                segments = ft.transcribe(wav, None, "en", Path(tmp), model_name="base.en", allow_download=True)
+        self.assertEqual([s.text for s in segments], ["Hello from MLX.", "Apple Silicon ASR."])
+        self.assertAlmostEqual(segments[0].start, 0.5)
 
 
 class TestCliContract(unittest.TestCase):

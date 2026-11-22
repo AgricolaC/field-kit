@@ -4,6 +4,7 @@
 Consolidates multi-modal source extraction from bin.lib.extract_media
 into standardized Obsidian Staged Ingest notes in 00_Inbox/staging/ with vector indexing.
 """
+import hashlib
 import json
 import os
 import re
@@ -71,6 +72,7 @@ def stage_note_in_vault(
     technical_pdf: bool = False,
     provenance: Optional[ProvenanceMetadata] = None,
     title: Optional[str] = None,
+    force: bool = False,
     **options,
 ) -> StagedVaultNote:
     """Delegate extraction to bin.lib.extract_media, then construct and index staged VaultNote."""
@@ -93,6 +95,44 @@ def stage_note_in_vault(
     else:
         att_dir = out_dir / "attachments"
     att_dir.mkdir(parents=True, exist_ok=True)
+
+    source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
+    extraction_mode = "technical" if technical_pdf else "text"
+    target_file = out_dir / f"{source.stem}.staged.md"
+
+    if not force and target_file.is_file():
+        try:
+            existing = VaultNote.load(target_file)
+            if (
+                existing.get_property("source-sha256") == source_sha256
+                and existing.get_property("extraction-mode") == extraction_mode
+            ):
+                suffix = source.suffix.lower()
+                if suffix == ".pdf":
+                    existing_type = "pdf"
+                elif is_transcript_file(source) or suffix in [".vtt", ".srt"]:
+                    existing_type = "transcript"
+                else:
+                    existing_type = "text"
+                existing_meta = {**(existing.frontmatter or {}), "deduplicated": True}
+                existing_indexed = bool(
+                    auto_index and vroot and (
+                        (vroot / ".understory" / "vectors.sqlite").exists()
+                        or (vroot / ".understory").is_dir()
+                    )
+                )
+                return StagedVaultNote(
+                    target_path=target_file,
+                    title=str(existing.get_property("title") or source.stem),
+                    source_file=f"[[{source.name}]]",
+                    indexed=existing_indexed,
+                    source_type=existing_type,
+                    metadata=existing_meta,
+                    attachments=[],
+                    note=existing,
+                )
+        except Exception:
+            pass
 
     scratch_dir = out_dir / ".scratch_ingest"
     scratch_dir.mkdir(parents=True, exist_ok=True)
@@ -200,16 +240,17 @@ def stage_note_in_vault(
                 ])
             else:
                 img_name = Path(p.image_rel_path).name
-                body_lines.extend([
+                chunk_lines = [
                     f"## 🖼️ Page {p.page_number} [Scanned / Visual — {p.char_count} chars]",
                     "",
                     f"> [!warning] Scanned or visual page (< {threshold} chars).",
                     "",
                     f"![[ {img_name} ]]",
-                    "",
-                    "---",
-                    "",
-                ])
+                ]
+                if p.text:
+                    chunk_lines.extend(["", p.text])
+                chunk_lines.extend(["", "---", ""])
+                body_lines.extend(chunk_lines)
         meta_dict = {
             "total-pages": extraction.total_pages,
             "digital-pages": extraction.digital_pages,
@@ -218,12 +259,12 @@ def stage_note_in_vault(
             "extraction-policy": "zero-token-dual-pass",
         }
 
-    target_file = out_dir / f"{source.stem}.staged.md"
-
     full_metadata = {
         "type": "staged-ingest",
         "source-file": f"[[{source.name}]]",
         "source-path": str(source),
+        "source-sha256": source_sha256,
+        "extraction-mode": extraction_mode,
         "status": "staged",
         **meta_dict,
     }

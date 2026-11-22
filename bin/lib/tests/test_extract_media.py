@@ -169,6 +169,51 @@ class TestExtractMediaExecution(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             extract_media(Path(self.temp_dir) / "nonexistent.pdf", self.out_dir)
 
+    @patch("bin.lib.extract_media.ocr_image", return_value="Diagram label: Attention Head")
+    @patch("bin.lib.extract_media.rasterize_page")
+    @patch("bin.lib.extract_media.extract_page_text")
+    @patch("bin.lib.extract_media.get_pdf_metadata")
+    def test_extract_media_pdf_scanned_page_runs_local_ocr(self, mock_meta, mock_text, mock_raster, mock_ocr):
+        mock_meta.return_value = {"Pages": "1"}
+        mock_text.return_value = ("", 0)
+
+        def fake_raster(pdf_path, page_num, output_dir, stem, dpi=200):
+            output_dir.mkdir(parents=True, exist_ok=True)
+            img = output_dir / f"{stem}_page_{page_num}.png"
+            img.write_text("fake png bytes", encoding="utf-8")
+            return img
+
+        mock_raster.side_effect = fake_raster
+        sample_pdf = Path(self.temp_dir) / "scanned.pdf"
+        sample_pdf.write_text("%PDF-1.4 dummy", encoding="utf-8")
+
+        result = extract_media(sample_pdf, self.out_dir, char_threshold=200)
+        self.assertEqual(result.scanned_pages, 1)
+        mock_ocr.assert_called_once()
+        self.assertIn("Diagram label: Attention Head", result.pages[0].text)
+        content = result.staged_markdown_path.read_text(encoding="utf-8")
+        self.assertIn("Diagram label: Attention Head", content)
+
+    def test_ocr_image_returns_empty_for_invalid_file(self):
+        from bin.lib.extract_media import ocr_image
+        bad = Path(self.temp_dir) / "not_an_image.png"
+        bad.write_text("not really a png", encoding="utf-8")
+        self.assertEqual(ocr_image(bad), "")
+
+    def test_docling_multipage_split(self):
+        from bin.lib.extract_media import _split_docling_pages
+        fake_doc = MagicMock()
+        fake_doc.pages = {1: MagicMock(), 2: MagicMock()}
+        fake_doc.export_to_markdown.side_effect = lambda page_no=None: (
+            f"Page {page_no} content" if page_no is not None else "All content"
+        )
+        pages = _split_docling_pages(fake_doc)
+        self.assertEqual(len(pages), 2)
+        self.assertEqual(pages[0].page_number, 1)
+        self.assertEqual(pages[0].text, "Page 1 content")
+        self.assertEqual(pages[1].page_number, 2)
+        self.assertEqual(pages[1].text, "Page 2 content")
+
 
 if __name__ == "__main__":
     unittest.main()

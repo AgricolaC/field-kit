@@ -59,6 +59,87 @@ def check_python_package(name: str) -> bool:
     return importlib.util.find_spec(name) is not None
 
 
+def has_apple_vision_ocr() -> bool:
+    return sys.platform == "darwin" and check_tool("swift")
+
+
+def ocr_image(image_path: Union[str, Path]) -> str:
+    """Run zero-API local OCR on a rasterized page image (tesseract, or macOS Apple Vision)."""
+    img_path = Path(image_path)
+    if not img_path.is_file():
+        return ""
+
+    if check_tool("tesseract"):
+        try:
+            res = subprocess.run(
+                ["tesseract", str(img_path), "stdout", "--psm", "6"],
+                capture_output=True, text=True, timeout=30,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                return res.stdout.strip()
+        except Exception:
+            pass
+
+    if has_apple_vision_ocr():
+        swift_script = (
+            "import Foundation\n"
+            "import Vision\n"
+            "import AppKit\n"
+            "let path = CommandLine.arguments[1]\n"
+            "guard let img = NSImage(contentsOfFile: path),\n"
+            "      let cgImg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else {\n"
+            "    exit(0)\n"
+            "}\n"
+            "let req = VNRecognizeTextRequest()\n"
+            "req.recognitionLevel = .accurate\n"
+            "req.usesLanguageCorrection = true\n"
+            "let handler = VNImageRequestHandler(cgImage: cgImg, options: [:])\n"
+            "try handler.perform([req])\n"
+            "let lines = (req.results ?? []).compactMap { $0.topCandidates(1).first?.string }\n"
+            "if !lines.isEmpty { print(lines.joined(separator: \"\\n\")) }\n"
+        )
+        try:
+            res = subprocess.run(
+                ["swift", "-", str(img_path)],
+                input=swift_script, capture_output=True, text=True, timeout=30,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                return res.stdout.strip()
+        except Exception:
+            pass
+
+    return ""
+
+
+def _split_docling_pages(doc: Any) -> list[ExtractedPage]:
+    """Export per-page markdown from a DoclingDocument when page metadata exists."""
+    doc_pages = getattr(doc, "pages", None)
+    if isinstance(doc_pages, dict) and doc_pages:
+        extracted: list[ExtractedPage] = []
+        for page_no in sorted(doc_pages.keys()):
+            try:
+                page_md = doc.export_to_markdown(page_no=page_no) or ""
+            except TypeError:
+                page_md = ""
+            clean = page_md.strip()
+            if clean:
+                extracted.append(
+                    ExtractedPage(
+                        page_number=int(page_no),
+                        char_count=len(clean),
+                        text=clean,
+                        image_rel_path=None,
+                    )
+                )
+        if extracted:
+            return extracted
+
+    full_md = (doc.export_to_markdown() or "").strip()
+    if not full_md:
+        return []
+    return [ExtractedPage(page_number=1, char_count=len(full_md), text=full_md, image_rel_path=None)]
+
+
 def sanitize_text(text: str) -> str:
     """Strip bidi overrides, zero-width spaces, BOM, and soft hyphens while preserving syntax."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -109,6 +190,15 @@ def run_probe():
     docling_marker = "[✓]" if has_docling else "[-]"
     results["docling"] = has_docling
     print(f"{docling_marker} {'docling':12} : {docling_status:7} - High-fidelity table/code PDF extraction (pip install docling)")
+
+    has_ocr = check_tool("tesseract") or has_apple_vision_ocr()
+    ocr_backend = "tesseract" if check_tool("tesseract") else ("Apple Vision (swift)" if has_apple_vision_ocr() else "none")
+    results["ocr"] = has_ocr
+    print(f"{'[✓]' if has_ocr else '[!]'} {'ocr':12} : {'READY' if has_ocr else 'MISSING':7} - Local scanned-page OCR ({ocr_backend})")
+
+    has_mlx_whisper = check_python_package("mlx_whisper")
+    results["mlx_whisper"] = has_mlx_whisper
+    print(f"{'[✓]' if has_mlx_whisper else '[-]'} {'mlx-whisper':12} : {'READY' if has_mlx_whisper else 'OPTIONAL':7} - Apple Silicon GPU speech-to-text")
 
     return results
 
@@ -333,13 +423,17 @@ def extract_media(
                 from docling.document_converter import DocumentConverter
                 converter = DocumentConverter()
                 result = converter.convert(str(src_path))
-                raw_md = result.document.export_to_markdown()
-                if raw_md and raw_md.strip():
+                split_pages = _split_docling_pages(result.document)
+                if split_pages:
                     docling_used = True
-                    text = raw_md.strip()
-                    pages.append(ExtractedPage(page_number=1, char_count=len(text), text=text, image_rel_path=None))
-                    digital_pages = 1
-                    raw_content = text
+                    pages.extend(split_pages)
+                    digital_pages = len(split_pages)
+                    raw_content = "\n\n---\n\n".join(
+                        f"## Page {p.page_number} [Digital — {p.char_count} chars]\n"
+                        f"<!-- page: {p.page_number} | type: docling | chars: {p.char_count} -->\n\n"
+                        f"{p.text}"
+                        for p in split_pages
+                    )
             except Exception:
                 docling_used = False
 
@@ -348,6 +442,7 @@ def extract_media(
             total_pages = int(meta.get("Pages", 1))
             dpi = int(kwargs.get("dpi", 200))
             force_ocr = bool(kwargs.get("force_ocr", False))
+            run_ocr = bool(kwargs.get("ocr", True))
 
             body_chunks = []
             for page_idx in range(1, total_pages + 1):
@@ -376,11 +471,13 @@ def extract_media(
                     img_path = rasterize_page(src_path, page_idx, images_dir, stem, dpi=dpi)
                     attachments.append(img_path)
                     rel_img = f"images/{img_path.name}"
+                    ocr_text = ocr_image(img_path) if run_ocr else ""
+                    combined_page_text = "\n\n".join(part for part in (text, ocr_text) if part)
                     pages.append(
                         ExtractedPage(
                             page_number=page_idx,
                             char_count=char_count,
-                            text=text,
+                            text=combined_page_text,
                             image_rel_path=rel_img,
                         )
                     )
@@ -391,8 +488,8 @@ def extract_media(
                         f"> [!warning] Scanned or diagram page detected (< {char_threshold} characters).",
                         f"![Page {page_idx}]({rel_img})",
                     ]
-                    if text:
-                        chunk_lines.extend(["", text])
+                    if combined_page_text:
+                        chunk_lines.extend(["", combined_page_text])
                     body_chunks.append("\n".join(chunk_lines))
 
             raw_content = "\n\n---\n\n".join(body_chunks)

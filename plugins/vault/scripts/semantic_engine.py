@@ -2,8 +2,8 @@
 """
 semantic_engine.py —— Zero-API Local Vector Search Engine for Obsidian Vaults.
 
-Utilizes FastEmbed ONNX local embeddings (BAAI/bge-small-en-v1.5) and SQLite-vec
-vector indexing for sub-15ms semantic note retrieval with zero API cost.
+Utilizes FastEmbed ONNX local embeddings (nomic-ai/nomic-embed-text-v1.5-Q) and
+SQLite-vec vector indexing for local semantic note retrieval with zero API cost.
 """
 
 import hashlib
@@ -34,8 +34,11 @@ try:
 except ImportError:
     FASTEMBED_AVAILABLE = False
 
-VECTOR_DIM = 384
-DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
+VECTOR_DIM = 768
+DEFAULT_MODEL = "nomic-ai/nomic-embed-text-v1.5-Q"
+DEFAULT_THREADS = 2
+DEFAULT_BATCH_SIZE = 16
+REBUILD_CHUNK_COMMIT_SIZE = 256
 
 @dataclass
 class DocumentChunk:
@@ -76,11 +79,26 @@ from note_adapter import NoteLink, extract_wikilinks, WIKILINK_RE
 
 
 class SemanticEngine:
-    def __init__(self, db_path: str, model_name: str = DEFAULT_MODEL, init_schema: bool = True):
+    def __init__(
+        self,
+        db_path: str,
+        model_name: str = DEFAULT_MODEL,
+        init_schema: bool = True,
+        threads: int = DEFAULT_THREADS,
+        batch_size: int = DEFAULT_BATCH_SIZE,
+        providers: Optional[List[str]] = None,
+    ):
         self.db_path = str(Path(db_path).resolve())
         self.model_name = model_name
         self._model: Optional[Any] = None
         self._read_only = not init_schema
+        self.threads = max(1, int(threads))
+        self.batch_size = max(1, int(batch_size))
+        if providers is not None:
+            self.providers: Optional[List[str]] = list(providers)
+        else:
+            env_prov = os.environ.get("VAULT_EMBED_PROVIDERS", "").strip()
+            self.providers = [p.strip() for p in env_prov.split(",") if p.strip()] if env_prov else ["CPUExecutionProvider"]
         if init_schema:
             os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
             self._init_db()
@@ -98,8 +116,18 @@ class SemanticEngine:
         if self._model is None:
             if not FASTEMBED_AVAILABLE:
                 raise RuntimeError("fastembed package is required. Install package via package manager (e.g. uv add fastembed)")
-            self._model = TextEmbedding(model_name=self.model_name, local_files_only=self._read_only)
+            kwargs: Dict[str, Any] = {
+                "model_name": self.model_name,
+                "local_files_only": self._read_only,
+                "threads": self.threads,
+            }
+            if self.providers:
+                kwargs["providers"] = self.providers
+            self._model = TextEmbedding(**kwargs)
         return self._model
+
+    def _uses_nomic_prefixes(self) -> bool:
+        return "nomic-embed" in self.model_name.lower()
 
     @contextmanager
     def _get_connection(self):
@@ -154,6 +182,13 @@ class SemanticEngine:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_links_target ON note_links(target_stem)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_links_source ON note_links(source_path)")
 
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS store_meta (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )
+            """)
+
             if SQLITE_VEC_AVAILABLE:
                 try:
                     conn.execute(f"""
@@ -164,22 +199,113 @@ class SemanticEngine:
                     """)
                 except Exception:
                     pass
+
+            # Only stamp store_meta on a fresh/empty chunks table so pre-existing
+            # stores built with another model/dim are detected and rebuilt on index_vault.
+            if conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] == 0:
+                conn.execute("INSERT OR IGNORE INTO store_meta (key, value) VALUES ('model_name', ?)", (self.model_name,))
+                conn.execute("INSERT OR IGNORE INTO store_meta (key, value) VALUES ('vector_dim', ?)", (str(VECTOR_DIM),))
             conn.commit()
 
     @staticmethod
     def _hash_text(text: str) -> str:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
-    def chunk_markdown(self, rel_path: str, content: str) -> List[DocumentChunk]:
+    def _contextualize_chunk(self, chunk: DocumentChunk) -> str:
+        """Prepend document stem and section breadcrumb for higher-precision embeddings."""
+        title = Path(chunk.doc_path).stem
+        body = f"Document: {title}\nSection: {chunk.header_path}\n\n{chunk.text}"
+        if self._uses_nomic_prefixes():
+            return f"search_document: {body}"
+        return body
+
+    def _embed_chunks_sorted(self, chunks: List[DocumentChunk]) -> List[Any]:
+        """Embed chunks sorted by text length to minimize padding waste, restoring original order."""
+        if not chunks:
+            return []
+        model = self._get_model()
+        indexed = sorted(
+            ((idx, self._contextualize_chunk(c)) for idx, c in enumerate(chunks)),
+            key=lambda item: len(item[1]),
+        )
+        sorted_texts = [text for _, text in indexed]
+        sorted_embs = list(model.embed(sorted_texts, batch_size=self.batch_size))
+        if len(sorted_embs) != len(chunks):
+            raise ValueError('Incomplete embedding batch; index unchanged')
+        ordered: List[Any] = [None] * len(chunks)
+        for (orig_idx, _), emb in zip(indexed, sorted_embs):
+            ordered[orig_idx] = emb
+        return ordered
+
+    @staticmethod
+    def _split_section_lines(
+        section_lines: List[Tuple[int, str]],
+        max_chunk_chars: int,
+        overlap_lines: int,
+    ) -> List[Tuple[int, int, str]]:
+        """Split a section into line-aligned chunks bounded by max_chunk_chars."""
+        non_empty_indices = [idx for idx, (_, line) in enumerate(section_lines) if line.strip()]
+        if not non_empty_indices:
+            return []
+        trimmed = section_lines[non_empty_indices[0] : non_empty_indices[-1] + 1]
+        full_text = "\n".join(line for _, line in trimmed).strip()
+        if max_chunk_chars <= 0 or len(full_text) <= max_chunk_chars:
+            return [(trimmed[0][0], trimmed[-1][0], full_text)]
+
+        windows: List[Tuple[int, int, str]] = []
+        n = len(trimmed)
+        i = 0
+        while i < n:
+            j = i
+            cur_len = 0
+            while j < n:
+                line_len = len(trimmed[j][1])
+                added = line_len if j == i else line_len + 1
+                if j > i and cur_len + added > max_chunk_chars:
+                    break
+                cur_len += added
+                j += 1
+
+            win = trimmed[i:j]
+            win_non_empty = [idx for idx, (_, line) in enumerate(win) if line.strip()]
+            if win_non_empty:
+                sub = win[win_non_empty[0] : win_non_empty[-1] + 1]
+                windows.append((sub[0][0], sub[-1][0], "\n".join(l for _, l in sub).strip()))
+
+            if j >= n:
+                break
+
+            overlap = max(0, min(overlap_lines, j - i - 1))
+            overlap_chars = 0
+            actual_overlap = 0
+            for k in range(1, overlap + 1):
+                candidate_len = len(trimmed[j - k][1]) + 1
+                if overlap_chars + candidate_len > max(120, max_chunk_chars // 3):
+                    break
+                overlap_chars += candidate_len
+                actual_overlap = k
+            next_i = j - actual_overlap
+            i = next_i if next_i > i else j
+
+        return windows
+
+    def chunk_markdown(
+        self,
+        rel_path: str,
+        content: str,
+        max_chunk_chars: int = 1600,
+        overlap_lines: int = 2,
+    ) -> List[DocumentChunk]:
         """
         Splits markdown document into semantic sections delimited by headers,
+        bounded by max_chunk_chars with line-aligned overlap and exact disk spans,
         accurately skipping YAML frontmatter.
         """
         lines = content.replace("\r\n", "\n").removesuffix("\n").split("\n")
         chunks: List[DocumentChunk] = []
         current_headers: List[str] = []
-        current_chunk_lines: List[str] = []
-        
+        current_chunk_lines: List[Tuple[int, str]] = []
+
         doc_hash = self._hash_text(content)
         chunk_idx = 0
 
@@ -191,7 +317,26 @@ class SemanticEngine:
                     start_idx = i + 1
                     break
 
-        chunk_start_line = start_idx + 1
+        def emit_section() -> None:
+            nonlocal chunk_idx, current_chunk_lines
+            if not current_chunk_lines:
+                return
+            h_path = " > ".join(current_headers) if current_headers else "Root"
+            for l_start, l_end, chunk_text in self._split_section_lines(
+                current_chunk_lines, max_chunk_chars, overlap_lines
+            ):
+                if chunk_text:
+                    chunks.append(DocumentChunk(
+                        doc_path=rel_path,
+                        chunk_id=f"{rel_path}#{chunk_idx}",
+                        text=chunk_text,
+                        header_path=h_path,
+                        content_hash=doc_hash,
+                        line_start=l_start,
+                        line_end=l_end,
+                    ))
+                    chunk_idx += 1
+            current_chunk_lines = []
 
         fence_marker = None
         for line_num, line in enumerate(lines[start_idx:], start=start_idx + 1):
@@ -202,70 +347,171 @@ class SemanticEngine:
                     fence_marker = marker
                 elif marker[0] == fence_marker[0] and len(marker) >= len(fence_marker) and not line[fence.end():].strip():
                     fence_marker = None
-                current_chunk_lines.append(line)
+                current_chunk_lines.append((line_num, line))
                 continue
             header_match = re.match(r"^(#{1,6})\s+(.*)$", line) if fence_marker is None else None
             if header_match:
+                emit_section()
                 level = len(header_match.group(1))
                 title = header_match.group(2).strip()
-
-                if current_chunk_lines:
-                    chunk_text = "\n".join(current_chunk_lines).strip()
-                    if chunk_text:
-                        h_path = " > ".join(current_headers) if current_headers else "Root"
-                        cid = f"{rel_path}#{chunk_idx}"
-                        chunks.append(DocumentChunk(
-                            doc_path=rel_path,
-                            chunk_id=cid,
-                            text=chunk_text,
-                            header_path=h_path,
-                            content_hash=doc_hash,
-                            line_start=chunk_start_line,
-                            line_end=line_num - 1
-                        ))
-                        chunk_idx += 1
-                    current_chunk_lines = []
-
-                # Adjust header hierarchy stack
                 while len(current_headers) >= level:
                     current_headers.pop()
                 current_headers.append(title)
-                chunk_start_line = line_num
             else:
-                current_chunk_lines.append(line)
+                current_chunk_lines.append((line_num, line))
 
-        # Flush final chunk
-        if current_chunk_lines:
-            chunk_text = "\n".join(current_chunk_lines).strip()
-            if chunk_text:
-                h_path = " > ".join(current_headers) if current_headers else "Root"
-                cid = f"{rel_path}#{chunk_idx}"
-                chunks.append(DocumentChunk(
-                    doc_path=rel_path,
-                    chunk_id=cid,
-                    text=chunk_text,
-                    header_path=h_path,
-                    content_hash=doc_hash,
-                    line_start=chunk_start_line,
-                    line_end=len(lines)
-                ))
+        emit_section()
 
-        # If document had no sections, store entire body
         if not chunks and content.strip():
-            body_lines = lines[start_idx:]
-            body_text = "\n".join(body_lines).strip()
-            if body_text:
+            body_lines = [(i + 1, line) for i, line in enumerate(lines[start_idx:], start=start_idx)]
+            for l_start, l_end, chunk_text in self._split_section_lines(
+                body_lines, max_chunk_chars, overlap_lines
+            ):
                 chunks.append(DocumentChunk(
                     doc_path=rel_path,
-                    chunk_id=f"{rel_path}#0",
-                    text=body_text,
+                    chunk_id=f"{rel_path}#{chunk_idx}",
+                    text=chunk_text,
                     header_path="Root",
                     content_hash=doc_hash,
-                    line_start=start_idx + 1,
-                    line_end=len(lines)
+                    line_start=l_start,
+                    line_end=l_end,
                 ))
+                chunk_idx += 1
 
         return chunks
+
+    def _schema_mismatch(self, conn: sqlite3.Connection) -> bool:
+        """Detect model or vector dimension drift in an existing store."""
+        try:
+            meta = dict(conn.execute("SELECT key, value FROM store_meta").fetchall())
+        except sqlite3.OperationalError:
+            meta = {}
+        if meta:
+            if meta.get("model_name") != self.model_name or meta.get("vector_dim") != str(VECTOR_DIM):
+                return True
+        elif conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] > 0:
+            # Legacy store predating store_meta
+            return True
+
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE name='vec_chunks'"
+        ).fetchone()
+        if row and row[0]:
+            dim_match = re.search(r"float\[(\d+)\]", row[0])
+            if dim_match and int(dim_match.group(1)) != VECTOR_DIM:
+                return True
+
+        blob_row = conn.execute(
+            "SELECT length(vector_blob) FROM chunks WHERE vector_blob IS NOT NULL LIMIT 1"
+        ).fetchone()
+        if blob_row and blob_row[0] != VECTOR_DIM * 4:
+            return True
+        return False
+
+    def _rebuild_staged(self, root: Path) -> Dict[str, int]:
+        """Stage a full vault rebuild in batches into a temp DB before atomic swap."""
+        ignored_dirs = {".obsidian", ".understory", ".vault-operator", ".agents", ".claude", ".git", "node_modules"}
+        summary = {"indexed_files": 0, "skipped_files": 0, "total_chunks": 0, "pruned_tombstones": 0}
+        all_chunks: List[DocumentChunk] = []
+        all_links: List[NoteLink] = []
+
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = sorted(d for d in dirnames if d not in ignored_dirs and not d.startswith("."))
+            for f in sorted(filenames):
+                if not f.endswith(".md"):
+                    continue
+                abs_file = Path(dirpath) / f
+                if not abs_file.resolve().is_relative_to(root):
+                    continue
+                rel_file = str(abs_file.relative_to(root))
+                try:
+                    content = abs_file.read_bytes().decode("utf-8")
+                except Exception:
+                    continue
+                all_chunks.extend(self.chunk_markdown(rel_file, content))
+                all_links.extend(extract_wikilinks(content, rel_file))
+                summary["indexed_files"] += 1
+
+        staging_path = Path(f"{self.db_path}.staging.sqlite")
+        for suffix in ("", "-wal", "-shm"):
+            Path(f"{staging_path}{suffix}").unlink(missing_ok=True)
+
+        try:
+            staging_engine = SemanticEngine(
+                db_path=str(staging_path),
+                model_name=self.model_name,
+                init_schema=True,
+                threads=self.threads,
+                batch_size=self.batch_size,
+                providers=self.providers,
+            )
+            if all_chunks:
+                staging_engine._model = self._get_model()
+            now = int(time.time())
+
+            with staging_engine._get_connection() as sconn:
+                if all_links:
+                    for link in all_links:
+                        sconn.execute("""
+                            INSERT OR REPLACE INTO note_links
+                            (source_path, target_stem, raw_link, line_num, updated_at)
+                            VALUES (?, ?, ?, ?, ?)
+                        """, (link.source_path, link.target_stem, link.raw_link, link.line_num, now))
+                    sconn.commit()
+
+                for start in range(0, len(all_chunks), REBUILD_CHUNK_COMMIT_SIZE):
+                    batch_chunks = all_chunks[start : start + REBUILD_CHUNK_COMMIT_SIZE]
+                    batch_embs = staging_engine._embed_chunks_sorted(batch_chunks)
+                    for chunk, emb in zip(batch_chunks, batch_embs):
+                        emb_arr = np.array(emb, dtype=np.float32)
+                        norm = np.linalg.norm(emb_arr)
+                        if norm > 0:
+                            emb_arr = emb_arr / norm
+                        sconn.execute("""
+                            INSERT OR REPLACE INTO chunks
+                            (chunk_id, doc_path, header_path, content_hash, text, line_start, line_end, vector_blob, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """, (
+                            chunk.chunk_id,
+                            chunk.doc_path,
+                            chunk.header_path,
+                            chunk.content_hash,
+                            chunk.text,
+                            chunk.line_start,
+                            chunk.line_end,
+                            emb_arr.tobytes(),
+                            now,
+                        ))
+                        if SQLITE_VEC_AVAILABLE:
+                            try:
+                                sconn.execute("DELETE FROM vec_chunks WHERE chunk_id = ?", (chunk.chunk_id,))
+                                sconn.execute(
+                                    "INSERT INTO vec_chunks (chunk_id, embedding) VALUES (?, ?)",
+                                    (chunk.chunk_id, emb_arr),
+                                )
+                            except Exception:
+                                pass
+                    sconn.commit()
+
+                sconn.execute("CREATE TABLE IF NOT EXISTS store_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                sconn.execute("INSERT OR REPLACE INTO store_meta (key, value) VALUES ('model_name', ?)", (self.model_name,))
+                sconn.execute("INSERT OR REPLACE INTO store_meta (key, value) VALUES ('vector_dim', ?)", (str(VECTOR_DIM),))
+                sconn.commit()
+                summary["total_chunks"] = sconn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+                summary["total_links"] = sconn.execute("SELECT COUNT(*) FROM note_links").fetchone()[0]
+                sconn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+            self._model = staging_engine._model
+            for suffix in ("-wal", "-shm"):
+                Path(f"{self.db_path}{suffix}").unlink(missing_ok=True)
+            os.replace(str(staging_path), self.db_path)
+            for suffix in ("-wal", "-shm"):
+                Path(f"{staging_path}{suffix}").unlink(missing_ok=True)
+            return summary
+        except Exception:
+            for suffix in ("", "-wal", "-shm"):
+                Path(f"{staging_path}{suffix}").unlink(missing_ok=True)
+            raise
 
     def index_vault(self, vault_root: str, incremental: bool = True) -> Dict[str, int]:
         root = Path(vault_root).resolve()
@@ -274,7 +520,16 @@ class SemanticEngine:
         ignored_dirs = {".obsidian", ".understory", ".vault-operator", ".agents", ".claude", ".git", "node_modules"}
 
         with self._get_connection() as conn:
-            existing_hashes = dict(conn.execute("SELECT doc_path, content_hash FROM chunks GROUP BY doc_path").fetchall())
+            rebuild_needed = self._schema_mismatch(conn)
+            effective_incremental = incremental and not rebuild_needed
+            if not effective_incremental:
+                conn.close()
+                return self._rebuild_staged(root)
+            existing_hashes = (
+                dict(conn.execute("SELECT doc_path, content_hash FROM chunks GROUP BY doc_path").fetchall())
+                if effective_incremental
+                else {}
+            )
 
             all_new_chunks: List[DocumentChunk] = []
             all_new_links: List[NoteLink] = []
@@ -298,7 +553,7 @@ class SemanticEngine:
 
                         cur_hash = self._hash_text(content)
 
-                        if incremental and existing_hashes.get(rel_file) == cur_hash:
+                        if effective_incremental and existing_hashes.get(rel_file) == cur_hash:
                             summary["skipped_files"] += 1
                             continue
 
@@ -312,11 +567,23 @@ class SemanticEngine:
             # Pre-compute embeddings before touching DB so embedding failure leaves existing index intact
             computed_embeddings = []
             if all_new_chunks:
-                model = self._get_model()
-                texts = [c.text for c in all_new_chunks]
-                computed_embeddings = list(model.embed(texts, batch_size=64))
-                if len(computed_embeddings) != len(all_new_chunks):
-                    raise ValueError('Incomplete embedding batch; index unchanged')
+                computed_embeddings = self._embed_chunks_sorted(all_new_chunks)
+
+            if rebuild_needed:
+                conn.execute("DELETE FROM chunks")
+                conn.execute("DELETE FROM note_links")
+                if SQLITE_VEC_AVAILABLE:
+                    try:
+                        conn.execute("DROP TABLE IF EXISTS vec_chunks")
+                        conn.execute(f"""
+                            CREATE VIRTUAL TABLE vec_chunks USING vec0(
+                                chunk_id text primary key,
+                                embedding float[{VECTOR_DIM}] distance_metric=cosine
+                            )
+                        """)
+                    except Exception:
+                        pass
+                files_to_remove.clear()
 
             if files_to_remove:
                 for rf in files_to_remove:
@@ -409,6 +676,9 @@ class SemanticEngine:
                     conn.execute('DELETE FROM vec_chunks WHERE chunk_id = ?', (chunk_id,))
                 summary['pruned_orphan_vectors'] = len(orphan_ids)
 
+            conn.execute("CREATE TABLE IF NOT EXISTS store_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            conn.execute("INSERT OR REPLACE INTO store_meta (key, value) VALUES ('model_name', ?)", (self.model_name,))
+            conn.execute("INSERT OR REPLACE INTO store_meta (key, value) VALUES ('vector_dim', ?)", (str(VECTOR_DIM),))
             conn.commit()
             summary["total_chunks"] = conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
             summary["total_links"] = conn.execute("SELECT COUNT(*) FROM note_links").fetchone()[0]
@@ -440,11 +710,7 @@ class SemanticEngine:
         # Pre-compute embeddings before opening DB connection so embedding failure leaves existing index intact
         computed_embeddings = []
         if chunks:
-            model = self._get_model()
-            texts = [c.text for c in chunks]
-            computed_embeddings = list(model.embed(texts, batch_size=64))
-            if len(computed_embeddings) != len(chunks):
-                raise ValueError('Incomplete embedding batch; index unchanged')
+            computed_embeddings = self._embed_chunks_sorted(chunks)
 
         now = int(time.time())
         with self._get_connection() as conn:
@@ -567,7 +833,8 @@ class SemanticEngine:
             return []
 
         model = self._get_model()
-        query_emb = list(model.embed([query_str]))[0]
+        embed_query = f"search_query: {query_str}" if self._uses_nomic_prefixes() else query_str
+        query_emb = list(model.embed([embed_query]))[0]
         q_arr = np.array(query_emb, dtype=np.float32)
         q_norm = np.linalg.norm(q_arr)
         if q_norm > 0:

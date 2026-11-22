@@ -182,6 +182,136 @@ Section 2 text.
 
         self.assertEqual(chunks_after, initial_chunks, "Old chunks should remain intact after embedding failure")
 
+    def test_chunk_markdown_splits_oversized_sections_with_exact_disk_spans(self):
+        from retrieval import validate_source_excerpt, Outcome
+        lines = ["# Long Concept", ""]
+        for i in range(1, 31):
+            lines.append(f"Line {i:02d}: " + ("token " * 18).strip())
+        content = "\n".join(lines) + "\n"
+        note_path = self.vault_dir / "long_note.md"
+        note_path.write_text(content, encoding="utf-8")
+
+        chunks = self.engine.chunk_markdown("long_note.md", content, max_chunk_chars=600, overlap_lines=2)
+        self.assertGreater(len(chunks), 2)
+        for ch in chunks:
+            self.assertLessEqual(len(ch.text), 600)
+            self.assertEqual(ch.header_path, "Long Concept")
+            outcome, _, validated, _, _, _ = validate_source_excerpt(
+                vault_root=self.vault_dir,
+                rel_path="long_note.md",
+                expected_hash=ch.content_hash,
+                line_start=ch.line_start,
+                line_end=ch.line_end,
+                expected_excerpt=ch.text,
+            )
+            self.assertEqual(outcome, Outcome.OK)
+            self.assertEqual(validated, ch.text)
+
+    def test_index_embeds_contextualized_text_while_storing_exact_chunk_text(self):
+        from unittest.mock import patch, MagicMock
+        import numpy as np
+        from semantic_engine import VECTOR_DIM
+        captured_inputs = []
+
+        def fake_embed(texts, **kwargs):
+            captured_inputs.extend(texts)
+            return [np.ones(VECTOR_DIM, dtype=np.float32) for _ in texts]
+
+        mock_model = MagicMock()
+        mock_model.embed.side_effect = fake_embed
+        with patch.object(self.engine, "_get_model", return_value=mock_model):
+            self.engine.index_vault(vault_root=str(self.vault_dir))
+
+        self.assertGreater(len(captured_inputs), 0)
+        self.assertTrue(any("Document: backpropagation" in t and "Section: Backpropagation and Gradient Descent" in t for t in captured_inputs))
+
+    def test_default_model_is_quantized_nomic_and_thermal_caps_configured(self):
+        from semantic_engine import DEFAULT_MODEL, VECTOR_DIM, DEFAULT_THREADS, DEFAULT_BATCH_SIZE
+        self.assertEqual(DEFAULT_MODEL, "nomic-ai/nomic-embed-text-v1.5-Q")
+        self.assertEqual(VECTOR_DIM, 768)
+        self.assertEqual(DEFAULT_THREADS, 2)
+        self.assertEqual(DEFAULT_BATCH_SIZE, 16)
+        self.assertEqual(self.engine.threads, 2)
+        self.assertEqual(self.engine.batch_size, 16)
+
+    def test_nomic_prefixes_and_length_sorted_batching_preserve_order(self):
+        from unittest.mock import patch, MagicMock
+        import numpy as np
+        from semantic_engine import VECTOR_DIM
+
+        (self.vault_dir / "short.md").write_text("# S\nHi.\n", encoding="utf-8")
+        (self.vault_dir / "long.md").write_text("# Long Title\n" + ("word " * 120) + "\n", encoding="utf-8")
+
+        embedded_batches = []
+        def fake_embed(texts, **kwargs):
+            embedded_batches.append((list(texts), kwargs.get("batch_size")))
+            return [np.full(VECTOR_DIM, float(len(t)), dtype=np.float32) for t in texts]
+
+        mock_model = MagicMock()
+        mock_model.embed.side_effect = fake_embed
+        with patch.object(self.engine, "_get_model", return_value=mock_model):
+            self.engine.index_vault(vault_root=str(self.vault_dir))
+
+        all_texts = [t for batch, _ in embedded_batches for t in batch]
+        self.assertTrue(all(t.startswith("search_document: ") for t in all_texts))
+        # Verify batch_size passed is capped at self.engine.batch_size
+        self.assertTrue(all(bs == self.engine.batch_size for _, bs in embedded_batches))
+        # Verify texts were sorted ascending by length before embedding
+        lengths = [len(t) for t in all_texts]
+        self.assertEqual(lengths, sorted(lengths))
+
+        # Verify query prefix in search()
+        query_texts = []
+        def fake_query_embed(texts, **kwargs):
+            query_texts.extend(texts)
+            return [np.ones(VECTOR_DIM, dtype=np.float32)]
+        mock_model.embed.side_effect = fake_query_embed
+        with patch.object(self.engine, "_get_model", return_value=mock_model):
+            self.engine.search("gradient descent", top_k=1)
+        self.assertEqual(query_texts, ["search_query: gradient descent"])
+
+    def test_staged_rebuild_preserves_original_db_on_failure(self):
+        from unittest.mock import patch, MagicMock
+        import sqlite3
+        self.engine.index_vault(vault_root=str(self.vault_dir))
+        with sqlite3.connect(str(self.db_path)) as conn:
+            before_count = conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+            conn.execute("INSERT OR REPLACE INTO store_meta VALUES ('model_name', 'BAAI/bge-small-en-v1.5')")
+            conn.execute("INSERT OR REPLACE INTO store_meta VALUES ('vector_dim', '384')")
+            conn.commit()
+
+        failing_model = MagicMock()
+        failing_model.embed.side_effect = RuntimeError("Mid-rebuild failure")
+        with patch.object(self.engine, "_get_model", return_value=failing_model):
+            with self.assertRaises(RuntimeError):
+                self.engine.index_vault(vault_root=str(self.vault_dir), incremental=True)
+
+        with sqlite3.connect(str(self.db_path)) as conn:
+            after_count = conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+        self.assertEqual(after_count, before_count)
+        self.assertFalse(Path(f"{self.db_path}.staging.sqlite").exists())
+
+    def test_index_vault_rebuilds_when_model_or_dimension_changes(self):
+        import sqlite3
+        from semantic_engine import DEFAULT_MODEL, VECTOR_DIM
+        self.engine.index_vault(vault_root=str(self.vault_dir))
+        # Simulate an older store_meta with bge-small-en-v1.5 / dim=384
+        with sqlite3.connect(str(self.db_path)) as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS store_meta (key TEXT PRIMARY KEY, value TEXT)")
+            conn.execute("INSERT OR REPLACE INTO store_meta VALUES ('model_name', 'BAAI/bge-small-en-v1.5')")
+            conn.execute("INSERT OR REPLACE INTO store_meta VALUES ('vector_dim', '384')")
+            conn.commit()
+
+        summary = self.engine.index_vault(vault_root=str(self.vault_dir), incremental=True)
+        self.assertEqual(summary["indexed_files"], 2)
+        self.assertEqual(summary["skipped_files"], 0)
+        with sqlite3.connect(str(self.db_path)) as conn:
+            meta = dict(conn.execute("SELECT key, value FROM store_meta").fetchall())
+            blob = conn.execute("SELECT vector_blob FROM chunks LIMIT 1").fetchone()[0]
+        self.assertEqual(meta["model_name"], DEFAULT_MODEL)
+        self.assertEqual(int(meta["vector_dim"]), VECTOR_DIM)
+        self.assertEqual(len(blob), VECTOR_DIM * 4)
+
 
 if __name__ == "__main__":
     unittest.main()

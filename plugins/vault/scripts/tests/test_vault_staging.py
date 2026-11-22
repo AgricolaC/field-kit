@@ -233,6 +233,29 @@ class TestVaultStaging(unittest.TestCase):
         self.assertGreater(len(search_data["hits"]), 0)
         self.assertIn("information_theory.staged.md", search_data["hits"][0]["doc_path"])
 
+    def test_stage_note_deduplicates_unchanged_source_unless_forced(self):
+        txt_file = Path(self.test_dir) / "dedup_source.md"
+        txt_file.write_text("# Dedup Title\n\nStable content.\n", encoding="utf-8")
+
+        first = stage_note_in_vault(source_path=txt_file, vault_root=self.vault_path, auto_index=True)
+        self.assertFalse(first.metadata.get("deduplicated", False))
+        self.assertIn("source-sha256", first.metadata)
+
+        with patch("vault_staging.extract_media") as mock_extract:
+            second = stage_note_in_vault(source_path=txt_file, vault_root=self.vault_path, auto_index=True)
+            mock_extract.assert_not_called()
+        self.assertTrue(second.metadata.get("deduplicated", False))
+
+        # Force re-extraction bypasses dedup
+        third = stage_note_in_vault(source_path=txt_file, vault_root=self.vault_path, auto_index=True, force=True)
+        self.assertFalse(third.metadata.get("deduplicated", False))
+
+    def test_cli_ingest_exposes_mode_and_force_flags(self):
+        from vault_cli import build_parser
+        args = build_parser().parse_args(["ingest", "/tmp/paper.pdf", "--mode", "technical", "--force"])
+        self.assertEqual(args.mode, "technical")
+        self.assertTrue(args.force)
+
 
 if __name__ == "__main__":
     unittest.main()

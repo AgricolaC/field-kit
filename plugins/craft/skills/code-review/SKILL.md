@@ -84,8 +84,11 @@ When receiving `[BLOCK]` / `[ADVISE]` findings from a reviewer, the lead enginee
 2. **Verify Against Codebase Reality**:
    - Audit whether the reviewer's suggestion is technically sound for this repository or breaks backward compatibility.
    - External/subagent feedback: be skeptical, verify with tests before modifying code.
-3. **Enforce YAGNI**:
-   - If reviewer suggests "implementing properly" an uncalled function/feature, check usage. If uncalled $\to$ reject with YAGNI citation under `[DISMISSED]`.
+3. **Enforce YAGNI & Minimal Diffs**:
+   - If a reviewer suggests "implementing properly" an uncalled function or feature, check usage. If uncalled $\to$ reject with YAGNI citation under `[DISMISSED]`.
+   - Fix the case that happened, not speculative edge cases. Prefer deleting or narrowing code over adding locks, caches, helper wrappers, or options.
+   - Run `git diff --shortstat <base>` after each remediation pass. If review fixes grew the diff noticeably, cut unneeded additions before requesting re-review.
+   - Cap remediation at 2 rounds per diff (per `core:delegate`); if a finding stays disputed after two replies, present both sides in 2 to 3 lines each and let the user decide.
 4. **Handling Unclear Feedback**:
    - If any finding is ambiguous: STOP, do not implement partial fixes. Ask for clarification first.
 5. **Implementation Order**:
@@ -93,6 +96,19 @@ When receiving `[BLOCK]` / `[ADVISE]` findings from a reviewer, the lead enginee
    - Step 2: Implement simple verified fixes (typos, naming, import cleanup).
    - Step 3: Implement architectural refactorings one-by-one with TDD verification.
    - Step 4: Run full verification suite before concluding.
+
+<!--
+# ---------------------------------------------------------------
+# VENDORED: Adapted from `t3dotgg/tstack`; re-derive rather than patching blindly.
+#   Source:    https://github.com/t3dotgg/tstack
+#   Path:      skills/sol-loop/SKILL.md
+#   Commit:    11e37a74d0a6868c121cd0910ab2b3bd9873b92a  (2026-11-11)
+#   Author:    Theo Browne
+#   License:   MIT
+#   Adapted:   plugins/craft/skills/code-review/SKILL.md: Phase 3 anti-diff-bloat shortstat check, minimal-fix preference, and 2-reply dispute stop per item
+#   Deviation: 18 lines: integrated into Two-Axis Lead Judgment triage with field-kit's existing 2-round diff cap instead of standalone GPT Sol 3-to-5-round loop
+# ---------------------------------------------------------------
+-->
 
 ---
 

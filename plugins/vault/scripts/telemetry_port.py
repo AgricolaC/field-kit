@@ -86,3 +86,39 @@ def day_resolver(vault):
 def compile_evidence(vault, start, end, **kw):
     """day_evidence.compile_evidence, or TelemetryUnavailable."""
     return require('day_evidence').compile_evidence(vault, start, end, **kw)
+
+
+def activity_available(vault):
+    """True when telemetry modules are installed and activity.sqlite exists for `vault`."""
+    if not available():
+        return False
+    return require('pulse_store').db_path(vault).is_file()
+
+
+def container_actuals_window(vault, dates, *, as_of=None):
+    """Per-day span-derived container actuals across `dates`, or {} when unavailable."""
+    if not activity_available(vault):
+        return {}
+    return require('day_evidence').container_actuals_window(vault, dates, as_of=as_of)
+
+
+def record_point(vault, timestamp, kind, *, source='dashboard', payload=None, external_key=None):
+    """Record a Pulse Point Event when personal telemetry and activity.sqlite exist.
+
+    Never initializes a missing activity store and degrades cleanly when telemetry
+    is not installed in a template vault.
+    """
+    if not available():
+        return {'recorded': False, 'reason': 'telemetry_unavailable'}
+    ps = require('pulse_store')
+    if not ps.db_path(vault).is_file():
+        return {'recorded': False, 'reason': 'activity_store_missing'}
+    day = ps.point(
+        vault,
+        int(timestamp),
+        kind,
+        source=source,
+        payload=payload,
+        external_key=external_key,
+    )
+    return {'recorded': True, 'waking_day': day}

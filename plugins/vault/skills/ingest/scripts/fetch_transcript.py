@@ -16,6 +16,7 @@ belongs to the agent reading SKILL.md, and is emitted as explicit TODO placehold
 """
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -125,6 +126,16 @@ def find_whisper() -> Optional[str]:
     return None
 
 
+def find_mlx_whisper() -> bool:
+    return importlib.util.find_spec("mlx_whisper") is not None
+
+
+def _mlx_model_repo(model: str) -> str:
+    if "/" in model:
+        return model
+    return f"mlx-community/whisper-{model}-mlx"
+
+
 def run(cmd: Sequence[str], timeout: int = 900) -> Tuple[int, str, str]:
     """Run a command to completion. Never raises on non-zero; the caller decides."""
     proc = subprocess.run(
@@ -150,23 +161,26 @@ def probe() -> Dict[str, Any]:
     yt_dlp = which("yt-dlp")
     ffmpeg = which("ffmpeg")
     whisper = find_whisper()
+    mlx_whisper = find_mlx_whisper()
     return {
         "yt_dlp": yt_dlp,
         "ffmpeg": ffmpeg,
         "whisper": whisper,
+        "mlx_whisper": mlx_whisper,
         "tiers": {
             TIER_UPLOADED: bool(yt_dlp),
             TIER_AUTOMATIC: bool(yt_dlp),
-            TIER_ASR: bool(ffmpeg and whisper),
+            TIER_ASR: bool(ffmpeg and (whisper or mlx_whisper)),
         },
     }
 
 
 def format_probe(result: Dict[str, Any]) -> str:
+    asr_note = "ffmpeg + mlx-whisper" if result.get("mlx_whisper") and not result.get("whisper") else "ffmpeg + whisper.cpp"
     rows = [
         ("1. uploaded captions", TIER_UPLOADED, "yt-dlp", "brew install yt-dlp"),
         ("2. automatic captions", TIER_AUTOMATIC, "yt-dlp", "brew install yt-dlp"),
-        ("3. local ASR", TIER_ASR, "ffmpeg + whisper.cpp", "brew install ffmpeg whisper-cpp"),
+        ("3. local ASR", TIER_ASR, asr_note, "brew install ffmpeg whisper-cpp"),
     ]
     lines = ["Transcript ladder capability probe:", ""]
     for label, tier, needs, install in rows:
@@ -458,26 +472,66 @@ def extract_audio(source: str, is_local: bool, workdir: Path) -> Path:
     return wav
 
 
-def transcribe(wav: Path, model_path: Path, language: str, workdir: Path) -> List[Segment]:
+def transcribe(
+    wav: Path,
+    model_path: Optional[Path],
+    language: str,
+    workdir: Path,
+    model_name: str = DEFAULT_MODEL,
+    allow_download: bool = False,
+) -> List[Segment]:
     binary = find_whisper()
-    if not binary:
-        raise MissingDependency(
-            "whisper.cpp is required for ASR. Install with: brew install whisper-cpp"
-        )
-    prefix = workdir / "asr"
-    cmd = [
-        binary, "-m", str(model_path), "-f", str(wav),
-        "-ovtt", "-of", str(prefix), "-np",
-    ]
-    if language and language != "auto":
-        cmd.extend(["-l", language.split("-")[0]])
+    if binary and model_path is not None:
+        prefix = workdir / "asr"
+        cmd = [
+            binary, "-m", str(model_path), "-f", str(wav),
+            "-ovtt", "-of", str(prefix), "-np",
+        ]
+        if language and language != "auto":
+            cmd.extend(["-l", language.split("-")[0]])
 
-    log("  running local ASR (this is the slow rung)...")
-    code, _, err = run(cmd, timeout=7200)
-    vtt = Path(f"{prefix}.vtt")
-    if code != 0 or not vtt.exists():
-        raise SourceError(f"whisper.cpp failed: {err.strip()}")
-    return parse_vtt(vtt.read_text(encoding="utf-8"))
+        log("  running local ASR (this is the slow rung)...")
+        code, _, err = run(cmd, timeout=7200)
+        vtt = Path(f"{prefix}.vtt")
+        if code != 0 or not vtt.exists():
+            raise SourceError(f"whisper.cpp failed: {err.strip()}")
+        return parse_vtt(vtt.read_text(encoding="utf-8"))
+
+    if find_mlx_whisper():
+        import mlx_whisper
+        repo = _mlx_model_repo(model_name)
+        lang_arg = None if not language or language == "auto" else language.split("-")[0]
+        prev_offline = os.environ.get("HF_HUB_OFFLINE")
+        if not allow_download:
+            os.environ["HF_HUB_OFFLINE"] = "1"
+        try:
+            log("  running local ASR via mlx-whisper (Apple Silicon GPU)...")
+            decode_opts = {"language": lang_arg} if lang_arg else {}
+            res = mlx_whisper.transcribe(str(wav), path_or_hf_repo=repo, **decode_opts)
+        except Exception as exc:
+            if not allow_download:
+                raise MissingDependency(
+                    f"MLX Whisper model '{repo}' is not cached locally ({exc}).\n"
+                    "Re-run with --download-model to fetch it once."
+                ) from exc
+            raise SourceError(f"mlx-whisper failed: {exc}") from exc
+        finally:
+            if not allow_download:
+                if prev_offline is None:
+                    os.environ.pop("HF_HUB_OFFLINE", None)
+                else:
+                    os.environ["HF_HUB_OFFLINE"] = prev_offline
+
+        segments: List[Segment] = []
+        for seg in (res or {}).get("segments", []):
+            text = str(seg.get("text", "")).strip()
+            if text:
+                segments.append(Segment(start=float(seg.get("start", 0.0)), text=text))
+        return segments
+
+    raise MissingDependency(
+        "whisper.cpp or mlx-whisper is required for ASR. Install with: brew install whisper-cpp"
+    )
 
 
 # --------------------------------------------------------------------------------------
@@ -735,9 +789,12 @@ def walk_ladder(args: argparse.Namespace, meta: SourceMeta, payload: Dict[str, A
             f"Re-run with --asr to transcribe locally (free, uses your GPU, no API cost)."
         )
 
-    model_path = resolve_model(args.model, args.download_model)
+    model_path = resolve_model(args.model, args.download_model) if find_whisper() else None
     wav = extract_audio(meta.url if not meta.is_local else args.source, meta.is_local, workdir)
-    segments = transcribe(wav, model_path, args.lang or meta.language or "auto", workdir)
+    segments = transcribe(
+        wav, model_path, args.lang or meta.language or "auto", workdir,
+        model_name=args.model, allow_download=args.download_model,
+    )
     if not segments:
         raise SourceError("Local ASR produced no transcript segments.")
     return Extraction(tier=TIER_ASR, language=args.lang or meta.language or "auto", segments=segments)

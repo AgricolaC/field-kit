@@ -36,11 +36,16 @@ DEFAULTS: Dict[str, Dict[str, Any]] = {
         'sort-deck': None,
         'groups-note': None,
     },
+    'dashboard': {
+        'port': 47321,
+        'applets': [],
+    },
 }
 
 # A sprint key becomes a YAML mapping key in the daily note. Starting with a letter
 # keeps numbers, dates and hex out; YAML 1.1 still reads these words as booleans or null.
 _KEY = re.compile(r'[a-z][a-z0-9-]*')
+_APPLET_ID = re.compile(r'[a-z0-9][a-z0-9-]*')
 _YAML_WORDS = frozenset({'y', 'n', 'yes', 'no', 'on', 'off', 'true', 'false', 'null'})
 
 
@@ -70,6 +75,37 @@ def _check(section, key, value):
     elif (section, key) == ('study', 'groups-note'):
         if value is not None and (not _line(value) or Path(value).is_absolute() or '..' in Path(value).parts):
             return 'a vault-relative note path or null'
+    elif (section, key) == ('dashboard', 'port'):
+        if isinstance(value, bool) or not isinstance(value, int) or not (1024 <= value <= 65535):
+            return 'an integer TCP port between 1024 and 65535'
+    elif (section, key) == ('dashboard', 'applets'):
+        if not isinstance(value, list):
+            return 'a list of applet objects ({id, title, path, pursuit?, mode?})'
+        seen_ids = set()
+        allowed_keys = {'id', 'title', 'path', 'pursuit', 'mode'}
+        for entry in value:
+            if not isinstance(entry, dict):
+                return 'a list of applet objects ({id, title, path, pursuit?, mode?})'
+            unknown = set(entry) - allowed_keys
+            if unknown:
+                return f'applet objects with only keys {sorted(allowed_keys)}; got unknown {sorted(unknown)}'
+            aid = entry.get('id')
+            if not isinstance(aid, str) or not _APPLET_ID.fullmatch(aid):
+                return 'applet objects with lowercase slug "id" ([a-z0-9][a-z0-9-]*)'
+            if aid in seen_ids:
+                return f'applet objects with unique "id" values (duplicate {aid!r})'
+            seen_ids.add(aid)
+            if not _line(entry.get('title')):
+                return 'applet objects with a non-empty single-line "title"'
+            raw_path = entry.get('path')
+            if not _line(raw_path) or Path(raw_path).is_absolute() or '..' in Path(raw_path).parts:
+                return 'applet objects with a vault-relative "path" containing no ".."'
+            pursuit = entry.get('pursuit')
+            if pursuit is not None and not _line(pursuit):
+                return 'applet objects with an optional single-line "pursuit" or null'
+            mode = entry.get('mode', 'iframe')
+            if mode not in ('iframe', 'tab'):
+                return 'applet objects with "mode" equal to "iframe" or "tab"'
     return None
 
 

@@ -62,6 +62,7 @@ class VaultConfigTests(unittest.TestCase):
             'cockpit': {'pursuit-sprints': [], 'oral-hygiene-note': NEUTRAL_ORAL,
                         'effort-heading': 'Effort Telemetry'},
             'study': {'slot-filters': {}, 'sort-deck': None, 'groups-note': None},
+            'dashboard': {'port': 47321, 'applets': []},
         })
         self.assertFalse(self.path.exists())
 

@@ -171,3 +171,45 @@ openfilm/openfilm
 
   Ported into `plugins/studio/scripts/lib/openfilm/`, with its LICENSE beside it.
 
+t3dotgg/tstack
+  Copyright (c) 2026 Theo Browne
+  Source:   https://github.com/t3dotgg/tstack
+  Commit:   11e37a74d0a6868c121cd0910ab2b3bd9873b92a (read 2026-11-22)
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Bounded council shape adapted into `plugins/core/skills/delegate/SKILL.md`;
+  anti-diff-bloat review rules adapted into `plugins/craft/skills/code-review/SKILL.md`;
+  PR problem-first framing, REST fallback, and comment attribution adapted into
+  `plugins/craft/references/opening-a-pr.md`; PR-ops hub and de-hardcoded
+  `scripts/pr-wait` cannibalized into `plugins/shelf/skills/pr-ops/`.
+
+KaTeX
+  Copyright (c) 2013-2020 Khan Academy and other contributors
+  Source:   https://github.com/KaTeX/KaTeX (version 0.16.11)
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Vendored into `plugins/vault/scripts/dashboard_ui/vendor/katex/`
+  (`katex.min.js`, `katex.min.css` stripped of legacy `.woff`/`.ttf` fallbacks,
+  and `.woff2` math fonts), with its `LICENSE` beside it.
+
+================================================================================
+SIL Open Font License 1.1
+================================================================================
+
+Newsreader
+  Copyright 2020 The Newsreader Project Authors (Production Type)
+  Source:   https://github.com/ProductionType/Newsreader (via `@fontsource/newsreader@5.1.1`)
+  License:  OFL-1.1 — https://scripts.sil.org/OFL
+
+  Latin and Latin-Ext `.woff2` subsets vendored into
+  `plugins/vault/scripts/dashboard_ui/vendor/fonts/`, with `OFL-Newsreader.txt` beside them.
+
+IBM Plex Sans & IBM Plex Mono
+  Copyright © 2018 IBM Corp.
+  Source:   https://github.com/IBM/plex (via `@fontsource/ibm-plex-sans@5.1.1`, `@fontsource/ibm-plex-mono@5.1.1`)
+  License:  OFL-1.1 — https://scripts.sil.org/OFL
+
+  Latin and Latin-Ext `.woff2` subsets for IBM Plex Sans and Latin `.woff2`
+  subsets for IBM Plex Mono vendored into
+  `plugins/vault/scripts/dashboard_ui/vendor/fonts/`, with `OFL-IBM-Plex.txt` beside them.
+

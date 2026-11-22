@@ -48,6 +48,7 @@ from study.types import MODES, SessionPlan, to_jsonable
 RATING_NAMES = {1: "Again", 2: "Hard", 3: "Good", 4: "Easy"}
 SORT_KEYS = {"k": 4, "j": 1}
 WEIGHTS_KEY = "study.weights_confirmed_at"
+RELEARN_MAX_PASSES = 3
 
 
 class CommandError(Exception):
@@ -833,7 +834,7 @@ def cmd_review(args) -> Dict[str, Any]:
             "cards_left": cards_left, "bundles_for_agent": for_agent, "ended": finished}
 
 
-def _relearn(rows: Dict[str, Dict[str, Any]], missed: List[str], out, log=None, max_passes: int = 3) -> int:
+def _relearn(rows: Dict[str, Dict[str, Any]], missed: List[str], out, log=None, max_passes: int = RELEARN_MAX_PASSES) -> int:
     """Successive relearning: each missed card comes back until the operator
     gets it (y) or after max_passes. Nothing here reaches FSRS; the first
     rating, the miss, is what gets committed. `log(card_id, ms, outcome)`
@@ -1067,6 +1068,35 @@ def cmd_sort(args) -> Dict[str, Any]:
     return {"session_id": plan.session_id, "tally": tally, "committed": committed}
 
 
+def cmd_serve(args) -> Dict[str, Any]:
+    import webbrowser
+    import study_server
+
+    vault = resolve_vault(getattr(args, "vault", None))
+    fixed_now = parse_now(args.now) if getattr(args, "now", None) else None
+    try:
+        server, _ = study_server.create_server(
+            vault,
+            host=args.host,
+            port=args.port,
+            now_ts=fixed_now,
+        )
+    except OSError as exc:
+        raise CommandError(f"could not bind study dashboard on {args.host}:{args.port or 'default'}: {exc}") from exc
+    host, port = server.server_address[0], server.server_address[1]
+    url = f"http://{host}:{port}/"
+    print(f"Study Dashboard serving {vault} at {url} (Ctrl-C to stop)", file=sys.stderr, flush=True)
+    if not args.no_open:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return {"url": url, "vault": str(vault), "stopped": True}
+
+
 # ── parser ───────────────────────────────────────────────────────────────
 
 COMMANDS = {
@@ -1075,7 +1105,7 @@ COMMANDS = {
     "readiness": cmd_readiness, "sort": cmd_sort, "cockpit": cmd_cockpit,
     "review": cmd_review, "session": cmd_session, "weights": cmd_weights, "radar": cmd_radar,
     "ledger": cmd_ledger, "actuals": cmd_actuals, "day": cmd_day,
-    "repair-review-times": cmd_repair_review_times,
+    "repair-review-times": cmd_repair_review_times, "serve": cmd_serve,
 }
 
 
@@ -1172,6 +1202,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("weights", parents=[common], help="show study weights; --confirm records a re-check")
     p.add_argument("--confirm", action="store_true")
+
+    p = sub.add_parser("serve", parents=[common], help="start the local Study Dashboard web server (127.0.0.1)")
+    p.add_argument("--host", default="127.0.0.1", help="loopback bind address (default 127.0.0.1)")
+    p.add_argument("--port", type=int, help="TCP port (default from vault_config dashboard.port or 47321)")
+    p.add_argument("--no-open", action="store_true", help="do not open a browser tab automatically")
     return parser
 
 

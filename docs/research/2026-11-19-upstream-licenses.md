@@ -246,3 +246,17 @@ files:
   - `plugins/studio/scripts/lib/openfilm/LICENSE:1`
   - `plugins/studio/NOTICE.md:1`
 source: `plugins/studio/scripts/lib/openfilm/LICENSE` (the upstream LICENSE shipped beside the port)
+
+## t3dotgg/tstack
+
+repo: https://github.com/t3dotgg/tstack
+license: MIT
+read_at: 11e37a74d0a6868c121cd0910ab2b3bd9873b92a (read 2026-11-22)
+copyright: "Copyright (c) 2026 Theo Browne"
+requires: "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software."
+files:
+  - `plugins/core/skills/delegate/SKILL.md`
+  - `plugins/craft/skills/code-review/SKILL.md`
+  - `plugins/craft/references/opening-a-pr.md`
+  - `plugins/shelf/skills/pr-ops/`
+source: https://raw.githubusercontent.com/t3dotgg/tstack/11e37a74d0a6868c121cd0910ab2b3bd9873b92a/LICENSE

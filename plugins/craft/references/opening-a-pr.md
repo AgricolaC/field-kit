@@ -27,7 +27,7 @@ Format commit messages using the standard conventional commit format:
 
 ## 2. Pull Request Description Schema
 
-Every PR must structure its body around five essential sections:
+Lead with the problem that motivated the change, not an implementation inventory of touched functions. For routine PRs, a concise problem statement, solution summary, and verification proof are enough. For larger or architectural PRs, structure the body around five sections:
 
 ```markdown
 ## Why
@@ -48,6 +48,42 @@ Provide reproducible proof that the change works:
 - Reproduction steps verifying the fix or feature.
 - Edge cases verified.
 ```
+
+### Pre-Submission & Rate-Limit Rules
+
+- Check whether a PR for the branch already exists and review the diff against `origin/<base>` before opening.
+- Scan the title, body, quotes, and attachments for secrets or private machine details before submission.
+- If `gh pr create` fails due to GitHub GraphQL rate limits, fall back to REST (`gh api repos/<owner>/<repo>/pulls -f title=... -f head=... -f base=... -F body=@<file>`).
+
+---
+
+## 3. Agent-Authored GitHub Comments
+
+Prefix every comment, inline reply, or review dismissal posted on the user's behalf with a GitHub note callout carrying the verified public model name (or harness name if model identity is unavailable; never guess):
+
+```markdown
+> [!NOTE]
+> 🤖 **<model> responding on behalf of <user>**
+
+Actual comment starts here.
+```
+
+- Apply this header to top-level PR comments, inline review replies, and written rationales before resolving threads. Do not add it to PR descriptions or commit messages.
+- Lead with the conclusion, cite code or check output, and separate verified facts from judgment.
+- Verify GitHub returned the comment URL before resolving a review thread.
+
+<!--
+# ---------------------------------------------------------------
+# VENDORED: Adapted from `t3dotgg/tstack`; re-derive rather than patching blindly.
+#   Source:    https://github.com/t3dotgg/tstack
+#   Path:      skills/file-pr/SKILL.md, skills/leaving-pr-comments/SKILL.md
+#   Commit:    11e37a74d0a6868c121cd0910ab2b3bd9873b92a  (2026-11-11)
+#   Author:    Theo Browne
+#   License:   MIT
+#   Adapted:   plugins/craft/references/opening-a-pr.md: problem-first PR framing, secret scan, REST rate-limit fallback, and agent comment attribution
+#   Deviation: 37 lines: merged into field-kit's existing PR reference without auto-merge or model footer mandate on descriptions
+# ---------------------------------------------------------------
+-->
 
 ---
 

@@ -81,7 +81,21 @@ def _timed(fn):
 # Commands
 # ───────────────────────────────────────────
 
+def _enable_background_qos() -> None:
+    """Pin heavy indexing threads to macOS Efficiency cores (equivalent to taskpolicy -b)."""
+    if sys.platform != "darwin":
+        return
+    try:
+        import ctypes
+        lib = ctypes.CDLL("/usr/lib/system/libsystem_pthread.dylib")
+        lib.pthread_set_qos_class_self_np(0x09, 0)  # QOS_CLASS_BACKGROUND
+    except Exception:
+        pass
+
+
 def cmd_index(args) -> Result:
+    if not getattr(args, "foreground", False):
+        _enable_background_qos()
     vault = resolve_vault(args.vault)
     engine = _store(vault)
     summary, ms = _timed(
@@ -363,7 +377,9 @@ def cmd_ingest(args) -> Result:
                           [f"No supported files found in directory: {source}"])
 
     options = {"threshold": args.threshold, "dpi": args.dpi,
-               "force_ocr": args.force_ocr}
+               "force_ocr": args.force_ocr,
+               "technical_pdf": getattr(args, "mode", "text") == "technical",
+               "force": getattr(args, "force", False)}
 
     results = []
     start_all = time.time()
@@ -442,6 +458,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("index", help="Index or update vault semantic vector store")
     p.add_argument("--vault", help="Path to vault root (default: auto-detect)")
     p.add_argument("--force", action="store_true", help="Force re-indexing of all files")
+    p.add_argument("--foreground", action="store_true", help="Run on performance cores instead of background Efficiency cores")
     p.add_argument("--json", action="store_true", help="Output JSON format")
     p.set_defaults(func=cmd_index)
 
@@ -530,6 +547,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dpi", type=int, default=200,
                    help="DPI resolution for rasterization (default: 200)")
     p.add_argument("--force-ocr", action="store_true", help="Force rasterization on all pages")
+    p.add_argument("--mode", choices=["text", "technical"], default="text",
+                   help="PDF extraction mode (text or technical)")
+    p.add_argument("--force", action="store_true",
+                   help="Re-extract even if an identical source hash is already staged")
     p.add_argument("--agent", help="Provenance harness ID (agy | claude-code | codex | grok)")
     p.add_argument("--session", help="Provenance session UUID")
     p.add_argument("--session-note", help="Wikilink to companion session log note")

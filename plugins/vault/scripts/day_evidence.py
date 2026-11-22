@@ -115,6 +115,9 @@ def off_pc_spans(points):
     spans = []
     start = None
     for event in sorted(points,key=lambda e:e['event_ts']):
+        # Browser Pomodoro markers (source='dashboard') are on-Mac timers, not off-PC Deep work (ADR-0039/0045).
+        if event.get('source') == 'dashboard':
+            continue
         if event['event_kind'] == 'hard_work_start':
             if start is None:
                 start = event
@@ -419,7 +422,7 @@ def contradictions(notes, spans, points, wakes, edits, reviews, offpc, horizon, 
         build_spans = [s for s in day_spans if resolve(s)[0] == 'build' and s['active_seconds']>0 and (not first_study or s['started_ts']<min(first_study))]
         if fm.get('status') != 'frozen' and (build or build_spans):
             add('CON_BUILD_BEFORE_STUDY','Build activity precedes corroborated study on an unfrozen day.',[e['path'] for e in build]+[f"activity.sqlite:heartbeat_spans:{s['id']}" for s in build_spans])
-        starts = first_study+[e['event_ts'] for e in points if e['waking_day'] == day and e['event_kind'] == 'hard_work_start']
+        starts = first_study+[e['event_ts'] for e in points if e['waking_day'] == day and e['event_kind'] == 'hard_work_start' and e.get('source') != 'dashboard']
         if wake is not None and as_of >= wake+14400 and not any(wake <= s <= wake+14400 for s in starts):
             add('CON_SLOW_START','No Hard work start, Deep, or Retrieval evidence in the first four waking hours.',[f'activity.sqlite:wake:{wake}'])
         window = fm.get('study-window')
@@ -720,3 +723,54 @@ def compile_evidence(vault, start=None, end=None, *, mode='wake', today=None, as
               'patterns':{'longest_break_days':habit_breaks,'off_the_rails':sum(p['event_kind']=='off_the_rails' for p in points)},
               'limitations':limitations}
     return bounded(packet)
+
+
+def container_actuals_window(vault, dates, *, as_of=None):
+    """Per-day span-derived container actuals across `dates` using a single Pulse snapshot and vault edit scan."""
+    vault = Path(vault)
+    day_list = [str(d) for d in dates]
+    if not day_list or not store.db_path(vault).is_file():
+        return {}
+    data = store.snapshot(vault)
+    wakes = store.boundaries(data)
+    as_of = int(dt.datetime.now().timestamp()) if as_of is None else int(as_of)
+
+    windows = {}
+    min_start = None
+    max_end = None
+    for d_iso in day_list:
+        d_obj = dt.date.fromisoformat(d_iso)
+        s_ts, e_ts = day_bounds(d_obj)
+        s_cands = [w for w in wakes if dt.datetime.fromtimestamp(w).date() == d_obj]
+        e_cands = [w for w in wakes if dt.datetime.fromtimestamp(w).date() > d_obj]
+        if s_cands:
+            s_ts = min(s_cands)
+        if e_cands:
+            e_ts = min(e_cands)
+        elif any(dt.datetime.fromtimestamp(w).date() == d_obj for w in wakes):
+            e_ts = max(e_ts, as_of + 1)
+        windows[d_iso] = (s_ts, e_ts)
+        min_start = s_ts if min_start is None else min(min_start, s_ts)
+        max_end = e_ts if max_end is None else max(max_end, e_ts)
+
+    all_edits = edit_evidence(vault, min_start, max_end) if (min_start is not None and max_end is not None) else []
+    domains_by_span = defaultdict(list)
+    for dom in data['inferred_domains']:
+        domains_by_span[dom['span_id']].append(dom)
+
+    out = {}
+    for d_iso in day_list:
+        s_ts, e_ts = windows[d_iso]
+        spans = [s for s in data['heartbeat_spans'] if s['waking_day'] == d_iso]
+        points = [p for p in data['point_events'] if p['waking_day'] == d_iso]
+        offpc = off_pc_spans(points)
+        retrieved, _ = retrieval(vault, s_ts, e_ts, idle_intervals(data['heartbeat_spans'], s_ts, e_ts))
+        day_edits = [e for e in all_edits if s_ts <= e['ts'] < e_ts]
+        attributed = attribute_edits(day_edits, spans)
+        day_domains = [dom for s in spans for dom in domains_by_span.get(s['id'], ())]
+        raw_c = span_actuals(spans, offpc, retrieved, attributed, day_domains).get('containers') or {}
+        out[d_iso] = {
+            k: round(float(raw_c.get(k, 0.0)), 1)
+            for k in ('deep', 'retrieval', 'build', 'maintenance', 'unverified_deep')
+        }
+    return out
