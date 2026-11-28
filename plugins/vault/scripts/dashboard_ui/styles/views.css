@@ -522,6 +522,173 @@ body.is-reviewing .shell {
   color: var(--text-muted);
 }
 
+/* Segmented toggle in panel header (e.g., Weak Points: Leeches | Concepts) */
+.seg-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.seg-toggle button {
+  border: 0;
+  border-radius: 0;
+  padding: 4px 10px;
+  font-size: var(--text-xs);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.seg-toggle button + button {
+  border-left: 1px solid var(--border);
+}
+
+.seg-toggle button.active {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+
+/* Multi-pursuit progress list (Syllabus + Maturity Funnel + Non-Exam Milestones/Actions) */
+.progress-section {
+  margin-top: 24px;
+}
+
+.progress-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.progress-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 20px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  align-items: start;
+}
+
+.progress-row:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.progress-id {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.progress-title-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.progress-title {
+  font-weight: 500;
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.progress-kind {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.progress-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bar-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bar-label-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.bar-label-row strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.bar-track {
+  height: 9px;
+  background: var(--surface-subtle);
+  border-radius: 3px;
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 1px;
+}
+
+/* Telemetry secondary sub-strip (Deep Generation + Biogenic Rhythm + Exam Ability) */
+.tel-subgrid {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+.tel-subcol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.habit-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  font-size: var(--text-xs);
+}
+
+.habit-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.wake-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.sim-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-xs);
+}
+
+.sim-list li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
 /* Slice 2: Distraction-free Review Stage (Read surface, 65-75ch) */
 .review-stage {
   max-width: var(--measure-read);
@@ -782,7 +949,9 @@ body.is-reviewing .shell {
 
 /* Responsive collapse */
 @media (max-width: 860px) {
-  .today-grid {
+  .today-grid,
+  .progress-row,
+  .tel-subgrid {
     grid-template-columns: 1fr;
   }
   .review-sheet {

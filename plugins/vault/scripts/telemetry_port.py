@@ -27,7 +27,7 @@ if str(HERE) not in sys.path:
 # The importable .py modules of projection.TELEMETRY_SYNC_FILES; the vault copy
 # has no projection.py, so tests/test_telemetry_port.py holds the two equal.
 MODULES = ('pulse_store', 'pulse_sources', 'pulse_telegram', 'pulse_daemon', 'day_evidence',
-           'wake_debrief', 'ingest_biometrics', 'telemetry_sync')
+           'wake_debrief', 'ingest_biometrics', 'biometrics_nights', 'telemetry_sync')
 
 # Longest a Waking Day may run past its start (pulse_store.MAX_SESSION_SECONDS).
 MAX_SESSION_SECONDS = 30 * 3600
@@ -86,6 +86,11 @@ def day_resolver(vault):
 def compile_evidence(vault, start, end, **kw):
     """day_evidence.compile_evidence, or TelemetryUnavailable."""
     return require('day_evidence').compile_evidence(vault, start, end, **kw)
+
+
+def night_metrics(vault, day):
+    """Main sleep and night physiology for Waking Day `day` (biometrics_nights), or TelemetryUnavailable."""
+    return require('biometrics_nights').night_metrics(vault, day)
 
 
 def activity_available(vault):

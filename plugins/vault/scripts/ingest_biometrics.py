@@ -2,15 +2,18 @@
 """
 ingest_biometrics —— Local-First Wearable Ingestion Engine.
 
-Reads a Gadgetbridge SQLite export (pulled off-device via `adb` or the
-in-app Data Export) and copies Xiaomi Mi Band activity, sleep, heart-rate
-and daily-summary samples into .understory/biometrics.sqlite.
+Reads a Gadgetbridge SQLite export (Gadgetbridge auto-export, synced off-device)
+and copies Xiaomi band activity, sleep, heart-beat and daily-summary samples
+into .understory/biometrics.sqlite.
 
-Mirrors Gadgetbridge's own entity/column names 1:1 (see GBDaoGenerator.java
-in the Gadgetbridge repo) rather than inventing a schema, so the mapping
-stays legible against the upstream source. Column lookup is case- and
-underscore-insensitive because greenDAO's exact generated naming was not
-independently re-verified against a live export at write time.
+Source names mirror Gadgetbridge's own entities (GBDaoGenerator.java). Column
+lookup is case- and underscore-insensitive. Every stored time column is integer
+milliseconds UTC and named *_ts_ms; the per-column source unit is declared in
+TABLE_MAP and verified against Gadgetbridge source (see
+docs/specs/2026-11-27-biometrics-units-and-night-metrics-design.md §2.1).
+
+biometrics.sqlite is a projection of the export: a schema change drops and
+rebuilds it, never migrates rows.
 
 Zero cloud dependencies: the Gadgetbridge export is a file already on disk;
 nothing here makes a network call.
@@ -24,6 +27,7 @@ Usage:
 import argparse
 import datetime
 import hashlib
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -33,7 +37,10 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import biometrics_nights
 import vault_root
+
+SCHEMA_VERSION = 3  # 3: ingest_runs.rows_workouts, derived_meta
 
 # Sleep-stage integer encoding, as decoded by Gadgetbridge's own
 # SleepDetailsParser.decodeStage() before it ever reaches the DB.
@@ -48,7 +55,7 @@ STAGE_LABELS = {
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS activity_minute (
-    timestamp INTEGER NOT NULL,
+    ts_ms INTEGER NOT NULL,
     device_id INTEGER NOT NULL,
     steps INTEGER,
     heart_rate INTEGER,
@@ -57,13 +64,13 @@ CREATE TABLE IF NOT EXISTS activity_minute (
     stress INTEGER,
     spo2 INTEGER,
     updated_at TEXT NOT NULL,
-    PRIMARY KEY (timestamp, device_id)
+    PRIMARY KEY (ts_ms, device_id)
 );
 
 CREATE TABLE IF NOT EXISTS sleep_sessions (
-    timestamp INTEGER NOT NULL,
+    onset_ts_ms INTEGER NOT NULL,
     device_id INTEGER NOT NULL,
-    wakeup_time INTEGER,
+    wake_ts_ms INTEGER,
     is_awake INTEGER,
     total_duration_min INTEGER,
     deep_sleep_min INTEGER,
@@ -71,42 +78,58 @@ CREATE TABLE IF NOT EXISTS sleep_sessions (
     rem_sleep_min INTEGER,
     awake_min INTEGER,
     updated_at TEXT NOT NULL,
-    PRIMARY KEY (timestamp, device_id)
+    PRIMARY KEY (onset_ts_ms, device_id)
 );
 
 CREATE TABLE IF NOT EXISTS sleep_stages (
-    timestamp INTEGER NOT NULL,
+    ts_ms INTEGER NOT NULL,
     device_id INTEGER NOT NULL,
     stage INTEGER,
     stage_label TEXT,
     updated_at TEXT NOT NULL,
-    PRIMARY KEY (timestamp, device_id)
+    PRIMARY KEY (ts_ms, device_id)
 );
 
 CREATE TABLE IF NOT EXISTS heart_pulse (
-    timestamp INTEGER NOT NULL,
+    ts_ms INTEGER NOT NULL,
     device_id INTEGER NOT NULL,
     updated_at TEXT NOT NULL,
-    PRIMARY KEY (timestamp, device_id)
+    PRIMARY KEY (ts_ms, device_id)
 );
 
 CREATE TABLE IF NOT EXISTS daily_summary (
-    timestamp INTEGER NOT NULL,
+    ts_ms INTEGER NOT NULL,
     device_id INTEGER NOT NULL,
+    tz_offset_min INTEGER,
     steps INTEGER,
     hr_resting INTEGER,
     hr_max INTEGER,
+    hr_max_ts_ms INTEGER,
     hr_min INTEGER,
+    hr_min_ts_ms INTEGER,
     hr_avg INTEGER,
     stress_avg INTEGER,
     stress_max INTEGER,
     stress_min INTEGER,
     calories INTEGER,
     spo2_max INTEGER,
+    spo2_max_ts_ms INTEGER,
     spo2_min INTEGER,
+    spo2_min_ts_ms INTEGER,
     spo2_avg INTEGER,
     updated_at TEXT NOT NULL,
-    PRIMARY KEY (timestamp, device_id)
+    PRIMARY KEY (ts_ms, device_id)
+);
+
+CREATE TABLE IF NOT EXISTS workouts (
+    start_ts_ms INTEGER NOT NULL,
+    device_id INTEGER NOT NULL,
+    end_ts_ms INTEGER,
+    activity_kind INTEGER,
+    name TEXT,
+    duration_min REAL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (start_ts_ms, device_id)
 );
 
 CREATE TABLE IF NOT EXISTS ingest_runs (
@@ -118,39 +141,98 @@ CREATE TABLE IF NOT EXISTS ingest_runs (
     rows_sleep_sessions INTEGER DEFAULT 0,
     rows_sleep_stages INTEGER DEFAULT 0,
     rows_heart_pulse INTEGER DEFAULT 0,
-    rows_daily_summary INTEGER DEFAULT 0
+    rows_daily_summary INTEGER DEFAULT 0,
+    rows_workouts INTEGER DEFAULT 0
+);
+
+-- What the derived tables were last built from: source_hash, algo_version, pulse_stamp.
+CREATE TABLE IF NOT EXISTS derived_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT
 );
 """
 
-# entity name (as in GBDaoGenerator.java) -> (dest table, column map: dest col -> source property)
-TABLE_MAP: Dict[str, Tuple[str, Dict[str, str]]] = {
+# Source units. "s"/"ms": epoch time, converted to ms UTC. "tz15": signed
+# 15-minute blocks, converted to minutes. None: not a time column.
+UNITS = (None, "s", "ms", "tz15")
+
+# entity name (as in GBDaoGenerator.java) -> (dest table, dest col -> (source property, unit))
+TABLE_MAP: Dict[str, Tuple[str, Dict[str, Tuple[str, Optional[str]]]]] = {
     "XiaomiActivitySample": ("activity_minute", {
-        "timestamp": "timestamp", "device_id": "deviceId",
-        "steps": "steps", "heart_rate": "heartRate",
-        "raw_intensity": "rawIntensity", "raw_kind": "rawKind",
-        "stress": "stress", "spo2": "spo2",
+        "ts_ms": ("timestamp", "s"), "device_id": ("deviceId", None),
+        "steps": ("steps", None), "heart_rate": ("heartRate", None),
+        "raw_intensity": ("rawIntensity", None), "raw_kind": ("rawKind", None),
+        "stress": ("stress", None), "spo2": ("spo2", None),
     }),
     "XiaomiSleepTimeSample": ("sleep_sessions", {
-        "timestamp": "timestamp", "device_id": "deviceId",
-        "wakeup_time": "wakeupTime", "is_awake": "isAwake",
-        "total_duration_min": "totalDuration", "deep_sleep_min": "deepSleepDuration",
-        "light_sleep_min": "lightSleepDuration", "rem_sleep_min": "remSleepDuration",
-        "awake_min": "awakeDuration",
+        "onset_ts_ms": ("timestamp", "ms"), "device_id": ("deviceId", None),
+        "wake_ts_ms": ("wakeupTime", "ms"), "is_awake": ("isAwake", None),
+        "total_duration_min": ("totalDuration", None), "deep_sleep_min": ("deepSleepDuration", None),
+        "light_sleep_min": ("lightSleepDuration", None), "rem_sleep_min": ("remSleepDuration", None),
+        "awake_min": ("awakeDuration", None),
     }),
     "XiaomiSleepStageSample": ("sleep_stages", {
-        "timestamp": "timestamp", "device_id": "deviceId", "stage": "stage",
+        "ts_ms": ("timestamp", "ms"), "device_id": ("deviceId", None), "stage": ("stage", None),
     }),
     "HeartPulseSample": ("heart_pulse", {
-        "timestamp": "timestamp", "device_id": "deviceId",
+        "ts_ms": ("timestamp", "ms"), "device_id": ("deviceId", None),
     }),
     "XiaomiDailySummarySample": ("daily_summary", {
-        "timestamp": "timestamp", "device_id": "deviceId",
-        "steps": "steps", "hr_resting": "hrResting", "hr_max": "hrMax",
-        "hr_min": "hrMin", "hr_avg": "hrAvg", "stress_avg": "stressAvg",
-        "stress_max": "stressMax", "stress_min": "stressMin", "calories": "calories",
-        "spo2_max": "spo2Max", "spo2_min": "spo2Min", "spo2_avg": "spo2Avg",
+        "ts_ms": ("timestamp", "ms"), "device_id": ("deviceId", None),
+        "tz_offset_min": ("timezone", "tz15"),
+        "steps": ("steps", None), "hr_resting": ("hrResting", None),
+        "hr_max": ("hrMax", None), "hr_max_ts_ms": ("hrMaxTs", "s"),
+        "hr_min": ("hrMin", None), "hr_min_ts_ms": ("hrMinTs", "s"),
+        "hr_avg": ("hrAvg", None), "stress_avg": ("stressAvg", None),
+        "stress_max": ("stressMax", None), "stress_min": ("stressMin", None),
+        "calories": ("calories", None),
+        "spo2_max": ("spo2Max", None), "spo2_max_ts_ms": ("spo2MaxTs", "s"),
+        "spo2_min": ("spo2Min", None), "spo2_min_ts_ms": ("spo2MinTs", "s"),
+        "spo2_avg": ("spo2Avg", None),
+    }),
+    # Band workouts. startTime/endTime are greenDAO Date columns, persisted as epoch ms.
+    "BaseActivitySummary": ("workouts", {
+        "start_ts_ms": ("startTime", "ms"), "device_id": ("deviceId", None),
+        "end_ts_ms": ("endTime", "ms"), "activity_kind": ("activityKind", None),
+        "name": ("name", None),
     }),
 }
+
+# The first column of each map is the row's own time column (part of its primary key).
+PRIMARY_TIME_COLUMN = {table: next(iter(cols)) for table, cols in TABLE_MAP.values()}
+
+
+class UnitMapError(ValueError):
+    """A time-like source column has no declared unit, or a unit is unknown."""
+
+
+# Time-like source names, matched on token boundaries (camelCase or snake_case) so that
+# plurals such as "beats" or "workouts" are not mistaken for "_ts" columns.
+
+
+def _is_time_like(prop: str) -> bool:
+    return bool(re.search(r"(?:^|_)(?:time|ts|timestamp|timezone)$", prop, re.IGNORECASE)
+                or re.search(r"(?<=[a-z0-9])(?:Time|Ts|Timestamp|Timezone)$", prop))
+
+
+def validate_unit_map(column_map: Dict[str, Tuple[str, Optional[str]]]) -> None:
+    """Fail loudly on a time-like column without a unit; never pass time through unconverted."""
+    for dest, (prop, unit) in column_map.items():
+        if unit not in UNITS:
+            raise UnitMapError(f"{dest}: unknown unit {unit!r}")
+        if unit is None and (_is_time_like(prop) or dest.endswith("_ts_ms")):
+            raise UnitMapError(f"{dest}: time column {prop!r} has no declared unit")
+
+
+def convert(value, unit: Optional[str]):
+    """Convert one source value to its stored form. 0 epoch values mean 'no reading'."""
+    if value is None or unit is None:
+        return value
+    if unit == "tz15":
+        return value * 15
+    if value == 0:
+        return None
+    return value * 1000 if unit == "s" else value
 
 
 def _normalize(name: str) -> str:
@@ -179,92 +261,229 @@ def db_path_for(vault: Path) -> Path:
 
 
 def get_connection(db_path: Path) -> sqlite3.Connection:
+    """Open biometrics.sqlite, dropping and rebuilding it when its schema version differs."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path))
-    conn.execute("PRAGMA journal_mode=WAL")
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    has_tables = conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").fetchone()[0]
+    if version != SCHEMA_VERSION and has_tables:
+        conn.close()
+        for suffix in ("", "-wal", "-shm"):
+            Path(f"{db_path}{suffix}").unlink(missing_ok=True)
+        conn = sqlite3.connect(str(db_path))
+    # Rollback journal, not WAL: no long-lived writer keeps -wal/-shm around, and a
+    # mode=ro reader (telemetry_port.night_metrics) cannot open a WAL store without them.
+    conn.execute("PRAGMA journal_mode=DELETE")
     conn.executescript(SCHEMA_SQL)
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()
     return conn
 
 
+def _ro_uri(path: Path) -> str:
+    return Path(path).resolve().as_uri() + "?mode=ro"
+
+
 def open_source(source_path: Path) -> sqlite3.Connection:
-    uri = f"file:{source_path}?mode=ro"
-    return sqlite3.connect(uri, uri=True)
+    return sqlite3.connect(_ro_uri(source_path), uri=True)
 
 
 def copy_entity(src_conn: sqlite3.Connection, dst_conn: sqlite3.Connection,
-                 entity_name: str, dest_table: str, column_map: Dict[str, str]) -> int:
+                entity_name: str, dest_table: str,
+                column_map: Dict[str, Tuple[str, Optional[str]]]) -> int:
+    validate_unit_map(column_map)
     src_table = find_table(src_conn, entity_name)
     if not src_table:
         print(f"  skip {entity_name}: table not found in source", file=sys.stderr)
         return 0
 
-    resolved = find_columns(src_conn, src_table, list(column_map.values()))
+    props = [prop for prop, _ in column_map.values()]
+    resolved = find_columns(src_conn, src_table, props)
     missing = [prop for prop, col in resolved.items() if col is None]
     if missing:
         print(f"  skip {entity_name}: columns not found for {missing}", file=sys.stderr)
         return 0
 
     dest_cols = list(column_map.keys())
-    src_cols = [resolved[column_map[c]] for c in dest_cols]
-    select_sql = f"SELECT {', '.join(src_cols)} FROM {src_table}"
-    rows = src_conn.execute(select_sql).fetchall()
+    units = [column_map[c][1] for c in dest_cols]
+    src_cols = [resolved[column_map[c][0]] for c in dest_cols]
+    rows = src_conn.execute(f"SELECT {', '.join(src_cols)} FROM {src_table}").fetchall()
     if not rows:
         return 0
 
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
     is_stage_table = dest_table == "sleep_stages"
-    placeholders = ", ".join(["?"] * (len(dest_cols) + (1 if is_stage_table else 0) + 1))
+    key_idx = dest_cols.index(PRIMARY_TIME_COLUMN[dest_table])
     insert_cols = dest_cols + (["stage_label"] if is_stage_table else []) + ["updated_at"]
+    placeholders = ", ".join(["?"] * len(insert_cols))
     insert_sql = f"INSERT OR REPLACE INTO {dest_table} ({', '.join(insert_cols)}) VALUES ({placeholders})"
 
     payload = []
+    dropped = 0
     for row in rows:
-        values = list(row)
+        values = [convert(v, u) for v, u in zip(row, units)]
+        if values[key_idx] is None:
+            dropped += 1
+            continue
         if is_stage_table:
-            stage_idx = dest_cols.index("stage")
-            values.append(STAGE_LABELS.get(values[stage_idx], "UNKNOWN"))
+            values.append(STAGE_LABELS.get(values[dest_cols.index("stage")], "UNKNOWN"))
         values.append(now)
         payload.append(values)
+    if dropped:
+        print(f"  {entity_name}: dropped {dropped} rows with no timestamp", file=sys.stderr)
 
     dst_conn.executemany(insert_sql, payload)
+    if dest_table == "workouts":
+        dst_conn.execute("UPDATE workouts SET duration_min = (end_ts_ms - start_ts_ms) / 60000.0 "
+                         "WHERE end_ts_ms IS NOT NULL")
     dst_conn.commit()
     return len(payload)
 
 
+def _waking_day_resolver(vault: Path):
+    """Pulse's Waking Day resolver when telemetry is installed, else None (calendar day).
+
+    An unreadable activity.sqlite is reported on stderr and falls back to the calendar
+    day for that night; the next ingest recomputes every row.
+    """
+    import telemetry_port
+    if not telemetry_port.available():
+        return None
+
+    def resolve(ts_s: int) -> str:
+        try:
+            return telemetry_port.waking_day(vault, ts_s)
+        except sqlite3.Error as exc:
+            print(f"  warning: Waking Day unavailable ({exc}); using calendar day", file=sys.stderr)
+            return datetime.date.fromtimestamp(ts_s).isoformat()
+
+    return resolve
+
+
+def _pulse_stamp(vault: Path) -> Optional[str]:
+    """Fingerprint of Pulse wake-relevant events, so new taps refresh derived rows.
+    None (always stale) when telemetry is missing or activity.sqlite is unreadable."""
+    import telemetry_port
+    if not telemetry_port.available():
+        return "no-telemetry"
+    try:
+        return repr(telemetry_port.require("pulse_store").boundary_stamp(vault))
+    except sqlite3.Error as exc:
+        print(f"  warning: Pulse stamp unavailable ({exc}); derived rows will be recomputed", file=sys.stderr)
+        return None
+
+
+def _derived_meta(conn: sqlite3.Connection) -> Dict[str, str]:
+    return dict(conn.execute("SELECT key, value FROM derived_meta").fetchall())
+
+
+def derived_stale(conn: sqlite3.Connection, source_hash: str, pulse_stamp: Optional[str]) -> bool:
+    """True unless both derived tables exist and were built from this export, this
+    algorithm version and this state of Pulse's taps."""
+    tables = {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('night_sleep', 'night_physiology')")}
+    if tables != {"night_sleep", "night_physiology"} or pulse_stamp is None:
+        return True
+    return _derived_meta(conn) != {"source_hash": source_hash, "algo_version": biometrics_nights.ALGO_VERSION,
+                                   "pulse_stamp": pulse_stamp}
+
+
+def _tap_source(vault: Path):
+    """Read-only reader of Pulse Sleep/Awake taps (seconds), or None without activity.sqlite."""
+    activity = vault / ".understory" / "activity.sqlite"
+    if not activity.exists():
+        return None
+
+    def taps(lo_ms: int, hi_ms: int):
+        try:
+            conn = sqlite3.connect(_ro_uri(activity), uri=True)
+            try:
+                rows = conn.execute(
+                    "SELECT event_ts, event_kind FROM point_events "
+                    "WHERE event_kind IN ('sleep', 'awake') AND event_ts BETWEEN ? AND ?",
+                    (lo_ms // 1000, hi_ms // 1000),
+                ).fetchall()
+            finally:
+                conn.close()
+        except sqlite3.Error as exc:
+            print(f"  warning: Pulse taps unavailable ({exc}); tap offsets left NULL", file=sys.stderr)
+            return [], []
+        return ([t for t, k in rows if k == "sleep"], [t for t, k in rows if k == "awake"])
+
+    return taps
+
+
+def derive(conn: sqlite3.Connection, vault: Path, source_hash: str, pulse_stamp: Optional[str]) -> int:
+    """Recompute the derived tables, then record what they were built from."""
+    nights = biometrics_nights.recompute(conn, source_hash, waking_day=_waking_day_resolver(vault),
+                                         taps=_tap_source(vault))
+    conn.execute("DELETE FROM derived_meta")
+    conn.executemany("INSERT INTO derived_meta (key, value) VALUES (?, ?)",
+                     [("source_hash", source_hash), ("algo_version", biometrics_nights.ALGO_VERSION),
+                      ("pulse_stamp", pulse_stamp if pulse_stamp is not None else "unavailable")])
+    conn.commit()
+    return nights
+
+
+def _dry_run(src_conn: sqlite3.Connection) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    for entity_name, (dest_table, column_map) in TABLE_MAP.items():
+        validate_unit_map(column_map)
+        src_table = find_table(src_conn, entity_name)
+        counts[dest_table] = 0
+        print(f"  would ingest {entity_name} -> {dest_table} "
+              f"({'found: ' + src_table if src_table else 'NOT FOUND'})")
+    return counts
+
+
 def ingest(source_path: Path, vault: Path, dry_run: bool = False) -> Dict[str, int]:
+    """Copy the export, then recompute the derived tables.
+
+    --dry-run never opens biometrics.sqlite (opening it may rebuild it). A run is
+    recorded in ingest_runs only after the derived tables are rebuilt, so a failed
+    derive makes the next run start over instead of skipping.
+    """
     source_hash = hashlib.sha256(source_path.read_bytes()).hexdigest()
     src_conn = open_source(source_path)
-    dst_conn = get_connection(db_path_for(vault))
+    if dry_run:
+        try:
+            return _dry_run(src_conn)
+        finally:
+            src_conn.close()
 
+    dst_conn = get_connection(db_path_for(vault))
     counts: Dict[str, int] = {}
     try:
+        stamp = _pulse_stamp(vault)
+        last = dst_conn.execute(
+            "SELECT source_hash FROM ingest_runs ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if last and last[0] == source_hash:
+            print("  unchanged since last ingest (same SHA-256); skipping copy")
+            if derived_stale(dst_conn, source_hash, stamp):
+                print(f"  derived tables stale; recomputed {derive(dst_conn, vault, source_hash, stamp)} nights")
+            return counts
+
         for entity_name, (dest_table, column_map) in TABLE_MAP.items():
-            if dry_run:
-                src_table = find_table(src_conn, entity_name)
-                counts[dest_table] = 0
-                print(f"  would ingest {entity_name} -> {dest_table} "
-                      f"({'found: ' + src_table if src_table else 'NOT FOUND'})")
-                continue
             counts[dest_table] = copy_entity(src_conn, dst_conn, entity_name, dest_table, column_map)
             print(f"  {entity_name} -> {dest_table}: {counts[dest_table]} rows")
 
-        if not dry_run:
-            dst_conn.execute(
-                """INSERT INTO ingest_runs
-                   (source_path, source_hash, imported_at,
-                    rows_activity, rows_sleep_sessions, rows_sleep_stages,
-                    rows_heart_pulse, rows_daily_summary)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    str(source_path), source_hash,
-                    datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                    counts.get("activity_minute", 0), counts.get("sleep_sessions", 0),
-                    counts.get("sleep_stages", 0), counts.get("heart_pulse", 0),
-                    counts.get("daily_summary", 0),
-                ),
-            )
-            dst_conn.commit()
+        print(f"  derived: {derive(dst_conn, vault, source_hash, stamp)} nights")
+        dst_conn.execute(
+            """INSERT INTO ingest_runs
+               (source_path, source_hash, imported_at,
+                rows_activity, rows_sleep_sessions, rows_sleep_stages,
+                rows_heart_pulse, rows_daily_summary, rows_workouts)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                str(source_path), source_hash,
+                datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                counts.get("activity_minute", 0), counts.get("sleep_sessions", 0),
+                counts.get("sleep_stages", 0), counts.get("heart_pulse", 0),
+                counts.get("daily_summary", 0), counts.get("workouts", 0),
+            ),
+        )
+        dst_conn.commit()
     finally:
         src_conn.close()
         dst_conn.close()
@@ -279,11 +498,11 @@ def print_stats(vault: Path) -> None:
         return
     conn = sqlite3.connect(str(db_path))
     try:
-        for table in ("activity_minute", "sleep_sessions", "sleep_stages", "heart_pulse", "daily_summary"):
+        for table, ts_col in PRIMARY_TIME_COLUMN.items():
             count, min_ts, max_ts = conn.execute(
-                f"SELECT COUNT(*), MIN(timestamp), MAX(timestamp) FROM {table}"
+                f"SELECT COUNT(*), MIN({ts_col}), MAX({ts_col}) FROM {table}"
             ).fetchone()
-            print(f"{table}: {count} rows (timestamp range {min_ts} - {max_ts})")
+            print(f"{table}: {count} rows ({ts_col} range {min_ts} - {max_ts})")
         last_run = conn.execute(
             "SELECT source_path, imported_at FROM ingest_runs ORDER BY id DESC LIMIT 1"
         ).fetchone()

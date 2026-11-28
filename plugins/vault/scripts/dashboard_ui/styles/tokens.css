@@ -126,12 +126,18 @@
   --danger: #9F312B;
   --danger-soft: #F6E4E2;
 
-  /* Container bar palette (WCAG 1.4.11 >= 3:1 vs surface & distinct luminance between adjacent segments) */
+  /* Container bar palette (WCAG 1.4.11 >= 3:1 vs surface & distinct hues across all 5 containers) */
   --bar-deep: #245170;
   --bar-retrieval: #A34522;
   --bar-build: #356649;
   --bar-maintenance: #6D665C;
-  --bar-unverified: #7B7266;
+  --bar-unverified: #744F7A;
+
+  /* 4-stage item maturity funnel & syllabus bar */
+  --mat-unseen: #847B70;
+  --mat-fragile: #9F312B;
+  --mat-maturing: #8B5710;
+  --mat-consolidated: #296247;
 
   --kbd-on-accent-bg: #8B391B;
   --kbd-on-accent-border: #C46845;
@@ -163,7 +169,13 @@
   --bar-retrieval: #D97B54;
   --bar-build: #E0BC64;
   --bar-maintenance: #9B9286;
-  --bar-unverified: #7E756B;
+  --bar-unverified: #AE88BC;
+
+  /* 4-stage item maturity funnel & syllabus bar */
+  --mat-unseen: #7D7469;
+  --mat-fragile: #E2756D;
+  --mat-maturing: #D9A44E;
+  --mat-consolidated: #6FB58F;
 
   --kbd-on-accent-bg: #B8613D;
   --kbd-on-accent-border: #8E472A;

@@ -28,6 +28,7 @@ if str(CURRENT_DIR) not in sys.path:
 
 import study_cli
 import vault_config
+from study import applet_store
 from study import dashboard_api as api
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})
@@ -304,6 +305,12 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 data = api.get_session(self.server.vault, self.server.now_ts(), session_id=first("id"))
                 self._send_json(HTTPStatus.OK, {"ok": True, **data})
                 return
+            if path == "/api/applets/attempts":
+                raw_limit = first("limit", "50")
+                data = {"attempts": applet_store.list_attempts(
+                    self.server.vault, status=first("status"), kind=first("kind"), limit=int(raw_limit))}
+                self._send_json(HTTPStatus.OK, {"ok": True, **data})
+                return
             if path == "/api/applets":
                 data = api.get_applets(self.server.vault)
                 self._send_json(HTTPStatus.OK, {"ok": True, **data})
@@ -390,6 +397,12 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 data = api.confirm_weights(self.server.vault, now_ts)
             elif path == "/api/sync":
                 data = api.run_sync(self.server.vault, now_ts)
+            elif path == "/api/applets/attempts":
+                applet_id = str(body.get("applet", ""))
+                cfg = vault_config.load(self.server.vault)
+                if not any(a["id"] == applet_id for a in cfg["dashboard"]["applets"]):
+                    raise study_cli.CommandError(f"unknown applet {applet_id!r}")
+                data = applet_store.ingest(self.server.vault, body["payload"], applet=applet_id, source="applet")
             elif path == "/api/pomodoro/event":
                 data = api.emit_pomodoro_event(
                     self.server.vault,

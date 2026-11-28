@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import re
+import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
+import frontmatter
 import study_cli
 import telemetry_port
 import vault_config
@@ -25,6 +28,124 @@ from study import value as vl
 from study.types import to_jsonable
 
 RELEARN_MAX_PASSES = study_cli.RELEARN_MAX_PASSES
+MATURITY_FRAGILE_DAYS = 7.0
+MATURITY_CONSOLIDATED_DAYS = 21.0
+_CHECKBOX_RE = re.compile(r"^\s*-\s*\[([ xX])\]\s+", re.MULTILINE)
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
+_TABLE_SEP_CELL_RE = re.compile(r"^:?-{2,}:?$")
+_HABIT_TETRAD = ("sleep-anchor", "deep-focus", "physical-movement", "concept-synthesis")
+
+
+def _split_md_table_row(line: str) -> List[str]:
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|") and not s.endswith(r"\|"):
+        s = s[:-1]
+    return [c.replace(r"\|", "|").strip() for c in re.split(r"(?<!\\)\|", s)]
+
+
+def _parse_reading_register(vault: Path, folder_path: Path) -> Optional[Dict[str, Any]]:
+    """Parse an optional Reading Register.md in a pursuit folder for assigned item statuses.
+
+    Scans Markdown tables containing a `Status` column, ignoring sections whose heading
+    marks them unassigned (e.g. 'not assigned' or 'candidate additions').
+    """
+    if not folder_path.is_dir():
+        return None
+    reg_path: Optional[Path] = None
+    direct = folder_path / "Reading Register.md"
+    if direct.is_file():
+        reg_path = direct
+    else:
+        for fp in folder_path.iterdir():
+            if fp.is_file() and fp.name.lower() == "reading register.md":
+                reg_path = fp
+                break
+    if reg_path is None:
+        return None
+
+    try:
+        text = reg_path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+    # Strip leading YAML frontmatter if present
+    lines = text.splitlines()
+    if lines and lines[0].strip() == "---":
+        for idx in range(1, len(lines)):
+            if lines[idx].strip() == "---":
+                lines = lines[idx + 1 :]
+                break
+
+    counts = {"done": 0, "skimmed": 0, "unread": 0, "other": 0}
+    excluded_section = False
+    i = 0
+    n = len(lines)
+    while i < n:
+        line = lines[i]
+        m_head = _HEADING_RE.match(line)
+        if m_head:
+            heading_text = m_head.group(2).lower()
+            excluded_section = ("not assigned" in heading_text) or ("candidate additions" in heading_text)
+            i += 1
+            continue
+
+        if excluded_section or "|" not in line or i + 1 >= n:
+            i += 1
+            continue
+
+        sep_line = lines[i + 1]
+        if "|" not in sep_line:
+            i += 1
+            continue
+        header_cells = _split_md_table_row(line)
+        sep_cells = _split_md_table_row(sep_line)
+        if not sep_cells or not all(_TABLE_SEP_CELL_RE.match(c) for c in sep_cells):
+            i += 1
+            continue
+
+        status_idx = next(
+            (idx for idx, h in enumerate(header_cells) if h.strip("`*_ ").lower() == "status"),
+            None,
+        )
+        i += 2
+        if status_idx is None:
+            while i < n and "|" in lines[i] and lines[i].strip() and not _HEADING_RE.match(lines[i]):
+                i += 1
+            continue
+
+        while i < n and "|" in lines[i] and lines[i].strip() and not _HEADING_RE.match(lines[i]):
+            row_cells = _split_md_table_row(lines[i])
+            raw_val = row_cells[status_idx] if status_idx < len(row_cells) else ""
+            val = raw_val.strip("`*_ ").lower()
+            if val in ("4-field-done", "done", "reviewed"):
+                counts["done"] += 1
+            elif val in ("skimmed", "in-progress", "reading"):
+                counts["skimmed"] += 1
+            elif val in ("unread", "", "todo"):
+                counts["unread"] += 1
+            else:
+                counts["other"] += 1
+            i += 1
+
+    total = sum(counts.values())
+    if total == 0:
+        return None
+    try:
+        rel_file = str(reg_path.relative_to(vault))
+    except ValueError:
+        rel_file = reg_path.name
+    return {
+        "file": rel_file,
+        "total": total,
+        "done": counts["done"],
+        "skimmed": counts["skimmed"],
+        "unread": counts["unread"],
+        "other": counts["other"],
+        "papers_reviewed": counts["done"],
+        "touched": counts["done"] + counts["skimmed"],
+    }
 
 
 class ConflictError(study_cli.CommandError):
@@ -186,6 +307,363 @@ def _scope_ids_for_pursuit(items, agenda, pursuit_id: str) -> Optional[set]:
     return ids if matched else None
 
 
+def _classify_maturity(it) -> str:
+    if it.state == 0 or it.reps == 0:
+        return "unseen"
+    if it.state in (1, 3) or it.stability < MATURITY_FRAGILE_DAYS:
+        return "fragile"
+    if it.stability < MATURITY_CONSOLIDATED_DAYS:
+        return "maturing"
+    return "consolidated"
+
+
+def _parse_iso_date(raw: Any) -> Optional[datetime.date]:
+    if isinstance(raw, datetime.datetime):
+        return raw.date()
+    if isinstance(raw, datetime.date):
+        return raw
+    if isinstance(raw, str):
+        s = raw.strip().strip('"').strip("'")
+        try:
+            return datetime.date.fromisoformat(s[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def _short_question(text: str, limit: int = 86) -> str:
+    line = next((ln.strip() for ln in (text or "").splitlines() if ln.strip()), "")
+    line = re.sub(r"\*\*([^*]+)\*\*", r"\1", line)
+    return line if len(line) <= limit else line[: limit - 1] + "…"
+
+
+def _struggling_cards(
+    items,
+    now_ts: int,
+    *,
+    scope_ids: Optional[set] = None,
+    limit: int = 20,
+) -> List[Dict[str, Any]]:
+    """High-lapse cards/items directly from srs_cards (independent of 20_Concepts links)."""
+    candidates = [
+        it for it in items
+        if it.state != -1 and it.lapses > 0 and (scope_ids is None or it.card_id in scope_ids)
+    ]
+    candidates.sort(key=lambda it: (-it.lapses, -it.difficulty, it.stability, it.card_id))
+    out: List[Dict[str, Any]] = []
+    for it in candidates[:limit]:
+        out.append({
+            "card_id": it.card_id,
+            "kind": it.kind,
+            "deck": it.deck,
+            "doc_path": it.doc_path,
+            "question": _short_question(it.question),
+            "reps": it.reps,
+            "lapses": it.lapses,
+            "difficulty": round(float(it.difficulty), 2),
+            "stability": round(float(it.stability), 2),
+            "recall_now": round(float(vl.recall_at(it, now_ts)), 3),
+        })
+    return out
+
+
+def _pursuit_progress(
+    ctx: study_cli.Context,
+    items,
+    agenda,
+    index,
+    *,
+    active_pursuit: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Multi-dimensional progress per active pursuit (exam/course, research/deliverable, biogenic)."""
+    hubs = ag.find_pursuits(ctx.vault) + ag.find_interests(ctx.vault)
+    if active_pursuit:
+        hubs = [h for h in hubs if h["pursuit_id"].lower() == active_pursuit.lower()]
+
+    cutoff_7d = ctx.now_ts - 7 * 86400
+    out: List[Dict[str, Any]] = []
+
+    for hub in hubs:
+        pid = hub["pursuit_id"]
+        fm = hub["frontmatter"] or {}
+        path = ctx.vault / hub["path"]
+        folder_path = ctx.vault / hub["folder"]
+
+        # 1. Syllabus coverage
+        syl_entries = radar.parse_syllabus(fm, index)
+        syllabus = None
+        if syl_entries:
+            covered = sum(1 for e in syl_entries if e["note"] is not None)
+            syllabus = {
+                "total": len(syl_entries),
+                "covered": covered,
+                "gaps": len(syl_entries) - covered,
+            }
+
+        # 2. 4-stage Maturity funnel over items covered by this pursuit
+        scope_ids = _scope_ids_for_pursuit(items, agenda, pid)
+        covered_items = [it for it in items if scope_ids is not None and it.card_id in scope_ids and it.state != -1]
+        maturity = None
+        if covered_items:
+            counts = {"unseen": 0, "fragile": 0, "maturing": 0, "consolidated": 0}
+            by_kind = {"card": 0, "concept": 0, "problem": 0}
+            tested_concepts = 0
+            total_concepts = 0
+            for it in covered_items:
+                counts[_classify_maturity(it)] += 1
+                if it.kind in by_kind:
+                    by_kind[it.kind] += 1
+                if it.kind == "concept":
+                    total_concepts += 1
+                    if it.reps > 0:
+                        tested_concepts += 1
+            maturity = {
+                "total": len(covered_items),
+                **counts,
+                "by_kind": by_kind,
+                "tested_concepts": tested_concepts,
+                "total_concepts": total_concepts,
+            }
+
+        # 3. Milestones progress from PURSUIT.md frontmatter
+        raw_ms = fm.get("milestones") if isinstance(fm.get("milestones"), list) else []
+        ms_items = []
+        done_ms = 0
+        overdue_ms = 0
+        next_ms = None
+        for m in raw_ms:
+            if not isinstance(m, dict):
+                continue
+            m_date = _parse_iso_date(m.get("date"))
+            is_done = bool(m.get("done") is True)
+            is_overdue = (not is_done) and (m_date is not None) and (m_date < ctx.today)
+            if is_done:
+                done_ms += 1
+            elif is_overdue:
+                overdue_ms += 1
+            row = {
+                "date": m_date.isoformat() if m_date else None,
+                "event": str(m.get("event") or "").strip(),
+                "done": is_done,
+                "overdue": is_overdue,
+            }
+            ms_items.append(row)
+            if not is_done and m_date is not None:
+                if next_ms is None or m_date < _parse_iso_date(next_ms["date"]):
+                    next_ms = row
+        milestones = None
+        if ms_items:
+            milestones = {
+                "total": len(ms_items),
+                "done": done_ms,
+                "open": len(ms_items) - done_ms,
+                "overdue": overdue_ms,
+                "next_event": next_ms["event"] if next_ms else None,
+                "next_date": next_ms["date"] if next_ms else None,
+            }
+
+        # 4. Markdown action checkboxes in PURSUIT.md
+        actions = None
+        if path.is_file():
+            try:
+                body = path.read_text(encoding="utf-8")
+                boxes = _CHECKBOX_RE.findall(body)
+                if boxes:
+                    actions = {
+                        "total": len(boxes),
+                        "done": sum(1 for b in boxes if b.lower() == "x"),
+                    }
+            except OSError:
+                actions = None
+
+        # 5. Optional Reading Register table (generic across any pursuit folder)
+        reading_register = _parse_reading_register(ctx.vault, folder_path)
+
+        # 6. Folder artifact cadence (non-recursive + direct subfolders excluding hidden dirs)
+        notes_count = 0
+        recent_7d = 0
+        if folder_path.is_dir():
+            for fp in folder_path.rglob("*.md"):
+                if any(part.startswith(".") for part in fp.relative_to(folder_path).parts):
+                    continue
+                notes_count += 1
+                try:
+                    if int(fp.stat().st_mtime) >= cutoff_7d:
+                        recent_7d += 1
+                except OSError:
+                    pass
+
+        wake_target = fm.get("wake-step-target")
+        primary_axis = fm.get("primary-telemetry-axis")
+        if wake_target or primary_axis == "vitality":
+            kind = "biogenic"
+        elif maturity is not None or syllabus is not None:
+            kind = "exam_course"
+        else:
+            kind = "deliverable"
+
+        out.append({
+            "pursuit_id": pid,
+            "sector": hub.get("sector", "need"),
+            "kind": kind,
+            "path": hub["path"],
+            "domain": str(fm.get("domain") or ""),
+            "target_date": str(fm.get("target-date") or fm.get("target-window") or "") or None,
+            "target_benchmark": str(fm.get("target-benchmark") or "") or None,
+            "wake_step_target": str(wake_target) if wake_target else None,
+            "syllabus": syllabus,
+            "maturity": maturity,
+            "reading_register": reading_register,
+            "milestones": milestones,
+            "actions": actions,
+            "artifacts": {"notes_count": notes_count, "recent_7d_edits": recent_7d},
+        })
+    return out
+
+
+def _exam_ability_read_only(vault: Path) -> Dict[str, Any]:
+    """Read optional .understory/gre_telemetry.sqlite read-only (zero gre/* imports) + simulation milestones."""
+    db_path = Path(vault) / ".understory" / "gre_telemetry.sqlite"
+    latest_by_domain: Dict[str, Dict[str, Any]] = {}
+    section_runs_count = 0
+    attempts_count = 0
+    db_present = db_path.is_file()
+
+    if db_present:
+        try:
+            conn = sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)
+            conn.row_factory = sqlite3.Row
+            try:
+                tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+                if "section_runs" in tables:
+                    section_runs_count = int(conn.execute("SELECT COUNT(*) FROM section_runs").fetchone()[0])
+                if "attempts" in tables:
+                    attempts_count = int(conn.execute("SELECT COUNT(*) FROM attempts").fetchone()[0])
+                if "ability_history" in tables:
+                    cols = {r[1] for r in conn.execute("PRAGMA table_info(ability_history)").fetchall()}
+                    if {"domain", "theta"}.issubset(cols):
+                        order_col = "created_at" if "created_at" in cols else "rowid"
+                        rows = conn.execute(f"SELECT * FROM ability_history ORDER BY {order_col} DESC, rowid DESC").fetchall()
+                        for r in rows:
+                            dom = str(r["domain"])
+                            if dom not in latest_by_domain:
+                                entry = {"domain": dom, "theta": round(float(r["theta"]), 3)}
+                                if "se" in cols and r["se"] is not None:
+                                    entry["se"] = round(float(r["se"]), 3)
+                                if "scaled_score" in cols and r["scaled_score"] is not None:
+                                    entry["scaled_score"] = int(r["scaled_score"])
+                                latest_by_domain[dom] = entry
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            db_present = False
+
+    # Also gather recorded simulation/benchmark milestones from any active standardized-testing pursuit
+    simulations: List[Dict[str, Any]] = []
+    target_benchmark = None
+    for hub in ag.find_pursuits(vault):
+        fm = hub["frontmatter"] or {}
+        dom = str(fm.get("domain") or "").lower()
+        if "standardized-testing" not in dom and "gre" not in hub["pursuit_id"].lower():
+            continue
+        if fm.get("target-benchmark"):
+            target_benchmark = str(fm["target-benchmark"])
+        for m in fm.get("milestones") or []:
+            if not isinstance(m, dict) or m.get("done") is not True:
+                continue
+            ev = str(m.get("event") or "")
+            if any(tok in ev.lower() for tok in ("simulation", "practice test", "sitting", "mock", "score")):
+                m_date = _parse_iso_date(m.get("date"))
+                simulations.append({
+                    "pursuit_id": hub["pursuit_id"],
+                    "date": m_date.isoformat() if m_date else None,
+                    "event": ev,
+                })
+    simulations.sort(key=lambda s: s["date"] or "", reverse=True)
+
+    return {
+        "db_present": db_present,
+        "section_runs_count": section_runs_count,
+        "attempts_count": attempts_count,
+        "latest_by_domain": latest_by_domain,
+        "target_benchmark": target_benchmark,
+        "simulations": simulations[:5],
+    }
+
+
+def _biogenic_and_generation_summary(vault: Path, date_objs: Sequence[datetime.date]) -> Dict[str, Any]:
+    """Trailing-window Deep Mode generation ratio, Habit Tetrad adherence, and sleep/wake walkback."""
+    mode_totals = {"absorb": 0.0, "generate": 0.0, "solve": 0.0}
+    days_labelled = 0
+    habit_counts = {h: {"done": 0, "logged": 0} for h in _HABIT_TETRAD}
+    sleep_days: List[Dict[str, Any]] = []
+
+    for d in date_objs:
+        dm = ledger.read_deep_modes(vault, d) or {}
+        day_vals = {
+            k: float(dm[k])
+            for k in mode_totals
+            if dm.get(k) is not None and not isinstance(dm.get(k), bool)
+        }
+        if day_vals and sum(day_vals.values()) > 0:
+            days_labelled += 1
+            for k, v in day_vals.items():
+                mode_totals[k] += v
+
+        fm = ledger.daily_frontmatter(vault, d)
+        habits = fm.get("habits") if isinstance(fm.get("habits"), dict) else {}
+        for h in _HABIT_TETRAD:
+            val = habits.get(h)
+            if isinstance(val, bool):
+                habit_counts[h]["logged"] += 1
+                if val:
+                    habit_counts[h]["done"] += 1
+
+        bio = fm.get("biometrics") if isinstance(fm.get("biometrics"), dict) else {}
+        wake_t = bio.get("wake-time")
+        sleep_h = bio.get("sleep-duration-hours")
+        try:
+            sleep_h_val = round(float(sleep_h), 1) if sleep_h is not None and not isinstance(sleep_h, bool) else None
+        except (TypeError, ValueError):
+            sleep_h_val = None
+        sleep_days.append({
+            "date": d.isoformat(),
+            "wake_time": str(wake_t).strip() if wake_t not in (None, "") else None,
+            "sleep_hours": sleep_h_val,
+            "sleep_anchor": habits.get("sleep-anchor") if isinstance(habits.get("sleep-anchor"), bool) else None,
+        })
+
+    labelled_total = round(sum(mode_totals.values()), 1)
+    gen_ratio = ledger.generation_ratio(mode_totals) if labelled_total > 0 else None
+
+    wake_step_target = None
+    for hub in ag.find_pursuits(vault):
+        wt = (hub["frontmatter"] or {}).get("wake-step-target")
+        if wt:
+            wake_step_target = str(wt).strip()
+            break
+
+    valid_hours = [s["sleep_hours"] for s in sleep_days if s["sleep_hours"] is not None]
+    avg_sleep_hours = round(sum(valid_hours) / len(valid_hours), 1) if valid_hours else None
+
+    return {
+        "deep_generation": {
+            "absorb": round(mode_totals["absorb"], 1),
+            "generate": round(mode_totals["generate"], 1),
+            "solve": round(mode_totals["solve"], 1),
+            "labelled_total": labelled_total,
+            "days_labelled": days_labelled,
+            "generation_ratio": None if gen_ratio is None else round(float(gen_ratio), 3),
+        },
+        "biogenic": {
+            "wake_step_target": wake_step_target,
+            "avg_sleep_hours": avg_sleep_hours,
+            "habits": habit_counts,
+            "sleep_days": sleep_days,
+        },
+    }
+
+
 def get_overview(
     vault: Path,
     now_ts: int,
@@ -211,6 +689,7 @@ def get_overview(
     containers = feas.get("containers", {})
 
     active_pursuit: Optional[str] = None
+    active_scope_ids: Optional[set] = None
     if pursuit and pursuit.strip().lower() != "all":
         match = _match_pursuit(ctx.vault, pursuit)
         target_pid = match["pursuit_id"] if match else pursuit.strip()
@@ -220,6 +699,7 @@ def get_overview(
 
         # Filter weak concepts to pursuit's covered items (including card-linked concepts & interests)
         scope_ids = _scope_ids_for_pursuit(items, agenda, target_pid)
+        active_scope_ids = scope_ids
         if scope_ids is not None:
             concept_paths = set()
             for it in items:
@@ -245,6 +725,11 @@ def get_overview(
         c["card_id"] = concept_card_map.get(c.get("concept", ""))
     for s in weak["suspects"]:
         s["card_id"] = concept_card_map.get(s.get("concept", ""))
+
+    # Surface high-lapse cards/leeches directly from srs_cards (independent of 20_Concepts links)
+    weak["leeches"] = _struggling_cards(items, ctx.now_ts, scope_ids=active_scope_ids, limit=25)
+
+    pursuit_progress = _pursuit_progress(ctx, items, agenda, index, active_pursuit=active_pursuit)
 
     # Active open auto session (read-only lookup)
     start, end = study_cli.waking_day_bounds(ctx.today, ctx.now_ts)
@@ -285,6 +770,7 @@ def get_overview(
         "weights_stale": age is None or age > ctx.params.weights_reconfirm_days,
         "warnings": list(agenda.warnings),
         "pursuits": _pursuit_list(ctx, agenda),
+        "pursuit_progress": pursuit_progress,
         "radar": {
             "checkpoints": checkpoints,
             "total": total,
@@ -374,11 +860,17 @@ def get_telemetry(vault: Path, now_ts: int, *, days: int = 7) -> Dict[str, Any]:
             "span_actuals": span_map.get(d_iso),
         })
 
+    extra = _biogenic_and_generation_summary(ctx.vault, date_objs)
+    exam_ability = _exam_ability_read_only(ctx.vault)
+
     return {
         "today": ctx.today.isoformat(),
         "telemetry_available": has_activity,
         "days": rows,
         "limitations": limitations,
+        "deep_generation": extra["deep_generation"],
+        "biogenic": extra["biogenic"],
+        "exam_ability": exam_ability,
     }
 
 

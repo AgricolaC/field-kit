@@ -91,14 +91,88 @@ def build_dashboard_vault(root: Path, *, with_activity: bool = False) -> None:
         aliases: [MSM]
         target-date: {_iso(45)}
         covers: ["[[MLE]]"]
+        syllabus:
+          - "[[MLE]]"
+          - "Unwritten Topic A"
+          - topic: "Unwritten Topic B"
+            hours: 2
         ---
         # MSM
+        """)
+    _write(root, "30_Academic Operations/JEPA/PURSUIT.md", f"""
+        ---
+        type: pursuit
+        pursuit-id: JEPA-Test
+        domain: academic/research
+        status: active
+        milestones:
+          - date: {_iso(-2)}
+            event: "First meeting"
+            done: true
+          - date: {_iso(5)}
+            event: "First deliverable"
+            done: false
+        ---
+        # JEPA
+        - [x] Register thesis
+        - [ ] Finish reading register
+        """)
+    _write(root, "30_Academic Operations/JEPA/Reading Register.md", """
+        ---
+        type: resource-index
+        ---
+        # Reading register
+
+        ## Core
+        | Source | Purpose | Status |
+        |---|---|---|
+        | Paper A | Foundation | 4-field-done |
+        | Paper B | Dynamics | skimmed |
+        | Paper C | Probing | unread |
+
+        ## Adaptation
+        | Source | Purpose | Status |
+        |---|---|---|
+        | Paper D | Fine-tuning | unread |
+
+        ## Candidate additions (not assigned)
+        | Source | Purpose | Status |
+        |---|---|---|
+        | Candidate X | Extra | 4-field-done |
+        | Candidate Y | Extra | unread |
+        """)
+    _write(root, "60_Projects/health/PURSUIT.md", f"""
+        ---
+        type: pursuit
+        pursuit-id: Biogenic-Test
+        domain: domain/biogenic/health
+        primary-telemetry-axis: vitality
+        status: active
+        wake-step-target: "11:00"
+        target-date: {_iso(30)}
+        milestones:
+          - date: {_iso(3)}
+            event: "Quit date"
+            done: false
+        ---
+        # Health
         """)
     _write(root, "40_Journal/" + _iso(0) + ".md", f"""
         ---
         date: {_iso(0)}
         study-output: Finish GRE vocab set and MLE derivation
         study-budget: 30
+        actuals:
+          deep: 120
+          deep-modes: {{absorb: 30, generate: 60, solve: 30}}
+        habits:
+          sleep-anchor: false
+          deep-focus: true
+          physical-movement: true
+          concept-synthesis: false
+        biometrics:
+          wake-time: "12:30"
+          sleep-duration-hours: 7.5
         ---
         # Daily
         """)
@@ -318,6 +392,118 @@ class DashboardApiContractTests(unittest.TestCase):
         self.assertEqual(len(res2["days"]), 7)
         self.assertIsNone(res2["days"][-1]["span_actuals"])
 
+    def test_progress_syllabus_maturity_leeches_non_exam_and_generation_telemetry(self):
+        from study import dashboard_api
+
+        # Give one GRE card lapses > 0 and stability in consolidated band to exercise maturity + leeches
+        with sqlite3.connect(self.vault / ".understory/srs.sqlite") as conn:
+            cards = conn.execute(
+                "SELECT card_id FROM srs_cards WHERE kind = 'card' ORDER BY card_id"
+            ).fetchall()
+            self.assertEqual(len(cards), 2)
+            conn.execute(
+                "UPDATE srs_cards SET state = 1, reps = 3, lapses = 3, stability = 1.5, difficulty = 8.2 WHERE card_id = ?",
+                (cards[0][0],),
+            )
+            conn.execute(
+                "UPDATE srs_cards SET state = 2, reps = 5, lapses = 0, stability = 30.0, difficulty = 4.0 WHERE card_id = ?",
+                (cards[1][0],),
+            )
+            conn.commit()
+
+        # Populate a minimal read-only gre_telemetry.sqlite to verify zero-import exam ability reading
+        with sqlite3.connect(self.vault / ".understory/gre_telemetry.sqlite") as gconn:
+            gconn.execute("""
+                CREATE TABLE ability_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    domain TEXT NOT NULL,
+                    theta REAL NOT NULL,
+                    se REAL NOT NULL,
+                    scaled_score INTEGER,
+                    created_at INTEGER NOT NULL
+                )
+            """)
+            gconn.execute("""
+                CREATE TABLE section_runs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    domain TEXT NOT NULL,
+                    raw_score INTEGER,
+                    scaled_score INTEGER,
+                    created_at INTEGER NOT NULL
+                )
+            """)
+            gconn.execute(
+                "INSERT INTO ability_history (domain, theta, se, scaled_score, created_at) VALUES ('quant', 1.4, 0.22, 167, ?)",
+                (NOW - 3600,),
+            )
+            gconn.execute(
+                "INSERT INTO section_runs (domain, raw_score, scaled_score, created_at) VALUES ('quant', 24, 167, ?)",
+                (NOW - 3600,),
+            )
+            gconn.commit()
+
+        ov = dashboard_api.get_overview(self.vault, NOW)
+        by_pid = {p["pursuit_id"]: p for p in ov["pursuit_progress"]}
+
+        # #1 Syllabus coverage on MSM-Test (1 covered + 2 gaps = 3 total)
+        msm = by_pid["MSM-Test"]
+        self.assertEqual(msm["syllabus"], {"total": 3, "covered": 1, "gaps": 2})
+
+        # #2 4-stage Maturity funnel on GRE-Test (1 fragile + 1 consolidated = 2)
+        gre = by_pid["GRE-Test"]
+        self.assertEqual(gre["maturity"]["total"], 2)
+        self.assertEqual(gre["maturity"]["fragile"], 1)
+        self.assertEqual(gre["maturity"]["consolidated"], 1)
+        self.assertEqual(gre["maturity"]["unseen"], 0)
+
+        # #3 High-lapse leeches surfaced even without 20_Concepts links
+        leeches = ov["weak_points"]["leeches"]
+        self.assertEqual(len(leeches), 1)
+        self.assertEqual(leeches[0]["card_id"], cards[0][0])
+        self.assertEqual(leeches[0]["lapses"], 3)
+
+        # Non-exam pursuits: JEPA milestones + markdown actions + Reading Register, Biogenic wake-step-target
+        jepa = by_pid["JEPA-Test"]
+        self.assertEqual(jepa["kind"], "deliverable")
+        self.assertEqual(jepa["milestones"]["total"], 2)
+        self.assertEqual(jepa["milestones"]["done"], 1)
+        self.assertEqual(jepa["actions"], {"total": 2, "done": 1})
+        self.assertEqual(
+            jepa["reading_register"],
+            {
+                "file": "30_Academic Operations/JEPA/Reading Register.md",
+                "total": 4,
+                "done": 1,
+                "skimmed": 1,
+                "unread": 2,
+                "other": 0,
+                "papers_reviewed": 1,
+                "touched": 2,
+            },
+        )
+        self.assertIsNone(gre["reading_register"])
+
+        bio = by_pid["Biogenic-Test"]
+        self.assertEqual(bio["kind"], "biogenic")
+        self.assertEqual(bio["wake_step_target"], "11:00")
+
+        # #4 Exam ability + Deep generation + Biogenic telemetry
+        tel = dashboard_api.get_telemetry(self.vault, NOW, days=7)
+        gen = tel["deep_generation"]
+        self.assertEqual(gen["absorb"], 30.0)
+        self.assertEqual(gen["generate"], 60.0)
+        self.assertEqual(gen["solve"], 30.0)
+        self.assertAlmostEqual(gen["generation_ratio"], 0.75, places=3)
+
+        self.assertEqual(tel["biogenic"]["wake_step_target"], "11:00")
+        self.assertEqual(tel["biogenic"]["habits"]["deep-focus"]["done"], 1)
+        self.assertEqual(tel["biogenic"]["sleep_days"][-1]["wake_time"], "12:30")
+
+        exam = tel["exam_ability"]
+        self.assertTrue(exam["db_present"])
+        self.assertEqual(exam["section_runs_count"], 1)
+        self.assertEqual(exam["latest_by_domain"]["quant"]["scaled_score"], 167)
+
 
 class StudyServerHttpTests(unittest.TestCase):
     def setUp(self):
@@ -456,6 +642,12 @@ class StudyServerHttpTests(unittest.TestCase):
             self.assertGreater(len(data), 100, asset)
             ctype = {k.lower(): v for k, v in hdrs.items()}.get("content-type", "")
             self.assertIn(expected_mime, ctype)
+
+        # Ensure [hidden] overrides author display:flex rules (why drawer, review rail, notice bar)
+        st_base, _, base_css = self._req("/styles/base.css")
+        self.assertEqual(st_base, 200)
+        self.assertIn("[hidden]", base_css.decode("utf-8"))
+        self.assertIn("display: none !important", base_css.decode("utf-8"))
 
         # Static path traversal rejected
         s_bad, _, _ = self._req("/../study_cli.py")

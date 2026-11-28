@@ -40,6 +40,7 @@ CORE_SYNC_FILES = frozenset([
     "srs/latex_render.py",
     "study_cli.py",
     "study_server.py",
+    "applet_cli.py",
     "modern_python.py",
     "study/__init__.py",
     "study/types.py",
@@ -56,6 +57,7 @@ CORE_SYNC_FILES = frozenset([
     "study/repair.py",
     "study/planner.py",
     "study/dashboard_api.py",
+    "study/applet_store.py",
     "dashboard_ui/index.html",
     "dashboard_ui/app.js",
     "dashboard_ui/lib/api.js",
@@ -118,6 +120,7 @@ TELEMETRY_SYNC_FILES = frozenset([
     "day_evidence.py",
     "wake_debrief.py",
     "ingest_biometrics.py",
+    "biometrics_nights.py",
     "telemetry_sync.py",
     "templates/com.berkcalisir.fieldkit.pulse.plist",
 ])

@@ -71,13 +71,15 @@ class CoreOnlyTests(unittest.TestCase):
 
     def test_compile_evidence_and_require_raise_telemetry_unavailable(self):
         code = ('import telemetry_port as p\n'
-                'for call in (lambda: p.compile_evidence(".", "2026-01-05", "2026-01-05"), lambda: p.require("pulse_store")):\n'
+                'for call in (lambda: p.compile_evidence(".", "2026-01-05", "2026-01-05"), lambda: p.require("pulse_store"),\n'
+                '             lambda: p.night_metrics(".", "2026-01-05")):\n'
                 '    try: call()\n'
                 '    except p.TelemetryUnavailable as e: print(e)\n')
         proc = self.run_core('-c', code)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         lines = proc.stdout.splitlines()
-        self.assertEqual(len(lines), 2, proc.stdout)
+        self.assertEqual(len(lines), 3, proc.stdout)
+        self.assertIn('biometrics_nights', lines[2])
         self.assertIn('day_evidence', lines[0])
         self.assertIn('not installed in this vault', lines[0])
         self.assertIn('pulse_store', lines[1])
@@ -280,6 +282,26 @@ class FullTreeTests(unittest.TestCase):
         kind = next(a for a in point._actions if a.dest == 'kind')
         self.assertEqual(kind.choices, ['awake', 'sleep', 'hard_work_start', 'off_the_rails', 'done', 'joint', 'ready_tomorrow',
                                         'water', 'supplements', 'brush', 'skin_care', 'pushup_set', 'squat_set', 'meal', 'snack'])
+
+    def test_night_metrics_reads_the_derived_tables(self):
+        import sqlite3
+        import biometrics_nights
+        import telemetry_port
+        self.assertIsNone(telemetry_port.night_metrics(self.vault, '2026-11-26'))
+        db = biometrics_nights.db_path(self.vault)
+        db.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(db))
+        conn.executescript(biometrics_nights.NIGHT_SLEEP_SQL + biometrics_nights.NIGHT_PHYSIOLOGY_SQL)
+        for onset, total in ((1000, 30.0), (2000, 360.0)):  # a nap and the main sleep on one Waking Day
+            conn.execute("INSERT INTO night_sleep (onset_ts_ms, wake_ts_ms, waking_day, total_sleep_min,"
+                         " algo_version, source_hash) VALUES (?, ?, '2026-11-26', ?, '1', 'h')", (onset, onset + 1, total))
+        conn.execute("INSERT INTO night_physiology (onset_ts_ms, hr_mean_bpm, beats_total, beats_kept,"
+                     " algo_version, source_hash) VALUES (2000, 53.1, 10, 9, '1', 'h')")
+        conn.commit()
+        conn.close()
+        row = telemetry_port.night_metrics(self.vault, '2026-11-26')
+        self.assertEqual((row['onset_ts_ms'], row['total_sleep_min'], row['hr_mean_bpm']), (2000, 360.0, 53.1))
+        self.assertIsNone(telemetry_port.night_metrics(self.vault, '2026-11-27'))
 
     def test_require_returns_the_module(self):
         import telemetry_port

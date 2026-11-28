@@ -161,12 +161,12 @@ async function openWhyDrawer({ item, grade }) {
 }
 
 function closeWhyDrawer() {
-  if (!state.drawerOpen) return;
+  const wasOpen = state.drawerOpen;
   state.drawerOpen = false;
   state.drawerKey = null;
   els.drawer.hidden = true;
   els.drawerBackdrop.hidden = true;
-  if (state.drawerTrigger && document.contains(state.drawerTrigger)) {
+  if (wasOpen && state.drawerTrigger && document.contains(state.drawerTrigger)) {
     state.drawerTrigger.focus();
   }
   state.drawerTrigger = null;
