@@ -118,7 +118,7 @@ def is_concept_note(rel_path: str, frontmatter: dict) -> bool:
     if not norm_path.endswith(".md"):
         return False
     filename = Path(norm_path).name
-    if filename.startswith("00_"):
+    if filename.startswith("00_") or filename.upper() in {"AGENTS.MD", "CLAUDE.MD"}:
         return False
     fm_type = frontmatter.get("type") if frontmatter else None
     if isinstance(fm_type, str) and fm_type.strip().lower() in {"moc", "index", "atlas"}:

@@ -114,7 +114,7 @@ def find_pursuits(vault_root: Path) -> List[Dict[str, Any]]:
             if fm.get("type") != "pursuit":
                 continue
             status = str(fm.get("status", "")).strip().lower()
-            if status in {"archived", "done", "completed", "retired", "stable"}:
+            if status in {"archived", "done", "completed", "retired", "stable", "paused", "queued"}:
                 continue
 
             folder_rel = path.parent.relative_to(vault_root).as_posix()

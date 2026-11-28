@@ -30,6 +30,7 @@ DEFAULTS: Dict[str, Dict[str, Any]] = {
         'pursuit-sprints': [],
         'oral-hygiene-note': 'true once done today; false if skipped',
         'effort-heading': 'Effort Telemetry',
+        'include-effort-telemetry': True,
     },
     'study': {
         'slot-filters': {},
@@ -63,6 +64,9 @@ def _check(section, key, value):
     elif (section, key) in (('cockpit', 'oral-hygiene-note'), ('cockpit', 'effort-heading')):
         if not _line(value):
             return 'one non-empty line of text'
+    elif (section, key) == ('cockpit', 'include-effort-telemetry'):
+        if not isinstance(value, bool):
+            return 'a boolean (true or false)'
     elif (section, key) == ('study', 'slot-filters'):
         if not isinstance(value, dict) or not all(
                 isinstance(name, str) and name.strip() and isinstance(patterns, list) and patterns

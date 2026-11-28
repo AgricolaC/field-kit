@@ -1,179 +1,160 @@
-/** Slice 1: Today Tactical Cockpit + Pursuit Filter + Radar/Readiness + Weak Points (Leeches & Concepts) + Pursuit Progress + 7d Telemetry. */
+/** Today View — Editorial Ledger (ADR-0048, ADR-0049).
+ * One-screen Operate surface: today's study output, 120m Study Minimum mode bar,
+ * interactive external hard deadlines (<=14d), biogenic readiness, and promoted 3-day floor alerts.
+ */
 
 import { api } from "../lib/api.js";
-import {
-  renderFractionBar,
-  renderMaturityBar,
-  renderMaturityLegend,
-  renderReadingRegisterBar,
-  renderReadinessSvg,
-  renderTelemetryStrip,
-} from "../lib/charts.js";
 import { escapeHtml } from "../lib/math.js";
 
-const readinessCache = new Map();
-let weakTabChoice = null; // null = auto-select ("leeches" | "concepts")
+const HR_MIN_TIP = "Lowest 5-minute rolling heart rate during sleep. Lower means better recovery; +4 to +8 bpm above your baseline signals fatigue, late food, or illness.";
+const RMSSD_TIP = "Heart-rate variability during sleep (parasympathetic/vagal recovery). Higher relative to your 7-day baseline means well-recovered; withheld when noisy.";
 
-export function clearReadinessCache() {
-  readinessCache.clear();
+function num(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
 }
 
-export function renderTelemetryInto(root, telemetry) {
-  const mount = root.querySelector("#telemetryMount");
-  if (!mount) return;
-  mount.innerHTML = renderTelemetryStrip(telemetry);
+function mins(v) {
+  const n = num(v);
+  return n === null ? "—" : `${Math.round(n)}m`;
 }
 
-function basenameNote(path) {
-  if (!path) return "";
-  const parts = String(path).split("/");
-  return parts[parts.length - 1].replace(/\.md$/i, "");
+function trendList(items, field, unit) {
+  const parts = (Array.isArray(items) ? items : [])
+    .map((it) => ({ date: it?.date || "", v: num(it?.[field]) }))
+    .filter((p) => p.v !== null)
+    .map((p) => `<span title="${escapeHtml(p.date)}">${Math.round(p.v)}</span>`);
+  return parts.length ? `${parts.join(" · ")} ${unit}` : "—";
 }
 
-function countSummary(counts) {
-  const order = ["card", "concept", "problem"];
-  const parts = [];
-  for (const k of order) {
-    const n = Number((counts && counts[k]) || 0);
-    if (n > 0) parts.push(`${n} ${k}${n === 1 ? "" : "s"}`);
-  }
-  return parts.length ? parts.join(" · ") : "nothing due";
+function obsidianUrl(vaultName, relPath) {
+  if (!vaultName || !relPath) return "";
+  return `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(relPath)}`;
 }
 
-function fitLabel(status) {
-  if (status === "red") return "Over";
-  if (status === "yellow") return "Tight";
-  return "On track";
-}
-
-function pursuitKindLabel(kind) {
-  if (kind === "biogenic") return "Biogenic / Habit";
-  if (kind === "exam_course") return "Course / Exam";
-  return "Research / Deliverable";
-}
-
-function renderPursuitProgressSection(progressRows, activePursuit) {
-  const rows = progressRows || [];
-  if (!rows.length) return "";
-
-  const hasMaturity = rows.some((r) => r.maturity && r.maturity.total > 0);
-  const body = rows
-    .map((p) => {
-      const bars = [];
-      if (p.syllabus && p.syllabus.total > 0) {
-        bars.push(
-          renderFractionBar(
-            "Syllabus notes",
-            p.syllabus.covered,
-            p.syllabus.total,
-            "var(--bar-deep)",
-            p.syllabus.gaps > 0 ? `${p.syllabus.gaps} gaps` : "complete"
-          )
-        );
-      }
-      if (p.maturity && p.maturity.total > 0) {
-        bars.push(renderMaturityBar(p.maturity));
-      }
-      if (p.reading_register && p.reading_register.total > 0) {
-        bars.push(renderReadingRegisterBar(p.reading_register));
-      }
-      if (p.milestones && p.milestones.total > 0) {
-        const overdueNote = p.milestones.overdue > 0 ? `${p.milestones.overdue} overdue` : p.milestones.next_date ? `next ${p.milestones.next_date}` : "all done";
-        bars.push(
-          renderFractionBar(
-            "Milestones",
-            p.milestones.done,
-            p.milestones.total,
-            p.milestones.overdue > 0 ? "var(--warn)" : "var(--ok)",
-            overdueNote
-          )
-        );
-      }
-      if (p.actions && p.actions.total > 0) {
-        bars.push(
-          renderFractionBar("Action checklist", p.actions.done, p.actions.total, "var(--accent)")
-        );
-      }
-      if (p.kind === "biogenic" && p.wake_step_target) {
-        bars.push(
-          `<div class="bar-label-row"><span>Circadian walkback target</span><span class="mono"><strong>${escapeHtml(p.wake_step_target)}</strong> (see 7d Biogenic rhythm below)</span></div>`
-        );
-      }
-      if (!bars.length) {
-        bars.push(
-          `<p class="panel-sub">No syllabus, SRS items, or milestones declared yet (${p.artifacts?.notes_count ?? 0} notes in folder).</p>`
-        );
-      }
-
-      const metaParts = [];
-      if (p.target_date) metaParts.push(`target ${p.target_date}`);
-      if (p.artifacts && p.artifacts.notes_count > 0) {
-        metaParts.push(`${p.artifacts.notes_count} notes (${p.artifacts.recent_7d_edits} edited 7d)`);
-      }
-
-      return `
-        <div class="progress-row">
-          <div class="progress-id">
-            <div class="progress-title-line">
-              <span class="progress-title">${escapeHtml(p.pursuit_id)}</span>
-              <span class="progress-kind">${pursuitKindLabel(p.kind)}</span>
-            </div>
-            ${metaParts.length ? `<div class="panel-sub tabular">${escapeHtml(metaParts.join(" · "))}</div>` : ""}
-            ${
-              p.milestones && p.milestones.next_event
-                ? `<div class="panel-sub" title="${escapeHtml(p.milestones.next_event)}">Next: ${escapeHtml(p.milestones.next_event.slice(0, 72))}${p.milestones.next_event.length > 72 ? "…" : ""}</div>`
-                : ""
-            }
-          </div>
-          <div class="progress-bars">${bars.join("")}</div>
-        </div>
-      `;
-    })
+function renderFloorBanner(floors) {
+  if (!floors.length) return "";
+  const items = floors
+    .map(
+      (f) => `
+      <li class="ledger-alert-item">
+        <strong>${escapeHtml(f.label || f.id || "Floor")}</strong>
+        <span class="muted">${escapeHtml(f.detail || "Broken 3 consecutive days")}</span>
+      </li>`
+    )
     .join("");
-
   return `
-    <section class="panel progress-section" aria-label="Pursuit progress across exams, research, and habits">
-      <div class="panel-head">
-        <h2>Pursuit Progress${activePursuit ? ` · ${escapeHtml(activePursuit)}` : ""}</h2>
-        <span class="panel-sub">Syllabus coverage, item maturity, milestones, and deliverables</span>
+    <section class="ledger-alert" role="alert" aria-label="Chassis floors broken three days running">
+      <div class="ledger-alert-head">
+        <span class="status-dot red" aria-hidden="true"></span>
+        <span>${floors.length} chassis floor${floors.length === 1 ? "" : "s"} broken 3 days running</span>
       </div>
-      ${hasMaturity ? `<div style="margin-bottom:10px;">${renderMaturityLegend()}</div>` : ""}
-      <div class="progress-rows">${body}</div>
+      <ul class="ledger-alert-list">${items}</ul>
     </section>
   `;
 }
 
-export function renderTodayView(root, {
-  overview,
-  telemetry,
-  pursuit,
-  onSelectPursuit,
-  onStartReview,
-  onOpenWhy,
-  onConfirmWeights,
-  onNotice,
-}) {
+export function renderTodayView(root, { overview, onStartReview, onConfirmWeights, onRefreshOverview, onNotice }) {
+  const cockpit = overview.cockpit || {};
+  const study = cockpit.study_output || {};
+  const modes = cockpit.mode_budget || {};
+  const bio = cockpit.biogenic_readiness || {};
+  const deadlines = Array.isArray(cockpit.hard_deadlines_14d) ? cockpit.hard_deadlines_14d : [];
+  const brokenFloors = Array.isArray(cockpit.broken_floors_3d) ? cockpit.broken_floors_3d : [];
+
   const budget = overview.budget || {};
-  const preview = overview.plan_preview || {};
   const session = overview.today_session;
-  const radar = overview.radar || {};
-  const weak = overview.weak_points || {};
-  const pursuits = overview.pursuits || [];
-  const progressRows = overview.pursuit_progress || [];
-
-  const openCards = session ? session.open_cards : Number((preview.counts || {}).card || 0);
-  const openAgent = session
-    ? session.open_for_agent
-    : Number((preview.counts || {}).concept || 0) + Number((preview.counts || {}).problem || 0);
   const exhausted = Boolean(budget.exhausted);
+  const openCards = num(study.open_cards) ?? 0;
+  const openAgent = num(study.open_for_agent) ?? 0;
+  const doneMin = num(study.done_minutes) ?? 0;
+  const remMin = num(study.remaining_minutes) ?? 0;
+  const retBudget = Math.round(doneMin + remMin);
 
-  const pursuitPills = [
-    `<button type="button" class="pursuit-pill ${pursuit === "all" ? "active" : ""}" aria-pressed="${pursuit === "all"}" data-pursuit="all">All pursuits</button>`,
-    ...pursuits.map((p) => {
-      const active = pursuit.toLowerCase() === p.pursuit_id.toLowerCase();
-      return `<button type="button" class="pursuit-pill ${active ? "active" : ""}" aria-pressed="${active}" data-pursuit="${escapeHtml(p.pursuit_id)}">${escapeHtml(p.pursuit_id)}</button>`;
-    }),
-  ].join("");
+  const containers = modes.containers || {};
+  const cDeep = containers.deep || {};
+  const cRet = containers.retrieval || {};
+  const cBuild = containers.build || {};
+  const cMaint = containers.maintenance || {};
+  const studyMin = Math.max(1, num(modes.study_minimum) ?? 120);
+  const studyActual = num(modes.study_actual) ?? 0;
+  const totalBudget = Math.max(
+    studyMin,
+    num(modes.total_minutes) ?? 0,
+    (num(cDeep.actual) ?? 0) + (num(cRet.actual) ?? 0) + (num(cBuild.actual) ?? 0) + (num(cMaint.actual) ?? 0)
+  );
+
+  const segs = [
+    { key: "deep", label: "Deep", a: num(cDeep.actual) ?? 0, b: num(cDeep.budget) ?? 0, color: "var(--bar-deep)" },
+    { key: "retrieval", label: "Retrieval", a: num(cRet.actual) ?? 0, b: num(cRet.budget) ?? 0, color: "var(--bar-retrieval)" },
+    { key: "build", label: "Build", a: num(cBuild.actual) ?? 0, b: num(cBuild.budget) ?? 0, color: "var(--bar-build)" },
+    { key: "maintenance", label: "Maint.", a: num(cMaint.actual) ?? 0, b: num(cMaint.budget) ?? 0, color: "var(--bar-maintenance)" },
+  ];
+  const barSegs = segs
+    .filter((s) => s.a > 0)
+    .map((s) => {
+      const w = Math.min(100, (s.a / totalBudget) * 100);
+      return `<div class="ledger-seg" style="width:${w.toFixed(2)}%;background:${s.color}" title="${s.label}: ${Math.round(s.a)} / ${Math.round(s.b)}m"></div>`;
+    })
+    .join("");
+  const refPct = Math.min(98, (studyMin / totalBudget) * 100);
+  const unverified = num(modes.unverified_deep) ?? 0;
+
+  const ctaLabel = exhausted
+    ? `Force Review <kbd>R</kbd>`
+    : session
+      ? `Resume Review <kbd>R</kbd>`
+      : `Start Review <kbd>R</kbd>`;
+
+  const headline = (study.text || "").trim() || `Waking Day ${overview.today}`;
+
+  const shownDeadlines = deadlines.slice(0, 6);
+  const deadlineRows = shownDeadlines.length
+    ? `
+      <table class="ledger-table">
+        <tbody>
+          ${shownDeadlines
+            .map((d, idx) => {
+              const days = num(d.days_until);
+              const when = days === 0 ? "today" : days === null ? "—" : `in ${Math.round(days)}d`;
+              const editable = d.milestone_index != null && d.file && d.file.endsWith("PURSUIT.md");
+              const obsLink = obsidianUrl(d.vault_name, d.file);
+              const noteHtml = d.note ? `<div class="dl-note-text">${escapeHtml(d.note)}</div>` : "";
+              const actionsHtml = editable
+                ? `
+                  <div class="dl-actions">
+                    <button type="button" class="btn-inline" data-dl-settle="${idx}" title="Mark milestone done">Done</button>
+                    <button type="button" class="btn-inline" data-dl-note="${idx}" title="Add or edit a 1-line note">${d.note ? "Edit note" : "Note"}</button>
+                    <button type="button" class="btn-inline btn-inline-danger" data-dl-del="${idx}" title="Remove milestone">Del</button>
+                    ${obsLink ? `<a class="btn-inline" href="${obsLink}" title="Open PURSUIT.md in Obsidian">↗</a>` : ""}
+                  </div>`
+                : obsLink
+                  ? `<div class="dl-actions"><a class="btn-inline" href="${obsLink}" title="Open in Obsidian">↗</a></div>`
+                  : "";
+              return `
+                <tr class="dl-row-main" data-dl-idx="${idx}">
+                  <td class="mono muted ledger-when">${escapeHtml(when)}</td>
+                  <td class="ledger-dl-title">
+                    <div>${escapeHtml(d.title || "")}</div>
+                    ${noteHtml}
+                    <div class="dl-note-editor" data-dl-editor="${idx}" hidden></div>
+                  </td>
+                  <td class="num ledger-dl-meta">
+                    <div class="mono muted ledger-dl-pid">${escapeHtml(d.pursuit_id || "")}</div>
+                    ${actionsHtml}
+                  </td>
+                </tr>`;
+            })
+            .join("")}
+        </tbody>
+      </table>`
+    : `<p class="ledger-empty">No external hard deadlines in the next 14 days.</p>`;
+
+  const sleepH = num(bio.latest_sleep_hours);
+  const eff = num(bio.sleep_efficiency);
+  const sleepText = sleepH === null ? "—" : `${sleepH.toFixed(1)} h${eff === null ? "" : ` · ${Math.round(eff * 100)}%`}`;
+  const wakeText = bio.latest_wake_time ? escapeHtml(bio.latest_wake_time) : "—";
+  const targetText = bio.wake_step_target ? escapeHtml(bio.wake_step_target) : "unset";
 
   const warnings = [];
   if (overview.weights_stale) {
@@ -188,259 +169,188 @@ export function renderTodayView(root, {
     warnings.push(`<span class="warning-item">${escapeHtml(w)}</span>`);
   }
 
-  const checkpoints = radar.checkpoints || [];
-  const radarBody = checkpoints.length
-    ? checkpoints
-        .map((cp, idx) => {
-          const rPct = `${(Number(cp.readiness || 0) * 100).toFixed(1)}%`;
-          const status = cp.status || "green";
-          return `
-            <tr class="radar-row" data-cp-idx="${idx}" data-cp-pursuit="${escapeHtml(cp.pursuit_id)}" data-cp-event="${escapeHtml(cp.event)}" tabindex="0" role="button" aria-expanded="false">
-              <td>
-                <div class="radar-event">
-                  <span>${escapeHtml(cp.event)}</span>
-                  <span class="radar-pursuit">${escapeHtml(cp.pursuit_id)} · ${cp.items ?? 0} items${cp.gap_topics ? ` · ${cp.gap_topics} syllabus gaps` : ""}</span>
-                </div>
-              </td>
-              <td class="mono muted">${escapeHtml(cp.date)}</td>
-              <td class="num" title="Mean FSRS predicted recall at target date (unseen items = 0%)">${rPct}</td>
-              <td class="num">${Number(cp.review_min_per_day || 0).toFixed(1)}m</td>
-              <td class="num">${Number(cp.new_material_min_per_day || 0).toFixed(1)}m</td>
-              <td style="text-align:right;white-space:nowrap;">
-                <span class="fit-badge"><span class="status-dot ${escapeHtml(status)}" aria-hidden="true"></span><span>${fitLabel(status)}</span></span>
-              </td>
-            </tr>
-            <tr class="readiness-expand" data-expand-idx="${idx}" hidden>
-              <td colspan="6"><div class="skeleton" style="height:120px;"></div></td>
-            </tr>
-          `;
-        })
-        .join("")
-    : `<tr><td colspan="6"><div class="empty-state">No exam checkpoints for this filter. See Pursuit Progress below for milestones and deliverables.</div></td></tr>`;
-
-  const containers = radar.containers || {};
-  const containerLine = Object.entries(containers)
-    .map(([name, c]) => `${name} ${Number(c.demand || 0).toFixed(0)}/${Number(c.capacity || 0).toFixed(0)}m`)
-    .join(" · ");
-
-  // Weak Points: Leeches (high-lapse cards) + Weak Concepts & Prerequisite Suspects
-  const weakConcepts = (weak.concepts || []).slice(0, 10);
-  const suspects = (weak.suspects || []).slice(0, 5);
-  const leeches = (weak.leeches || []).slice(0, 12);
-
-  const activeWeakTab =
-    weakTabChoice || (leeches.length > 0 && weakConcepts.length <= 1 ? "leeches" : "concepts");
-
-  const renderWeakBody = (tab) => {
-    if (tab === "leeches") {
-      if (!leeches.length) {
-        return `<div class="empty-state">No high-lapse cards in this scope yet.</div>`;
-      }
-      return `<ul class="weak-list">${leeches
-        .map(
-          (l) => `
-          <li class="weak-item clickable" data-why-item="${escapeHtml(l.card_id)}" tabindex="0" role="button">
-            <span class="weak-name" title="${escapeHtml(l.question)} (${escapeHtml(l.deck || l.doc_path || "")})">${escapeHtml(l.question)}</span>
-            <span class="weak-stat">${l.lapses} lapses · ${l.reps} reps</span>
-          </li>`
-        )
-        .join("")}</ul>`;
-    }
-    const conceptsHtml = weakConcepts.length
-      ? `<ul class="weak-list">${weakConcepts
-          .map(
-            (c) => `
-            <li class="weak-item ${c.card_id ? "clickable" : ""}" ${c.card_id ? `data-why-item="${escapeHtml(c.card_id)}" tabindex="0" role="button"` : ""}>
-              <span class="weak-name" title="${escapeHtml(c.concept)}">${escapeHtml(basenameNote(c.concept))}</span>
-              <span class="weak-stat">${c.lapses} lapses · ${(Number(c.again_rate || 0) * 100).toFixed(0)}% again</span>
-            </li>`
-          )
-          .join("")}</ul>`
-      : `<div class="empty-state">No concept-linked weakness signal yet (run vault:learn on concept notes).</div>`;
-
-    const suspectsHtml = suspects.length
-      ? `<div class="weak-subhead">Prerequisite suspects</div>
-         <ul class="weak-list">${suspects
-           .map(
-             (s) => `
-             <li class="weak-item ${s.card_id ? "clickable" : ""}" ${s.card_id ? `data-why-item="${escapeHtml(s.card_id)}" tabindex="0" role="button"` : ""}>
-               <span class="weak-name" title="${escapeHtml(s.concept)}">${escapeHtml(basenameNote(s.concept))}</span>
-               <span class="weak-stat">${s.count} failure${s.count === 1 ? "" : "s"}</span>
-             </li>`
-           )
-           .join("")}</ul>`
-      : "";
-    return conceptsHtml + suspectsHtml;
-  };
-
-  const telemetryBody = telemetry
-    ? renderTelemetryStrip(telemetry)
-    : `<div class="skeleton" style="height:128px;"></div>`;
-
   root.innerHTML = `
-    <div class="pursuit-bar" role="group" aria-label="Filter by pursuit">${pursuitPills}</div>
+    <div class="ledger-shell">
+      ${renderFloorBanner(brokenFloors)}
 
-    <section class="focus-strip" aria-label="Today's study focus">
-      <div class="focus-copy">
-        <h1>${escapeHtml(overview.study_output || `Waking Day ${overview.today}`)}</h1>
-        <div class="focus-meta">
-          <span class="tabular"><strong>${Math.round(budget.done_minutes || 0)}</strong> of ${Math.round(budget.minutes || 0)} retrieval min (${escapeHtml(budget.source || "default")})</span>
-          <span>Queue: <strong>${escapeHtml(session ? `${openCards} open card${openCards === 1 ? "" : "s"}` : countSummary(preview.counts))}</strong></span>
-          ${openAgent > 0 ? `<span><strong>${openAgent}</strong> for <code>vault:learn</code></span>` : ""}
-        </div>
-      </div>
-      <div class="focus-actions">
-        ${
-          exhausted
-            ? `<button type="button" class="btn-primary" id="btnForceStart">Force Review</button>`
-            : `<button type="button" class="btn-primary" id="btnStartReview">${session ? "Resume Review" : "Start Review"}</button>`
-        }
-        ${overview.sort_deck ? `<button type="button" id="btnStartSort">Sort ${escapeHtml(overview.sort_deck.split("::").pop())}</button>` : ""}
-        ${
-          session && openAgent > 0
-            ? `<button type="button" class="btn-ghost" id="btnCopyHandoff" title="Copy vault:learn resume command">Copy vault:learn cmd</button>`
-            : ""
-        }
-      </div>
-    </section>
-
-    ${warnings.length ? `<div class="inline-warnings">${warnings.join("")}</div>` : ""}
-
-    <div class="today-grid">
-      <section class="panel" aria-label="Checkpoint feasibility radar">
-        <div class="panel-head">
-          <h2>Checkpoint Radar</h2>
-          <span class="panel-sub">Predicted recall at target date (click row for curve)</span>
-        </div>
-        <table class="radar-table">
-          <thead>
-            <tr>
-              <th>Checkpoint</th>
-              <th>Date</th>
-              <th class="num" title="Mean FSRS predicted recall at checkpoint date">Recall</th>
-              <th class="num">Rev/d</th>
-              <th class="num">New/d</th>
-              <th style="text-align:right;">Fit</th>
-            </tr>
-          </thead>
-          <tbody>${radarBody}</tbody>
-        </table>
-        <div class="radar-footer tabular">
-          <span>Total: ${Number((radar.total || {}).review_min_per_day || 0).toFixed(1)}m rev/d · ${Number((radar.total || {}).new_material_min_per_day || 0).toFixed(1)}m new/d</span>
-          <span>${escapeHtml(containerLine || `Available retrieval: ${Number(radar.available || 0).toFixed(0)}m/d`)}</span>
-        </div>
-      </section>
-
-      <section class="panel" aria-label="Weak points and high-lapse cards">
-        <div class="panel-head">
-          <h2>Weak Points</h2>
-          <div class="seg-toggle" role="group" aria-label="Weak point view">
-            <button type="button" class="${activeWeakTab === "leeches" ? "active" : ""}" aria-pressed="${activeWeakTab === "leeches"}" data-weak-tab="leeches">Leeches (${leeches.length})</button>
-            <button type="button" class="${activeWeakTab === "concepts" ? "active" : ""}" aria-pressed="${activeWeakTab === "concepts"}" data-weak-tab="concepts">Concepts (${weakConcepts.length})</button>
+      <section class="ledger-hero" aria-label="Today's study output and mode budget">
+        <div class="ledger-hero-row">
+          <div class="ledger-hero-copy">
+            <h1 class="ledger-title">${escapeHtml(headline)}</h1>
+            <div class="ledger-metrics tabular">
+              <span>Queue <strong>${openCards} card${openCards === 1 ? "" : "s"}${openAgent > 0 ? ` · ${openAgent} vault:learn` : ""}</strong></span>
+              <span>Retrieval <strong>${Math.round(doneMin)} / ${retBudget}m</strong></span>
+              <span>Study Minimum <strong>${Math.round(studyActual)} / ${Math.round(studyMin)}m</strong></span>
+              <span class="mono muted">${escapeHtml(modes.profile || "study")} · ${escapeHtml(modes.load || "cruise")}</span>
+            </div>
+          </div>
+          <div class="ledger-hero-actions">
+            <button type="button" class="btn-primary" id="btnStartReview" data-force="${exhausted ? "true" : "false"}">${ctaLabel}</button>
+            ${overview.sort_deck ? `<button type="button" id="btnStartSort">Sort ${escapeHtml(overview.sort_deck.split("::").pop())}</button>` : ""}
+            ${session && openAgent > 0 ? `<button type="button" class="btn-ghost btn-sm" id="btnCopyHandoff">Copy vault:learn</button>` : ""}
           </div>
         </div>
-        <div id="weakPointsBody">${renderWeakBody(activeWeakTab)}</div>
+
+        <div class="ledger-bar-wrap" title="Vertical tick marks ${Math.round(studyMin)}m Study Minimum">
+          <div class="ledger-bar" role="img" aria-label="Mode budget: Deep ${Math.round(cDeep.actual || 0)}m, Retrieval ${Math.round(cRet.actual || 0)}m, Build ${Math.round(cBuild.actual || 0)}m">
+            ${barSegs}
+          </div>
+          <div class="ledger-ref" style="left:${refPct.toFixed(1)}%"></div>
+        </div>
+
+        <div class="ledger-legend tabular">
+          ${segs
+            .filter((s) => s.b > 0 || s.a > 0)
+            .map(
+              (s) => `<span><span class="ledger-dot" style="background:${s.color}"></span>${s.label} ${mins(s.a)}/${mins(s.b)}</span>`
+            )
+            .join("")}
+          ${unverified > 0 ? `<span class="muted">· ${mins(unverified)} unverified AI</span>` : ""}
+          <span class="ledger-legend-end muted">Tick = ${Math.round(studyMin)}m floor</span>
+        </div>
       </section>
-    </div>
 
-    ${renderPursuitProgressSection(progressRows, overview.active_pursuit)}
+      <hr class="ledger-rule">
 
-    <section class="panel telemetry-section" aria-label="Seven day telemetry actuals">
-      <div class="panel-head">
-        <h2>Last 7 Days</h2>
-        <span class="panel-sub tabular">Today: ${overview.day_study?.reviews ?? 0} reviews · ${Math.round(overview.day_study?.minutes ?? 0)} min retrieval (${escapeHtml(overview.day_shape?.profile || "study")} / ${escapeHtml(overview.day_shape?.load || "cruise")})</span>
+      <div class="ledger-columns">
+        <section aria-label="External hard deadlines within 14 days">
+          <h2 class="ledger-sec-title">Hard deadlines (next 14 days)</h2>
+          ${deadlineRows}
+        </section>
+
+        <section aria-label="Biogenic readiness and chassis floors">
+          <h2 class="ledger-sec-title">Biogenic readiness</h2>
+          <dl class="ledger-kv">
+            <div class="ledger-kv-row"><dt>Wake vs target</dt><dd class="mono">${wakeText} <span class="muted">/ ${targetText}</span></dd></div>
+            <div class="ledger-kv-row"><dt>Sleep</dt><dd class="mono">${sleepText}</dd></div>
+            <div class="ledger-kv-row"><dt><span class="term-hint" title="${escapeHtml(HR_MIN_TIP)}">Night HR min (3d)</span></dt><dd class="mono">${trendList(bio.hr_min_3d, "bpm", "bpm")}</dd></div>
+            <div class="ledger-kv-row"><dt><span class="term-hint" title="${escapeHtml(RMSSD_TIP)}">RMSSD (3d)</span></dt><dd class="mono">${trendList(bio.rmssd_3d, "ms", "ms")}</dd></div>
+          </dl>
+          ${
+            !brokenFloors.length
+              ? `<div class="ledger-floor-ok"><span class="status-dot green" aria-hidden="true"></span><span>All 5 chassis floors holding (0 broken ≥3d)</span></div>`
+              : ""
+          }
+        </section>
       </div>
-      <div id="telemetryMount">${telemetryBody}</div>
-    </section>
+
+      ${warnings.length ? `<div class="inline-warnings" style="margin-top:16px;">${warnings.join("")}</div>` : ""}
+    </div>
   `;
 
-  const wireWhyClickables = (scopeEl) => {
-    scopeEl.querySelectorAll("[data-why-item]").forEach((el) => {
-      const open = () => onOpenWhy(el.dataset.whyItem);
-      el.addEventListener("click", open);
-      el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          open();
-        }
-      });
-    });
-  };
-  wireWhyClickables(root);
+  root.querySelector("#btnStartReview")?.addEventListener("click", (e) => {
+    const force = e.currentTarget.dataset.force === "true";
+    onStartReview({ mode: "auto", force });
+  });
+  root.querySelector("#btnStartSort")?.addEventListener("click", () => {
+    onStartReview({ mode: "sort", deck: overview.sort_deck });
+  });
+  root.querySelector("#btnCopyHandoff")?.addEventListener("click", async () => {
+    const cmd = session?.handoff_command || "vault:learn (session)";
+    try {
+      await navigator.clipboard.writeText(cmd);
+      onNotice?.(`Copied: ${cmd}`);
+    } catch (_) {
+      onNotice?.(`Run in chat: ${cmd}`);
+    }
+  });
+  root.querySelector("#btnConfirmWeights")?.addEventListener("click", () => onConfirmWeights?.());
 
-  root.querySelectorAll("[data-weak-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const next = btn.dataset.weakTab;
-      weakTabChoice = next;
-      root.querySelectorAll("[data-weak-tab]").forEach((b) => {
-        const isAct = b.dataset.weakTab === next;
-        b.classList.toggle("active", isAct);
-        b.setAttribute("aria-pressed", String(isAct));
-      });
-      const bodyEl = root.querySelector("#weakPointsBody");
-      if (bodyEl) {
-        bodyEl.innerHTML = renderWeakBody(next);
-        wireWhyClickables(bodyEl);
+  // Inline milestone actions on Hard Deadlines
+  root.querySelectorAll("[data-dl-settle]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const d = shownDeadlines[Number(btn.dataset.dlSettle)];
+      if (!d) return;
+      btn.disabled = true;
+      try {
+        await api.settleMilestone({
+          file: d.file,
+          index: d.milestone_index,
+          done: true,
+          expected_sha: d.file_sha256,
+        });
+        onNotice?.(`Settled: ${d.title}`);
+        await onRefreshOverview?.();
+      } catch (err) {
+        onNotice?.(err.message, true);
+        btn.disabled = false;
       }
     });
   });
 
-  root.querySelectorAll("[data-pursuit]").forEach((btn) => {
-    btn.addEventListener("click", () => onSelectPursuit(btn.dataset.pursuit));
-  });
-
-  root.querySelector("#btnStartReview")?.addEventListener("click", () =>
-    onStartReview({ mode: "auto", force: false })
-  );
-  root.querySelector("#btnForceStart")?.addEventListener("click", () =>
-    onStartReview({ mode: "auto", force: true })
-  );
-  root.querySelector("#btnStartSort")?.addEventListener("click", () =>
-    onStartReview({ mode: "sort" })
-  );
-  root.querySelector("#btnConfirmWeights")?.addEventListener("click", onConfirmWeights);
-  root.querySelector("#btnCopyHandoff")?.addEventListener("click", async () => {
-    if (!session) return;
-    try {
-      await navigator.clipboard.writeText(session.handoff_command);
-      onNotice(`Copied: ${session.handoff_command}`);
-    } catch {
-      onNotice(session.handoff_command);
-    }
-  });
-
-  const toggleRow = async (row) => {
-    const idx = row.dataset.cpIdx;
-    const pid = row.dataset.cpPursuit;
-    const evName = row.dataset.cpEvent;
-    const expand = root.querySelector(`[data-expand-idx="${idx}"]`);
-    if (!expand) return;
-    const opening = expand.hidden;
-    expand.hidden = !opening;
-    row.setAttribute("aria-expanded", String(opening));
-    if (!opening) return;
-
-    const cell = expand.querySelector("td");
-    if (readinessCache.has(pid)) {
-      const cached = readinessCache.get(pid);
-      cell.innerHTML = renderReadinessSvg(cached.checkpoints, evName, cached.target_recall);
-      return;
-    }
-    try {
-      const res = await api.readiness(pid);
-      readinessCache.set(pid, res);
-      cell.innerHTML = renderReadinessSvg(res.checkpoints || [], evName, res.target_recall);
-    } catch (err) {
-      cell.innerHTML = `<div class="error-panel"><span>${escapeHtml(err.message)}</span></div>`;
-    }
-  };
-
-  root.querySelectorAll(".radar-row").forEach((row) => {
-    row.addEventListener("click", () => toggleRow(row));
-    row.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
+  root.querySelectorAll("[data-dl-note]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.dlNote);
+      const d = shownDeadlines[idx];
+      const box = root.querySelector(`[data-dl-editor="${idx}"]`);
+      if (!d || !box) return;
+      if (!box.hidden) {
+        box.hidden = true;
+        box.innerHTML = "";
+        return;
+      }
+      box.hidden = false;
+      box.innerHTML = `
+        <form class="inline-note-form">
+          <input type="text" class="inline-input" value="${escapeHtml(d.note || "")}" placeholder="Short note on this deliverable (blank clears)…" aria-label="Milestone note">
+          <button type="submit" class="btn-sm btn-primary">Save</button>
+          <button type="button" class="btn-sm btn-ghost" data-cancel-note>Cancel</button>
+        </form>
+      `;
+      const input = box.querySelector("input");
+      input?.focus();
+      input?.select();
+      box.querySelector("[data-cancel-note]")?.addEventListener("click", () => {
+        box.hidden = true;
+        box.innerHTML = "";
+      });
+      box.querySelector("form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
-        toggleRow(row);
+        const val = input ? input.value.trim() : "";
+        try {
+          await api.noteMilestone({
+            file: d.file,
+            index: d.milestone_index,
+            note: val,
+            expected_sha: d.file_sha256,
+          });
+          onNotice?.(val ? "Milestone note saved." : "Milestone note cleared.");
+          await onRefreshOverview?.();
+        } catch (err) {
+          onNotice?.(err.message, true);
+        }
+      });
+    });
+  });
+
+  root.querySelectorAll("[data-dl-del]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const idx = Number(btn.dataset.dlDel);
+      const d = shownDeadlines[idx];
+      if (!d) return;
+      if (btn.dataset.armed !== "true") {
+        btn.dataset.armed = "true";
+        btn.textContent = "Confirm?";
+        window.setTimeout(() => {
+          if (btn.isConnected && btn.dataset.armed === "true") {
+            btn.dataset.armed = "false";
+            btn.textContent = "Del";
+          }
+        }, 3500);
+        return;
+      }
+      btn.disabled = true;
+      try {
+        await api.deleteMilestone({
+          file: d.file,
+          index: d.milestone_index,
+          expected_sha: d.file_sha256,
+        });
+        onNotice?.(`Deleted milestone: ${d.title}`);
+        await onRefreshOverview?.();
+      } catch (err) {
+        onNotice?.(err.message, true);
+        btn.disabled = false;
       }
     });
   });

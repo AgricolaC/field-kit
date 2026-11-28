@@ -9,7 +9,7 @@ For a Turkish portable vault (`language: tr`), use [portable-tr.md](portable-tr.
 The vault's wake and debrief ADRs (in its `docs/adr/`) set the rhythm.
 Before writing, read `AGENTS.md`, `.understory/AGENTS.md`, `CONTEXT.md`, and `50_Personal/Me/Operator Manual.md`.
 
-Berk supplies lived context and sovereign effort scores. Code supplies measured fields. Missing evidence stays unknown. App usage, a browser domain, or an intended output never proves comprehension or effort.
+Berk supplies lived context, sovereign breach calls, and Sunday Soul Audit prose. Code supplies measured fields. Missing evidence stays unknown. App usage, a browser domain, or an intended output never proves comprehension or a floor held.
 
 When you speak to Berk, use plain words for vault terms: Waking Day, Habit Tetrad, passes-to-freeze, Contradiction, sovereign. Keep the exact terms in commands and records.
 
@@ -64,7 +64,9 @@ Show one draft of yesterday's record for correction. Aim for passes-to-freeze �
   - Before counting agent-assisted time as Deep work, ask who generated the key step.
 - **Deep modes.** Show `deep_modes_draft` (`absorb` / `generate`) and `unlabelled_candidates` (`unverified_deep`, `off_pc`). Ask for `solve` and any split. Write `actuals.deep-modes` only after Berk confirms. Never infer `solve`.
 - **Habit Tetrad and care flags.** Ask only for facts the draft lacks. Unknown is not false.
-- **Six effort dimensions** from `90_Meta/Effort Rubric.md`, or the vault's configured effort rubric. Propose a baseline with one sentence of evidence where the evidence supports it. Otherwise ask. Berk alone sets the final scores (1-10) and their proofs. Sensors never clamp, calculate, or override them.
+- **Chassis floors** follow `90_Meta/Chassis Floors.md`: objective, binary daily floors. Measured fields (Pulse, biometrics, FSRS, actuals) settle most of them. Propose each unsettled floor with one sentence of evidence, and ask only when the evidence does not settle it. Daily notes carry no 1–10 score and no six-axis effort block.
+- **Soul dimensions** (Character Integrity, Relational Presence) are breach-only. Ask about a breach, never for a daily score. On Sunday, run the prose Soul Audit from the same note (2–3 sentences, no numbers) instead.
+- **Strategic Agency** is event-only. Ask about it only when an external bureaucracy, legal, housing, or real-world friction blocker is open. Stay silent on pure study days.
 - **Accomplishments, friction, encounters, and tomorrow's one result.** Keep each encounter as a linked journal line. Source extraction and concept formation are separate work.
 
 Apply Berk's correction once and keep the source citations. When `90_Meta/Voices/` exists, ask for one skippable fun score (1-5). Then set the reviewed note to `status: frozen`. Never freeze without a human pass.
@@ -114,7 +116,7 @@ When a recurring avoidance pattern has support, propose its exact wording and co
 
 Run `debrief confirm-rationalization --id N --confirmed --json` only after Berk explicitly confirms. Do not state unconfirmed proposals as learned facts. Turn 1 probes use confirmed matches only.
 
-When Berk volunteers context the packet missed, save it with `debrief question --date YYYY-MM-DD --fact '...' --missing-signal '...' --json`. Review unresolved entries before you repeat a question. Resolve an entry with `debrief resolve-question --id N --json` once the gap is addressed. Ledger entries and metrics stay in `.understory/`. They are never a second canon or an effort score.
+When Berk volunteers context the packet missed, save it with `debrief question --date YYYY-MM-DD --fact '...' --missing-signal '...' --json`. Review unresolved entries before you repeat a question. Resolve an entry with `debrief resolve-question --id N --json` once the gap is addressed. Ledger entries and metrics stay in `.understory/`. They are never a second canon or a daily score.
 
 ## Weekly alignment and reentry
 

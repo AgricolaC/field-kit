@@ -262,7 +262,7 @@ def attribute_edits(edits, spans):
     Only `user` and `uncovered` count as user evidence; `uncovered` is reported
     as a limitation. `agent`, `bulk` and `unattributed` never corroborate.
     """
-    knowledge = sorted((e for e in edits if e['path'].startswith(KNOWLEDGE)), key=lambda e: e['ts'])
+    knowledge = sorted((e for e in edits if is_knowledge(e['path'])), key=lambda e: e['ts'])
     bulk = set()
     low = 0
     for high in range(len(knowledge)):
@@ -329,7 +329,7 @@ def span_actuals(spans, offpc, retrieved, edits, domains):
         category, classification = resolve(s)
         if category in ('other', 'browser', 'learning_adjacent'):
             related = [e for e in edits if s['started_ts'] <= e['ts'] <= s['ended_ts']]
-            if any(e['path'].startswith(KNOWLEDGE) for e in user_evidence(related)):
+            if any(is_knowledge(e['path']) for e in user_evidence(related)):
                 category = 'study'
                 classification = 'overlapping vault edit (inferred)'
             elif any(is_build(e['path']) for e in related):
@@ -370,12 +370,23 @@ def span_actuals(spans, offpc, retrieved, edits, domains):
     return {'containers':containers,'sources':sources,'deep_modes_draft':deep_modes_draft,'confirmed':False,'basis':'Post-hoc draft; merge overlaps per container; operator confirmation required. unverified_deep is AI-workspace (T3 Code/Claude) time not yet confirmed as study; settle it in the wake interview before counting it as Deep.'}
 
 
+def is_agent_doc(path):
+    norm = str(path).replace('\\', '/').lstrip('/')
+    base = norm.rsplit('/', 1)[-1].upper()
+    return base in ('AGENTS.MD', 'CLAUDE.MD')
+
+
+def is_knowledge(path):
+    return path.startswith(KNOWLEDGE) and not is_agent_doc(path)
+
+
 def is_build(path):
     # Build = tool/system work: field-kit and repo sources, specs, and the vault's
-    # own operating documents (CONTEXT, Atlas, 90_Meta, scripts). `.understory/`
-    # holds machine caches and projected copies of those sources: never operator work.
+    # own operating documents (CONTEXT, Atlas, 90_Meta, scripts, and any folder AGENTS.md).
+    # `.understory/` holds machine caches and projected copies of those sources: never operator work.
     return (path.startswith(('field-kit/','plugins/','docs/','.agents/','90_Meta/','scripts/'))
-            or path in ('AGENTS.md','CLAUDE.md','CONTEXT.md','00_Life_Atlas.md'))
+            or path in ('AGENTS.md','CLAUDE.md','CONTEXT.md','00_Life_Atlas.md')
+            or is_agent_doc(path))
 
 
 def output_claims(day, fm, voice, terms=()):
@@ -408,7 +419,7 @@ def contradictions(notes, spans, points, wakes, edits, reviews, offpc, horizon, 
         next_wake = next((w for w in wakes if wake is not None and w > wake),end)
         start,end = (wake,next_wake) if wake is not None else (start,end)
         day_edits = [e for e in edits if start <= e['ts'] < end]
-        academic = [e for e in user_evidence(day_edits) if e['path'].startswith(KNOWLEDGE)]
+        academic = [e for e in user_evidence(day_edits) if is_knowledge(e['path'])]
         day_reviews = [r for r in reviews if start <= r['review_timestamp'] < end]
         day_offpc = [s for s in offpc if s['waking_day'] == day]
         corroborated = bool(academic or day_reviews or day_offpc)

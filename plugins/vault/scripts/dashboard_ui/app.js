@@ -3,7 +3,8 @@
 import { api } from "./lib/api.js";
 import { escapeHtml, renderRichMath } from "./lib/math.js";
 import { PomodoroController } from "./lib/pomodoro.js";
-import { clearReadinessCache, renderTelemetryInto, renderTodayView } from "./views/today.js";
+import { renderTodayView } from "./views/today.js";
+import { clearReadinessCache, renderProgressView, renderTelemetryInto } from "./views/progress.js";
 import { ReviewViewController } from "./views/review.js";
 import { renderAppletsView } from "./views/applets.js";
 
@@ -222,7 +223,7 @@ const reviewController = new ReviewViewController({
 function parseHash() {
   const raw = (window.location.hash || "#today").slice(1);
   const [routePart, queryPart] = raw.split("?");
-  const view = ["today", "review", "applets"].includes(routePart) ? routePart : "today";
+  const view = ["today", "progress", "review", "applets"].includes(routePart) ? routePart : "today";
   const params = new URLSearchParams(queryPart || "");
   const pursuit = params.get("pursuit") || state.pursuit || "all";
   return { view, pursuit };
@@ -269,44 +270,70 @@ async function renderRoute() {
   }
 
   if (view === "today") {
-    els.viewRoot.innerHTML = `<div class="panel"><div class="skeleton" style="height:26px;width:40%;margin-bottom:12px;"></div><div class="skeleton" style="height:16px;width:72%;"></div></div>`;
+    els.viewRoot.innerHTML = `<div class="ledger-shell"><div class="skeleton" style="height:28px;width:54%;margin-bottom:12px;"></div><div class="skeleton" style="height:12px;width:100%;"></div></div>`;
     try {
       const overview = await ensureOverview(changedPursuit || !state.overview);
       if (seq !== renderSeq) return;
       renderTodayView(els.viewRoot, {
         overview,
-        telemetry: state.telemetry,
-        pursuit: state.pursuit,
-        onSelectPursuit: (pid) => {
-          state.overview = null;
-          navigate("today", pid);
-        },
         onStartReview: (opts) => {
           navigate("review", state.pursuit);
           reviewController.beginFromLauncher(opts);
         },
-        onOpenWhy: (cardId) => openWhyDrawer({ item: cardId }),
         onConfirmWeights: async () => {
           await api.confirmWeights();
           state.overview = null;
           showNotice("Pursuit study weights confirmed.");
           renderRoute();
         },
+        onRefreshOverview: async () => {
+          state.overview = null;
+          await renderRoute();
+        },
+        onNotice: showNotice,
+      });
+    } catch (err) {
+      els.viewRoot.innerHTML = `<div class="error-panel"><span>Failed to load Today cockpit: ${escapeHtml(err.message)}</span><button type="button" id="retryToday">Retry</button></div>`;
+      els.viewRoot.querySelector("#retryToday")?.addEventListener("click", () => {
+        state.overview = null;
+        renderRoute();
+      });
+    }
+    return;
+  }
+
+  if (view === "progress") {
+    els.viewRoot.innerHTML = `<div class="ledger-shell"><div class="skeleton" style="height:24px;width:36%;margin-bottom:14px;"></div><div class="skeleton" style="height:120px;width:100%;"></div></div>`;
+    try {
+      const overview = await ensureOverview(changedPursuit || !state.overview);
+      if (seq !== renderSeq) return;
+      renderProgressView(els.viewRoot, {
+        overview,
+        telemetry: state.telemetry,
+        pursuit: state.pursuit,
+        onSelectPursuit: (pid) => {
+          state.overview = null;
+          navigate("progress", pid);
+        },
+        onOpenWhy: (cardId) => openWhyDrawer({ item: cardId }),
+        onRefreshOverview: async () => {
+          state.overview = null;
+          await renderRoute();
+        },
         onNotice: showNotice,
       });
 
-      // Stream below-the-fold 7d telemetry asynchronously so Today renders without waiting on it
       if (!state.telemetry) {
         api
           .telemetry(7)
           .then((tel) => {
             state.telemetry = tel;
-            if (seq === renderSeq && state.view === "today") {
+            if (seq === renderSeq && state.view === "progress") {
               renderTelemetryInto(els.viewRoot, tel);
             }
           })
           .catch((err) => {
-            if (seq === renderSeq && state.view === "today") {
+            if (seq === renderSeq && state.view === "progress") {
               const mount = els.viewRoot.querySelector("#telemetryMount");
               if (mount) {
                 mount.innerHTML = `<div class="error-panel"><span>Telemetry failed: ${escapeHtml(err.message)}</span></div>`;
@@ -315,8 +342,8 @@ async function renderRoute() {
           });
       }
     } catch (err) {
-      els.viewRoot.innerHTML = `<div class="error-panel"><span>Failed to load Today cockpit: ${escapeHtml(err.message)}</span><button type="button" id="retryToday">Retry</button></div>`;
-      els.viewRoot.querySelector("#retryToday")?.addEventListener("click", () => {
+      els.viewRoot.innerHTML = `<div class="error-panel"><span>Failed to load Progress view: ${escapeHtml(err.message)}</span><button type="button" id="retryProgress">Retry</button></div>`;
+      els.viewRoot.querySelector("#retryProgress")?.addEventListener("click", () => {
         state.overview = null;
         renderRoute();
       });
@@ -419,6 +446,22 @@ document.addEventListener("keydown", (e) => {
   }
   if (state.view === "review") {
     reviewController.handleKeydown(e);
+    return;
+  }
+
+  // Global Operate shortcuts (1-4 tabs, R to launch/resume review)
+  if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+    const key = e.key.toLowerCase();
+    if (key === "1") { e.preventDefault(); navigate("today"); return; }
+    if (key === "2") { e.preventDefault(); navigate("progress"); return; }
+    if (key === "3") { e.preventDefault(); navigate("review"); return; }
+    if (key === "4") { e.preventDefault(); navigate("applets"); return; }
+    if (key === "r" && (state.view === "today" || state.view === "progress")) {
+      e.preventDefault();
+      const exhausted = Boolean(state.overview && state.overview.budget && state.overview.budget.exhausted);
+      navigate("review", state.pursuit);
+      reviewController.beginFromLauncher({ mode: "auto", force: exhausted });
+    }
   }
 });
 

@@ -132,7 +132,8 @@ export function renderTelemetryStrip(telemetry) {
     return { ...d, vals, total: sum, sourceLabel };
   });
 
-  const maxTotal = Math.max(60, ...parsed.map((p) => p.total));
+  const maxTotal = Math.max(150, ...parsed.map((p) => p.total));
+  const refPct = Math.min(96, (120 / maxTotal) * 100);
 
   const legend = SEGMENTS.map(
     (s) => `<span class="tel-legend-item"><span class="tel-swatch" style="background:${s.color}"></span>${s.label}</span>`
@@ -151,24 +152,73 @@ export function renderTelemetryStrip(telemetry) {
       const summary = SEGMENTS.filter((s) => d.vals[s.key] > 0)
         .map((s) => `${s.label} ${Math.round(d.vals[s.key])}m`)
         .join(", ");
-      const revText = `${d.reviews} rev · ${Math.round(d.retrieval_minutes)}m`;
+      const totalLabel = d.total > 0 ? `${(d.total / 60).toFixed(1)}h` : "0h";
+      const revSuffix = d.reviews > 0 ? ` · ${d.reviews} rev` : "";
       return `
         <div class="tel-row">
           <span class="mono ${isToday ? "" : "muted"}">${escapeHtml(d.date.slice(5))}${isToday ? " ·" : ""}</span>
-          <div class="tel-track" role="img" aria-label="${escapeHtml(d.date)} (${d.sourceLabel}): ${escapeHtml(summary || "no minutes logged")}">${segs}</div>
-          <span class="tel-meta" title="Source: ${escapeHtml(d.sourceLabel)}">${escapeHtml(revText)}</span>
+          <div class="tel-track-wrap">
+            <div class="tel-track" role="img" aria-label="${escapeHtml(d.date)} (${d.sourceLabel}): ${escapeHtml(summary || "no minutes logged")}">${segs}</div>
+            <div class="tel-ref-line" style="left:${refPct.toFixed(1)}%" title="120m Study Minimum"></div>
+          </div>
+          <span class="tel-meta mono" title="Source: ${escapeHtml(d.sourceLabel)}${escapeHtml(revSuffix)}">${escapeHtml(totalLabel)}</span>
         </div>
       `;
     })
     .join("");
+
+  const bio = telemetry?.biogenic || {};
+  const sleepDays = (bio.sleep_days || []).slice().reverse();
+  const latestSri = sleepDays.map((s) => s.sri).find((v) => v != null) ?? null;
+  const bioRows = sleepDays
+    .map((s) => {
+      const sleepTxt = s.sleep_hours != null ? `${Number(s.sleep_hours).toFixed(1)}h` : "—";
+      const wakeTxt = s.wake_time ? s.wake_time : "—";
+      const hrTxt = s.hr_min_bpm != null ? `${Math.round(Number(s.hr_min_bpm))}` : "—";
+      const dipTxt = s.dip_pct != null ? `${Math.round(Number(s.dip_pct))}%` : "—";
+      const hrvTxt = s.rmssd_ms != null ? `${Math.round(Number(s.rmssd_ms))}ms` : "—";
+      return `
+        <div class="bio7-row mono">
+          <span class="muted">${escapeHtml((s.date || "").slice(5))}</span>
+          <span>${escapeHtml(sleepTxt)}</span>
+          <span class="muted">${escapeHtml(wakeTxt)}</span>
+          <span>${escapeHtml(hrTxt)}</span>
+          <span>${escapeHtml(dipTxt)}</span>
+          <span class="num">${escapeHtml(hrvTxt)}</span>
+        </div>`;
+    })
+    .join("");
+
+  const footParts = [];
+  if (bio.wake_step_target) footParts.push(`Target wake ${escapeHtml(bio.wake_step_target)}`);
+  if (bio.avg_sleep_hours != null) footParts.push(`avg ${bio.avg_sleep_hours}h`);
+  if (latestSri != null) footParts.push(`SRI ${Math.round(Number(latestSri))}/100`);
+
+  const bioTable = `
+    <div class="bio7-panel">
+      <div class="bio7-row bio7-head muted">
+        <span>Day</span>
+        <span>Sleep</span>
+        <span>Wake</span>
+        <span class="term-hint" title="Lowest 5-min rolling heart rate during sleep (bpm)">HR</span>
+        <span class="term-hint" title="Nocturnal HR dip vs daytime mean (~10-20% healthy; late food flattens it)">Dip</span>
+        <span class="num term-hint" title="Sleep HRV (RMSSD, ms) — parasympathetic recovery">RMSSD</span>
+      </div>
+      ${bioRows || `<p class="ledger-empty">No band or journal sleep data in trailing 7 days.</p>`}
+      ${footParts.length ? `<div class="bio7-foot muted mono">${footParts.join(" · ")}</div>` : ""}
+    </div>
+  `;
 
   const note = (telemetry.limitations || [])
     .map((l) => `<p class="tel-footnote">${escapeHtml(l)}</p>`)
     .join("");
 
   return `
-    <div class="tel-legend">${legend}</div>
-    <div class="tel-rows">${rows}</div>
+    <div class="tel-legend">${legend}<span class="tel-legend-item muted" style="margin-left:auto;">Tick = 120m floor</span></div>
+    <div class="tel-dual-grid">
+      <div class="tel-rows">${rows}</div>
+      ${bioTable}
+    </div>
     ${note}
     ${renderSecondaryTelemetry(telemetry)}
   `;
@@ -267,16 +317,16 @@ export function renderFractionBar(label, done, total, colorVar, detailText = "")
 
 function renderSecondaryTelemetry(telemetry) {
   const gen = telemetry?.deep_generation || {};
-  const bio = telemetry?.biogenic || {};
   const exam = telemetry?.exam_ability || {};
+  const cols = [];
 
-  // Deep Generation Ratio
-  const genHtml =
-    gen.labelled_total > 0
-      ? `
+  if (gen.labelled_total > 0) {
+    cols.push(`
+      <div class="tel-subcol">
+        <h3>Deep generation</h3>
         <div class="bar-label-row">
-          <span>Deep generation ratio (${gen.days_labelled}d labelled)</span>
-          <span class="tabular"><strong>${Math.round((gen.generation_ratio || 0) * 100)}%</strong> active (gen ${gen.generate}m · solve ${gen.solve}m · absorb ${gen.absorb}m)</span>
+          <span>Active share (${gen.days_labelled}d labelled)</span>
+          <span class="tabular"><strong>${Math.round((gen.generation_ratio || 0) * 100)}%</strong> (gen ${gen.generate}m · solve ${gen.solve}m · absorb ${gen.absorb}m)</span>
         </div>
         ${renderFractionBar(
           "Active Deep (generate + solve)",
@@ -284,79 +334,36 @@ function renderSecondaryTelemetry(telemetry) {
           Math.round(gen.labelled_total),
           "var(--bar-deep)"
         )}
-      `
-      : `<p class="panel-sub">Deep generation ratio: no <code>actuals.deep-modes</code> entries logged in the last 7 days.</p>`;
-
-  // Biogenic Sleep & Habit Tetrad
-  const habits = bio.habits || {};
-  const habitLabels = [
-    ["sleep-anchor", "Sleep anchor"],
-    ["deep-focus", "Deep focus"],
-    ["physical-movement", "Movement"],
-    ["concept-synthesis", "Synthesis"],
-  ];
-  const habitHtml = habitLabels
-    .map(([key, name]) => {
-      const h = habits[key] || { done: 0, logged: 0 };
-      return `<div class="habit-row"><span>${name}</span><span class="tabular">${h.done}/${h.logged || 7}</span></div>`;
-    })
-    .join("");
-
-  const wakeItems = (bio.sleep_days || [])
-    .filter((d) => d.wake_time || d.sleep_hours != null)
-    .slice(-5)
-    .map(
-      (d) =>
-        `<span class="mono">${escapeHtml(d.date.slice(5))}: ${escapeHtml(d.wake_time || "—")}${d.sleep_hours != null ? ` (${d.sleep_hours}h)` : ""}</span>`
-    )
-    .join("");
-
-  const bioHtml = `
-    <div class="bar-label-row" style="margin-top:6px;">
-      <span>Biogenic rhythm${bio.wake_step_target ? ` (target wake ${escapeHtml(bio.wake_step_target)})` : ""}</span>
-      <span class="tabular">${bio.avg_sleep_hours != null ? `avg ${bio.avg_sleep_hours}h sleep` : "no sleep logs"}</span>
-    </div>
-    <div class="habit-list">${habitHtml}</div>
-    ${wakeItems ? `<div class="wake-strip">${wakeItems}</div>` : ""}
-  `;
-
-  // Exam Ability & Simulations
-  const domains = Object.values(exam.latest_by_domain || {});
-  const irtHtml = domains.length
-    ? domains
-        .map(
-          (d) =>
-            `<div class="bar-label-row"><span>IRT ${escapeHtml(d.domain)}</span><span class="tabular"><strong>${d.scaled_score != null ? d.scaled_score : `θ ${d.theta}`}</strong> (θ ${d.theta}${d.se != null ? ` ± ${d.se}` : ""})</span></div>`
-        )
-        .join("")
-    : `<p class="panel-sub">${
-        exam.db_present
-          ? `GRE IRT store present (${exam.section_runs_count || 0} section runs, ${exam.attempts_count || 0} attempts logged).`
-          : "No exam IRT telemetry store present."
-      }</p>`;
-
-  const sims = exam.simulations || [];
-  const simHtml = sims.length
-    ? `<ul class="sim-list">${sims
-        .map(
-          (s) => `<li><span class="mono muted">${escapeHtml(s.date || "")}</span><span>${escapeHtml(s.event)}</span></li>`
-        )
-        .join("")}</ul>`
-    : "";
-
-  return `
-    <div class="tel-subgrid">
-      <div class="tel-subcol">
-        <h3>Deep Generation &amp; Biogenic Rhythm</h3>
-        ${genHtml}
-        ${bioHtml}
       </div>
+    `);
+  }
+
+  if (exam.active) {
+    const domains = Object.values(exam.latest_by_domain || {});
+    const irtHtml = domains.length
+      ? domains
+          .map(
+            (d) =>
+              `<div class="bar-label-row"><span>IRT ${escapeHtml(d.domain)}</span><span class="tabular"><strong>${d.scaled_score != null ? d.scaled_score : `θ ${d.theta}`}</strong></span></div>`
+          )
+          .join("")
+      : "";
+    const sims = exam.simulations || [];
+    const simHtml = sims.length
+      ? `<ul class="sim-list">${sims
+          .map((s) => `<li><span class="mono muted">${escapeHtml(s.date || "")}</span><span>${escapeHtml(s.event)}</span></li>`)
+          .join("")}</ul>`
+      : "";
+    cols.push(`
       <div class="tel-subcol">
-        <h3>Exam Ability &amp; Benchmarks</h3>
+        <h3>Exam benchmarks</h3>
         ${exam.target_benchmark ? `<p class="panel-sub">Target: ${escapeHtml(exam.target_benchmark)}</p>` : ""}
         ${irtHtml}
         ${simHtml}
       </div>
-    </div>
-  `;
+    `);
+  }
+
+  if (!cols.length) return "";
+  return `<div class="tel-subgrid">${cols.join("")}</div>`;
 }

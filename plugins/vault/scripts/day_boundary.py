@@ -52,6 +52,40 @@ class DayBoundaryEngine:
         self.vault = Path(vault).resolve() if vault else None
 
     @staticmethod
+    def discover_active_pursuits(vault: Path) -> List[str]:
+        """Discover active focal pursuits directly from PURSUIT.md frontmatter.
+
+        When any active pursuit declares `seasonal-role:` (`focal` / `floor`),
+        returns only `focal` pursuits (enforcing ADR-0048's seasonal WIP cap).
+        Otherwise returns all `status: active` top-level pursuits (skipping
+        sub-pursuits that declare `parent-pursuit:`).
+        """
+        import pursuit_horizon
+
+        entries: List[Tuple[Optional[str], bool, str]] = []
+        for note in pursuit_horizon.iter_notes(vault):
+            if note.path.name != pursuit_horizon.PURSUIT_FILENAME:
+                continue
+            raw_status = note.frontmatter.get("status")
+            status = str(raw_status).strip().lower() if raw_status not in (None, "") else "active"
+            if status != pursuit_horizon.OPEN_STATUS:
+                continue
+            raw_role = note.frontmatter.get("seasonal-role")
+            role = str(raw_role).strip().lower() if raw_role not in (None, "") else None
+            has_parent = bool(note.frontmatter.get("parent-pursuit"))
+            pid = str(note.frontmatter.get("pursuit-id") or note.path.parent.name).strip()
+            dom = str(note.frontmatter.get("domain") or "Pursuit").strip()
+            cat = dom.rsplit("/", 1)[-1].replace("-", " ").title() if dom else "Pursuit"
+            rel_no_ext = note.rel_path[:-3] if note.rel_path.endswith(".md") else note.rel_path
+            target = note.frontmatter.get("target-date")
+            suffix = f" (target {target})" if target not in (None, "") else ""
+            entries.append((role, has_parent, f"- **{cat}**: [[{rel_no_ext}|{pid}]]{suffix}"))
+
+        if any(role is not None for role, _, _ in entries):
+            return [line for role, _, line in entries if role == "focal"]
+        return [line for _, has_parent, line in entries if not has_parent]
+
+    @staticmethod
     def parse_life_atlas_roster(vault: Path) -> List[str]:
         """Extract active focal roster entries from 00_Life_Atlas.md table."""
         atlas_file = vault / "00_Life_Atlas.md"
@@ -379,7 +413,7 @@ class DayBoundaryEngine:
         if not social_lines:
             social_lines.append("*All relationships and social rhythms currently within cadence.*")
 
-        roster_lines = cls.parse_life_atlas_roster(vault_path)
+        roster_lines = cls.discover_active_pursuits(vault_path) or cls.parse_life_atlas_roster(vault_path)
 
         nutrition_val = nutrition_plan or "Clean whole-food breakfast planned."
         transit_val = transit_whereabouts or "Home desk focus block."
@@ -390,6 +424,50 @@ class DayBoundaryEngine:
         sprints_block = "pursuit-sprints:" + ("".join(f"\n  {k}: false" for k in sprint_keys) if sprint_keys else " {}")
         oral_note = cockpit["oral-hygiene-note"]
         effort_heading = cockpit["effort-heading"]
+        include_effort = bool(cockpit.get("include-effort-telemetry", True))
+
+        effort_fm_block = (
+            f"""
+# {effort_heading} (1 to 10 scale + qualitative proof)
+effort-telemetry:
+  vitality:
+    score: 
+    proof: ""
+  intellectual-depth:
+    score: 
+    proof: ""
+  strategic-agency:
+    score: 
+    proof: ""
+  character-integrity:
+    score: 
+    proof: ""
+  relational-presence:
+    score: 
+    proof: ""
+  attentional-slack:
+    score: 
+    proof: ""
+"""
+            if include_effort
+            else "\n# Chassis Floors & Soul Audit (ADR-0048): see 90_Meta/Chassis Floors.md\n"
+        )
+
+        effort_body_block = (
+            f"""## 4. {effort_heading}
+<!-- Sovereign 1-10 scores and qualitative proof lines calibrated with agent baseline inference. -->
+- **Vitality**: 
+- **Intellectual Depth**: 
+- **Strategic Agency**: 
+- **Character Integrity**: 
+- **Relational Presence**: 
+- **Attentional Slack**: 
+- **Tomorrow Scoping**: Wake anchor target & primary sprint priority."""
+            if include_effort
+            else """## 4. Chassis Floors & Tomorrow Scoping
+<!-- Objective chassis floors live in frontmatter/Pulse (90_Meta/Chassis Floors.md). Soul Audit runs on Sundays only. -->
+- **Tomorrow Scoping**: Wake anchor target & primary sprint priority."""
+        )
 
         content = f"""---
 type: daily-cockpit
@@ -416,28 +494,7 @@ habits:
 
 # ⚡ Tier 2: Active Pursuit Sprints (From 00_Life_Atlas.md)
 {sprints_block}
-
-# {effort_heading} (1 to 10 scale + qualitative proof)
-effort-telemetry:
-  vitality:
-    score: 
-    proof: ""
-  intellectual-depth:
-    score: 
-    proof: ""
-  strategic-agency:
-    score: 
-    proof: ""
-  character-integrity:
-    score: 
-    proof: ""
-  relational-presence:
-    score: 
-    proof: ""
-  attentional-slack:
-    score: 
-    proof: ""
----
+{effort_fm_block}---
 
 # Daily Cockpit — {date_str}
 
@@ -468,15 +525,7 @@ effort-telemetry:
 <!-- Conversational recall: study accomplishments, exercise, nutrition, relational presence, and operational friction. -->
 - 
 
-## 4. {effort_heading}
-<!-- Sovereign 1-10 scores and qualitative proof lines calibrated with agent baseline inference. -->
-- **Vitality**: 
-- **Intellectual Depth**: 
-- **Strategic Agency**: 
-- **Character Integrity**: 
-- **Relational Presence**: 
-- **Attentional Slack**: 
-- **Tomorrow Scoping**: Wake anchor target & primary sprint priority.
+{effort_body_block}
 
 ## 5. Daily Deliverables & Focus (Max 2–3)
 - [ ] {target_val}

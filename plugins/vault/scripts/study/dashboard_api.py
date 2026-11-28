@@ -15,12 +15,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 import frontmatter
+import pursuit_horizon
 import study_cli
 import telemetry_port
 import vault_config
 from study import agenda as ag
 from study import compose as cp
 from study import ledger
+from study import pursuit_ops
 from study import radar
 from study import sessions as ss
 from study import store as st
@@ -177,9 +179,12 @@ def _pursuit_list(ctx: study_cli.Context, agenda) -> List[Dict[str, Any]]:
             base_weight = float(fm.get("study-weight", 1.0))
         except (TypeError, ValueError):
             base_weight = 1.0
+        raw_role = fm.get("seasonal-role")
         rows.append({
             "pursuit_id": pid,
             "sector": hub.get("sector", "need"),
+            "seasonal_role": str(raw_role).strip().lower() if raw_role not in (None, "") else None,
+            "parent_pursuit": bool(fm.get("parent-pursuit")),
             "path": hub["path"],
             "study_weight": base_weight,
             "weekly": agenda.weekly_weights.get(pid, 1.0),
@@ -502,9 +507,12 @@ def _pursuit_progress(
         else:
             kind = "deliverable"
 
+        raw_role = fm.get("seasonal-role")
         out.append({
             "pursuit_id": pid,
             "sector": hub.get("sector", "need"),
+            "seasonal_role": str(raw_role).strip().lower() if raw_role not in (None, "") else None,
+            "parent_pursuit": bool(fm.get("parent-pursuit")),
             "kind": kind,
             "path": hub["path"],
             "domain": str(fm.get("domain") or ""),
@@ -561,11 +569,13 @@ def _exam_ability_read_only(vault: Path) -> Dict[str, Any]:
     # Also gather recorded simulation/benchmark milestones from any active standardized-testing pursuit
     simulations: List[Dict[str, Any]] = []
     target_benchmark = None
+    has_active_pursuit = False
     for hub in ag.find_pursuits(vault):
         fm = hub["frontmatter"] or {}
         dom = str(fm.get("domain") or "").lower()
         if "standardized-testing" not in dom and "gre" not in hub["pursuit_id"].lower():
             continue
+        has_active_pursuit = True
         if fm.get("target-benchmark"):
             target_benchmark = str(fm["target-benchmark"])
         for m in fm.get("milestones") or []:
@@ -582,10 +592,11 @@ def _exam_ability_read_only(vault: Path) -> Dict[str, Any]:
     simulations.sort(key=lambda s: s["date"] or "", reverse=True)
 
     return {
+        "active": has_active_pursuit,
         "db_present": db_present,
         "section_runs_count": section_runs_count,
         "attempts_count": attempts_count,
-        "latest_by_domain": latest_by_domain,
+        "latest_by_domain": latest_by_domain if has_active_pursuit else {},
         "target_benchmark": target_benchmark,
         "simulations": simulations[:5],
     }
@@ -626,10 +637,37 @@ def _biogenic_and_generation_summary(vault: Path, date_objs: Sequence[datetime.d
             sleep_h_val = round(float(sleep_h), 1) if sleep_h is not None and not isinstance(sleep_h, bool) else None
         except (TypeError, ValueError):
             sleep_h_val = None
+
+        eff_val = None
+        hr_min_val = None
+        rmssd_val = None
+        dip_val = None
+        sri_val = None
+        if telemetry_port.available():
+            nm = telemetry_port.night_metrics(vault, d.isoformat())
+            if nm:
+                if sleep_h_val is None and nm.get("total_sleep_min") is not None:
+                    sleep_h_val = round(float(nm["total_sleep_min"]) / 60.0, 1)
+                if nm.get("efficiency") is not None:
+                    eff_val = round(float(nm["efficiency"]), 3)
+                if nm.get("hr_min_bpm") is not None:
+                    hr_min_val = round(float(nm["hr_min_bpm"]), 1)
+                if nm.get("rmssd_ms") is not None:
+                    rmssd_val = round(float(nm["rmssd_ms"]), 1)
+                if nm.get("dip_pct") is not None:
+                    dip_val = round(float(nm["dip_pct"]), 1)
+                if nm.get("sri") is not None:
+                    sri_val = round(float(nm["sri"]), 1)
+
         sleep_days.append({
             "date": d.isoformat(),
             "wake_time": str(wake_t).strip() if wake_t not in (None, "") else None,
             "sleep_hours": sleep_h_val,
+            "efficiency": eff_val,
+            "hr_min_bpm": hr_min_val,
+            "rmssd_ms": rmssd_val,
+            "dip_pct": dip_val,
+            "sri": sri_val,
             "sleep_anchor": habits.get("sleep-anchor") if isinstance(habits.get("sleep-anchor"), bool) else None,
         })
 
@@ -664,6 +702,229 @@ def _biogenic_and_generation_summary(vault: Path, date_objs: Sequence[datetime.d
     }
 
 
+def _build_five_item_cockpit(
+    ctx: study_cli.Context,
+    budget: Any,
+    preview_payload: Dict[str, Any],
+    today_session: Optional[Dict[str, Any]],
+    day_study: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Build the 5-item Daily Cockpit payload (ADR-0048).
+
+    1. study_output: today's single study output + card/concept/problem breakdown.
+    2. hard_deadlines_14d: non-aspirational open deadlines within 14 days.
+    3. broken_floors_3d: chassis floors explicitly broken for 3 consecutive trailing days.
+    4. mode_budget: container budgets & actuals + ADR-0041 Study Minimum status.
+    5. biogenic_readiness: wake/sleep vs target + 3-day HRV/RHR trend for load selection.
+    """
+    today = ctx.today
+    today_iso = today.isoformat()
+
+    # 1. Study output breakdown
+    counts = dict(preview_payload.get("counts") or {})
+    open_cards = today_session["open_cards"] if today_session else int(counts.get("card") or 0)
+    open_for_agent = (
+        today_session["open_for_agent"]
+        if today_session
+        else int(counts.get("concept") or 0) + int(counts.get("problem") or 0)
+    )
+    study_output = {
+        "text": ctx.intent()["output"],
+        "profile": ctx.shape["profile"],
+        "load": ctx.shape["load"],
+        "counts": counts,
+        "est_minutes": round(float(preview_payload.get("est_minutes") or 0.0), 1),
+        "done_minutes": round(float(budget.done_minutes), 1),
+        "remaining_minutes": round(float(budget.remaining), 1),
+        "open_cards": int(open_cards),
+        "open_for_agent": int(open_for_agent),
+        "session_open": today_session is not None,
+    }
+
+    # 2. External hard deadlines within 14 days (non-aspirational, active pursuits only, excluding internal habit/biogenic checks)
+    collected = pursuit_horizon.collect(ctx.vault, today)
+    detail_cache: Dict[str, Optional[Dict[str, Any]]] = {}
+    deadlines_14d: List[Dict[str, Any]] = []
+    for item in collected.get("items") or []:
+        if item.get("done") or item.get("aspirational"):
+            continue
+        dom = str(item.get("domain") or "").lower()
+        if "biogenic" in dom or "personal/relational" in dom:
+            continue
+        item_date = _parse_iso_date(item.get("date"))
+        if item_date is None:
+            continue
+        days_until = (item_date - today).days
+        if 0 <= days_until <= 14:
+            rel_file = str(item.get("file") or "")
+            kind = str(item.get("kind") or "milestone")
+            title_str = str(item.get("title") or "")
+            m_idx: Optional[int] = None
+            m_note = ""
+            file_sha: Optional[str] = None
+            if kind == "milestone" and rel_file.endswith("PURSUIT.md"):
+                if rel_file not in detail_cache:
+                    try:
+                        detail_cache[rel_file] = pursuit_ops.read_pursuit_detail(ctx.vault, rel_file)
+                    except Exception:
+                        detail_cache[rel_file] = None
+                det = detail_cache.get(rel_file)
+                if det:
+                    file_sha = det["file_sha256"]
+                    match_m = next(
+                        (
+                            m for m in det["milestones"]
+                            if not m["done"] and m["date"] == item_date.isoformat() and m["event"] == title_str
+                        ),
+                        None,
+                    )
+                    if match_m is not None:
+                        m_idx = match_m["index"]
+                        m_note = match_m.get("note") or ""
+            deadlines_14d.append({
+                "date": item_date.isoformat(),
+                "days_until": days_until,
+                "pursuit_id": str(item.get("pursuit_id") or ""),
+                "title": title_str,
+                "kind": kind,
+                "file": rel_file,
+                "milestone_index": m_idx,
+                "note": m_note,
+                "file_sha256": file_sha,
+                "vault_name": ctx.vault.name,
+            })
+    deadlines_14d.sort(key=lambda d: (d["days_until"], d["date"], d["title"]))
+    deadlines_14d = deadlines_14d[:8]
+
+    # 3. Any chassis floor broken for 3 consecutive trailing Waking Days
+    trailing_3 = [today - datetime.timedelta(days=offset) for offset in (3, 2, 1)]
+    trailing_fms = [ledger.daily_frontmatter(ctx.vault, d) for d in trailing_3]
+    study_min_floor = float(ledger.load_config(ctx.vault, ctx.params).get("study_minimum", 120.0))
+
+    def _floor_broken(floor_id: str, d: datetime.date, fm: Dict[str, Any]) -> bool:
+        if not fm:
+            return False
+        habits = fm.get("habits") if isinstance(fm.get("habits"), dict) else {}
+        if floor_id in ("sleep-anchor", "physical-movement", "attentional-slack", "zero-substances"):
+            return habits.get(floor_id) is False
+        if floor_id == "study-minimum":
+            if habits.get("deep-focus") is False:
+                return True
+            act = ledger.read_actuals(ctx.vault, d)
+            if act and ("deep" in act or "retrieval" in act):
+                return (float(act.get("deep", 0.0)) + float(act.get("retrieval", 0.0))) < study_min_floor
+            return False
+        return False
+
+    floor_defs = (
+        ("sleep-anchor", "Sleep Anchor", "Missed wake-step-target window 3 days in a row"),
+        ("physical-movement", "Physical Movement", "Missed movement/step floor 3 days in a row"),
+        ("study-minimum", "Study Minimum", "Missed Deep + Retrieval floor 3 days in a row"),
+        ("zero-substances", "Zero Substances", "Substance use logged 3 days in a row"),
+        ("attentional-slack", "Attentional Slack", "Missed deliberate wind-down buffer 3 days in a row"),
+    )
+    broken_floors_3d: List[Dict[str, Any]] = []
+    for fid, label, detail in floor_defs:
+        if all(_floor_broken(fid, d, fm) for d, fm in zip(trailing_3, trailing_fms)):
+            broken_floors_3d.append({
+                "id": fid,
+                "label": label,
+                "streak_broken_days": 3,
+                "dates": [d.isoformat() for d in trailing_3],
+                "detail": detail,
+            })
+
+    # 4. Today's Mode Budget & Actuals
+    cap = ledger.capacity(ctx.vault, today, ctx.params)
+    planned_containers = cap.get("containers") or {}
+    confirmed_today = ledger.read_actuals(ctx.vault, today)
+    span_today: Dict[str, Any] = {}
+    if telemetry_port.activity_available(ctx.vault):
+        span_map = telemetry_port.container_actuals_window(ctx.vault, [today_iso], as_of=ctx.now_ts)
+        span_today = (span_map.get(today_iso) or {}).get("containers") or {}
+
+    containers_out: Dict[str, Dict[str, float]] = {}
+    for c_name in ledger.CONTAINERS:
+        b_min = round(float(planned_containers.get(c_name, 0.0)), 1)
+        if c_name == "retrieval":
+            a_min = round(float(confirmed_today.get("retrieval", day_study.get("minutes", 0.0))), 1)
+        elif c_name in confirmed_today:
+            a_min = round(float(confirmed_today[c_name]), 1)
+        else:
+            a_min = round(float(span_today.get(c_name, 0.0)), 1)
+        containers_out[c_name] = {
+            "budget": b_min,
+            "actual": a_min,
+            "remaining": round(max(0.0, b_min - a_min), 1),
+        }
+    total_budget = round(sum(v["budget"] for v in containers_out.values()), 1)
+    study_actual = round(containers_out["deep"]["actual"] + containers_out["retrieval"]["actual"], 1)
+    mode_budget = {
+        "profile": ctx.shape["profile"],
+        "load": ctx.shape["load"],
+        "total_minutes": total_budget,
+        "study_minimum": round(study_min_floor, 1),
+        "study_actual": study_actual,
+        "study_minimum_met": study_actual >= study_min_floor,
+        "unverified_deep": round(float(span_today.get("unverified_deep", 0.0)), 1),
+        "containers": containers_out,
+    }
+
+    # 5. Biogenic Readiness (wake/sleep vs target + 3-day HRV/RHR trend)
+    wake_step_target = None
+    for hub in ag.find_pursuits(ctx.vault):
+        wt = (hub["frontmatter"] or {}).get("wake-step-target")
+        if wt:
+            wake_step_target = str(wt).strip()
+            break
+
+    today_fm = ledger.daily_frontmatter(ctx.vault, today)
+    today_bio = today_fm.get("biometrics") if isinstance(today_fm.get("biometrics"), dict) else {}
+    latest_wake = str(today_bio.get("wake-time")).strip() if today_bio.get("wake-time") not in (None, "") else None
+    raw_sh = today_bio.get("sleep-duration-hours")
+    try:
+        latest_sleep_hours = round(float(raw_sh), 1) if raw_sh not in (None, "") and not isinstance(raw_sh, bool) else None
+    except (TypeError, ValueError):
+        latest_sleep_hours = None
+
+    sleep_efficiency = None
+    hr_min_3d: List[Dict[str, Any]] = []
+    rmssd_3d: List[Dict[str, Any]] = []
+    if telemetry_port.available():
+        for offset in (2, 1, 0):
+            d_iso = (today - datetime.timedelta(days=offset)).isoformat()
+            nm = telemetry_port.night_metrics(ctx.vault, d_iso)
+            if not nm:
+                continue
+            if offset == 0:
+                if latest_sleep_hours is None and nm.get("total_sleep_min") is not None:
+                    latest_sleep_hours = round(float(nm["total_sleep_min"]) / 60.0, 1)
+                if nm.get("efficiency") is not None:
+                    sleep_efficiency = round(float(nm["efficiency"]), 3)
+            if nm.get("hr_min_bpm") is not None:
+                hr_min_3d.append({"date": d_iso, "bpm": round(float(nm["hr_min_bpm"]), 1)})
+            if nm.get("rmssd_ms") is not None:
+                rmssd_3d.append({"date": d_iso, "ms": round(float(nm["rmssd_ms"]), 1)})
+
+    biogenic_readiness = {
+        "wake_step_target": wake_step_target,
+        "latest_wake_time": latest_wake,
+        "latest_sleep_hours": latest_sleep_hours,
+        "sleep_efficiency": sleep_efficiency,
+        "hr_min_3d": hr_min_3d,
+        "rmssd_3d": rmssd_3d,
+        "suggested_load": None,
+    }
+
+    return {
+        "study_output": study_output,
+        "hard_deadlines_14d": deadlines_14d,
+        "broken_floors_3d": broken_floors_3d,
+        "mode_budget": mode_budget,
+        "biogenic_readiness": biogenic_readiness,
+    }
+
+
 def get_overview(
     vault: Path,
     now_ts: int,
@@ -687,6 +948,14 @@ def get_overview(
     checkpoints = feas["checkpoints"]
     total = feas["total"]
     containers = feas.get("containers", {})
+
+    # Attach started_items count to each checkpoint so UI never misleads with "0.0% · On track"
+    cp_started: Dict[tuple, int] = {}
+    for c_obj in agenda.checkpoints:
+        started_n = sum(1 for it in items if it.state != -1 and it.reps > 0 and ag.item_in_scope(it, c_obj.covers))
+        cp_started[(c_obj.pursuit_id, c_obj.event)] = started_n
+    for cp_row in checkpoints:
+        cp_row["started_items"] = cp_started.get((cp_row.get("pursuit_id"), cp_row.get("event")), 0)
 
     active_pursuit: Optional[str] = None
     active_scope_ids: Optional[set] = None
@@ -739,11 +1008,13 @@ def get_overview(
     age = ctx.weights_age_days()
     day_study = ledger.waking_day_study(ctx.vault, ctx.today)
     budget_exhausted = (today_session is None) and (budget.remaining <= 0) and (not ctx.params.force_budget)
+    cockpit = _build_five_item_cockpit(ctx, budget, preview_payload, today_session, day_study)
 
     return {
         "today": ctx.today.isoformat(),
         "now_ts": ctx.now_ts,
         "active_pursuit": active_pursuit,
+        "cockpit": cockpit,
         "day_shape": {
             "profile": ctx.shape["profile"],
             "load": ctx.shape["load"],
@@ -908,16 +1179,20 @@ def get_session(vault: Path, now_ts: int, *, session_id: Optional[str] = None) -
 def get_applets(vault: Path) -> Dict[str, Any]:
     cfg = vault_config.load(vault)
     vault_resolved = Path(vault).resolve()
+    active_ids = {h["pursuit_id"].lower() for h in ag.find_pursuits(vault_resolved)}
     items = []
     for entry in cfg["dashboard"]["applets"]:
         rel = entry["path"]
         target = (vault_resolved / rel).resolve()
         safe = target.is_relative_to(vault_resolved) and target.is_file()
+        pursuit_name = entry.get("pursuit")
+        is_paused = bool(pursuit_name and str(pursuit_name).strip().lower() not in active_ids)
         items.append({
             "id": entry["id"],
             "title": entry["title"],
             "path": rel,
-            "pursuit": entry.get("pursuit"),
+            "pursuit": pursuit_name,
+            "paused": is_paused,
             "mode": entry.get("mode", "iframe"),
             "exists": safe,
             "url": f"/applets/{entry['id']}",

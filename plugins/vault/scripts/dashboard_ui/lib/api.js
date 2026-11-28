@@ -83,4 +83,25 @@ export const api = {
   pomodoroEvent(payload) {
     return request("/api/pomodoro/event", { method: "POST", body: payload });
   },
+  pursuitDetail(file) {
+    return request(`/api/pursuit/detail?file=${encodeURIComponent(file)}`);
+  },
+  settleMilestone(payload) {
+    return request("/api/pursuit/milestone/settle", { method: "POST", body: payload });
+  },
+  noteMilestone(payload) {
+    return request("/api/pursuit/milestone/note", { method: "POST", body: payload });
+  },
+  deleteMilestone(payload) {
+    return request("/api/pursuit/milestone/delete", { method: "POST", body: payload });
+  },
+  addMilestone(payload) {
+    return request("/api/pursuit/milestone/add", { method: "POST", body: payload });
+  },
+  toggleTask(payload) {
+    return request("/api/pursuit/task/toggle", { method: "POST", body: payload });
+  },
+  addTask(payload) {
+    return request("/api/pursuit/task/add", { method: "POST", body: payload });
+  },
 };

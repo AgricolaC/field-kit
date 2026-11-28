@@ -30,6 +30,7 @@ import study_cli
 import vault_config
 from study import applet_store
 from study import dashboard_api as api
+from study import pursuit_ops
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})
 MAX_POST_BYTES = 1_048_576  # 1 MiB
@@ -273,6 +274,13 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 aid = urllib.parse.unquote(path[len("/applets/"):])
                 self._serve_applet(aid)
                 return
+            if path == "/api/health":
+                self._send_json(HTTPStatus.OK, {
+                    "ok": True,
+                    "status": "healthy",
+                    "vault": str(self.server.vault),
+                })
+                return
             if path == "/api/overview":
                 data = api.get_overview(self.server.vault, self.server.now_ts(), pursuit=first("pursuit"))
                 self._send_json(HTTPStatus.OK, {"ok": True, **data})
@@ -305,6 +313,13 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 data = api.get_session(self.server.vault, self.server.now_ts(), session_id=first("id"))
                 self._send_json(HTTPStatus.OK, {"ok": True, **data})
                 return
+            if path == "/api/pursuit/detail":
+                rel_file = first("file")
+                if not rel_file:
+                    raise study_cli.CommandError("file query parameter is required")
+                data = pursuit_ops.read_pursuit_detail(self.server.vault, rel_file)
+                self._send_json(HTTPStatus.OK, {"ok": True, **data})
+                return
             if path == "/api/applets/attempts":
                 raw_limit = first("limit", "50")
                 data = {"attempts": applet_store.list_attempts(
@@ -319,7 +334,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"unknown endpoint {path}"})
                 return
             self._serve_static(path)
-        except api.ConflictError as exc:
+        except (api.ConflictError, pursuit_ops.ConflictError) as exc:
             self._send_json(HTTPStatus.CONFLICT, {"ok": False, "error": str(exc)})
         except (study_cli.CommandError, ValueError, TypeError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
@@ -403,6 +418,53 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 if not any(a["id"] == applet_id for a in cfg["dashboard"]["applets"]):
                     raise study_cli.CommandError(f"unknown applet {applet_id!r}")
                 data = applet_store.ingest(self.server.vault, body["payload"], applet=applet_id, source="applet")
+            elif path == "/api/pursuit/milestone/settle":
+                data = pursuit_ops.settle_milestone(
+                    self.server.vault,
+                    str(body["file"]),
+                    int(body["index"]),
+                    done=bool(body.get("done", True)),
+                    expected_sha=body.get("expected_sha"),
+                )
+            elif path == "/api/pursuit/milestone/note":
+                data = pursuit_ops.note_milestone(
+                    self.server.vault,
+                    str(body["file"]),
+                    int(body["index"]),
+                    str(body.get("note", "")),
+                    expected_sha=body.get("expected_sha"),
+                )
+            elif path == "/api/pursuit/milestone/delete":
+                data = pursuit_ops.delete_milestone(
+                    self.server.vault,
+                    str(body["file"]),
+                    int(body["index"]),
+                    expected_sha=body.get("expected_sha"),
+                )
+            elif path == "/api/pursuit/milestone/add":
+                data = pursuit_ops.add_milestone(
+                    self.server.vault,
+                    str(body["file"]),
+                    str(body["date"]),
+                    str(body["event"]),
+                    note=str(body.get("note", "")),
+                    expected_sha=body.get("expected_sha"),
+                )
+            elif path == "/api/pursuit/task/toggle":
+                data = pursuit_ops.toggle_task(
+                    self.server.vault,
+                    str(body["file"]),
+                    int(body["line_no"]),
+                    done=body.get("done"),
+                    expected_sha=body.get("expected_sha"),
+                )
+            elif path == "/api/pursuit/task/add":
+                data = pursuit_ops.add_task(
+                    self.server.vault,
+                    str(body["file"]),
+                    str(body["text"]),
+                    expected_sha=body.get("expected_sha"),
+                )
             elif path == "/api/pomodoro/event":
                 data = api.emit_pomodoro_event(
                     self.server.vault,
@@ -417,7 +479,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 return
 
             self._send_json(HTTPStatus.OK, {"ok": True, **data})
-        except api.ConflictError as exc:
+        except (api.ConflictError, pursuit_ops.ConflictError) as exc:
             self._send_json(HTTPStatus.CONFLICT, {"ok": False, "error": str(exc)})
         except KeyError as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"missing required field {exc}"})

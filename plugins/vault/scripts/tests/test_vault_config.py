@@ -60,7 +60,7 @@ class VaultConfigTests(unittest.TestCase):
     def test_a_missing_file_means_neutral_defaults(self):
         self.assertEqual(vault_config.load(self.vault), {
             'cockpit': {'pursuit-sprints': [], 'oral-hygiene-note': NEUTRAL_ORAL,
-                        'effort-heading': 'Effort Telemetry'},
+                        'effort-heading': 'Effort Telemetry', 'include-effort-telemetry': True},
             'study': {'slot-filters': {}, 'sort-deck': None, 'groups-note': None},
             'dashboard': {'port': 47321, 'applets': []},
         })

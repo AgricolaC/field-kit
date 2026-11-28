@@ -1,21 +1,20 @@
-/** Slice 3: Configured standalone HTML applet shelf (e.g. GRE AWA Studio) confined to vault root. */
+/** Slice 3: Configured standalone HTML applet shelf confined to vault root.
+ * Hides applets belonging to paused/archived pursuits behind a quiet toggle (ADR-0048).
+ */
 
 import { escapeHtml } from "../lib/math.js";
 
 let activeAppletId = null;
+let showPausedApplets = false;
 
 export function renderAppletsView(root, { applets, pursuits, pursuit, onSelectPursuit }) {
-  const pursuitPills = [
-    `<button type="button" class="pursuit-pill ${pursuit === "all" ? "active" : ""}" aria-pressed="${pursuit === "all"}" data-pursuit="all">All pursuits</button>`,
-    ...pursuits.map((p) => {
-      const active = pursuit.toLowerCase() === p.pursuit_id.toLowerCase();
-      return `<button type="button" class="pursuit-pill ${active ? "active" : ""}" aria-pressed="${active}" data-pursuit="${escapeHtml(p.pursuit_id)}">${escapeHtml(p.pursuit_id)}</button>`;
-    }),
-  ].join("");
+  const activeApplets = (applets || []).filter((a) => !a.paused);
+  const pausedApplets = (applets || []).filter((a) => a.paused);
+  const pool = showPausedApplets ? applets || [] : activeApplets;
 
   const filtered = pursuit === "all"
-    ? applets
-    : applets.filter((a) => !a.pursuit || a.pursuit.toLowerCase() === pursuit.toLowerCase());
+    ? pool
+    : pool.filter((a) => !a.pursuit || a.pursuit.toLowerCase() === pursuit.toLowerCase());
 
   const active = filtered.find((a) => a.id === activeAppletId) || null;
 
@@ -25,7 +24,7 @@ export function renderAppletsView(root, { applets, pursuits, pursuit, onSelectPu
           (a) => `
           <div class="applet-row">
             <div>
-              <div style="font-weight:500;">${escapeHtml(a.title)}</div>
+              <div style="font-weight:500;">${escapeHtml(a.title)}${a.paused ? ` <span class="muted" style="font-size:12px;">(paused)</span>` : ""}</div>
               <div class="panel-sub mono">${escapeHtml(a.path)}${a.pursuit ? ` · ${escapeHtml(a.pursuit)}` : ""}</div>
             </div>
             <div class="focus-actions">
@@ -39,7 +38,7 @@ export function renderAppletsView(root, { applets, pursuits, pursuit, onSelectPu
           </div>`
         )
         .join("")}</div>`
-    : `<div class="empty-state">No applets registered for this filter. Add entries under <code>dashboard.applets</code> in <code>.understory/vault_config.json</code>.</div>`;
+    : `<p class="ledger-empty">No active study applets right now.${pausedApplets.length ? " Paused pursuit applets are hidden below." : ""}</p>`;
 
   const frameHtml = active && active.exists
     ? `
@@ -57,19 +56,23 @@ export function renderAppletsView(root, { applets, pursuits, pursuit, onSelectPu
     : "";
 
   root.innerHTML = `
-    <div class="applets-layout">
-      <div class="pursuit-bar" role="group" aria-label="Filter applets by pursuit">${pursuitPills}</div>
-      <div class="panel-head" style="margin-bottom:0;">
-        <h1>Study Applets</h1>
-        <span class="panel-sub">Standalone vault HTML tools served strictly inside the vault root</span>
+    <div class="ledger-shell">
+      <div class="ledger-sec-head" style="margin-bottom:14px;">
+        <h1 class="ledger-title" style="font-size:var(--text-xl);margin:0;">Study Applets</h1>
+        ${
+          pausedApplets.length
+            ? `<button type="button" class="btn-ghost btn-sm" id="btnTogglePausedApplets">${showPausedApplets ? "Hide paused" : `Show paused (${pausedApplets.length})`}</button>`
+            : `<span class="panel-sub">Standalone vault HTML tools</span>`
+        }
       </div>
       ${listHtml}
       ${frameHtml}
     </div>
   `;
 
-  root.querySelectorAll("[data-pursuit]").forEach((btn) => {
-    btn.addEventListener("click", () => onSelectPursuit(btn.dataset.pursuit));
+  root.querySelector("#btnTogglePausedApplets")?.addEventListener("click", () => {
+    showPausedApplets = !showPausedApplets;
+    renderAppletsView(root, { applets, pursuits, pursuit, onSelectPursuit });
   });
 
   root.querySelectorAll("[data-open-iframe]").forEach((btn) => {
