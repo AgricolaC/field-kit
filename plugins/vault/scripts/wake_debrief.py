@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from day_evidence import compile_evidence, done_twice, note_data, off_pc_spans, operator_sleep, union_seconds
+from day_evidence import band_sleep, compile_evidence, done_twice, note_data, off_pc_spans, operator_sleep, union_seconds
 import pulse_store as store
 
 # (frontmatter path, prefill key). Elapsed study telemetry lives in `gear-5:`
@@ -44,10 +44,15 @@ def prefill(vault, day, deep_threshold_minutes=180):
     dt.date.fromisoformat(day)
     evidence = compile_evidence(vault,day,day)
     data = store.snapshot(vault)
-    # Wake and sleep come only from Awake/Sleep taps or stated times; a Mac
-    # sleep, wake or idle gap is not the operator's bedtime or wake time.
+    # Wake and sleep come from Awake/Sleep taps or band night_sleep fallback; a Mac
+    # sleep, wake or idle gap is never the operator's bedtime or wake time.
+    # Taps own clock boundaries when present; band measured sleep duration wins
+    # over tap-to-tap time-in-bed when available.
     night = operator_sleep(data['point_events'], day)
-    wake, sleep = night['wake'], night['sleep']
+    band = band_sleep(vault, day, tap_wake=night['wake'])
+    wake = night['wake'] if night['wake'] is not None else (band['wake'] if band else None)
+    sleep = night['sleep'] if night['sleep'] is not None else (band['sleep'] if band else None)
+    sleep_hours = band['sleep_hours'] if (band and band['sleep_hours'] is not None) else night['sleep_hours']
     points = [p for p in data['point_events'] if p['waking_day'] == day]
     joints = sum(p['event_kind'] == 'joint' for p in points)
     taps = lambda kind: [p['event_ts'] for p in points if p['event_kind'] == kind]
@@ -81,7 +86,7 @@ def prefill(vault, day, deep_threshold_minutes=180):
         sleep_anchor = min(delta,1440-delta)<=30
     return {'wake-time':dt.datetime.fromtimestamp(wake).strftime('%H:%M') if wake is not None else None,
             'sleep-time':dt.datetime.fromtimestamp(sleep).strftime('%H:%M') if sleep is not None else None,
-            'sleep-duration-hours':night['sleep_hours'],
+            'sleep-duration-hours':sleep_hours,
             # No tap is not proof of zero joints: only a tapped count is written.
             'cannabis-doses':joints or None,
             # Care flags are written only as true: two Brush or Skin care taps

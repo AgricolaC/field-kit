@@ -17,6 +17,7 @@ from pathlib import Path
 
 from frontmatter import parse_note_header
 from horizon import scan_horizon
+import biometrics_nights
 import pulse_store as store
 from study import ledger
 
@@ -169,6 +170,83 @@ def operator_sleep(points, day):
     if before and not any(before[-1] < t < wake for t in awakes):
         out['sleep_hours'] = round((wake-before[-1])/3600, 1)
     return out
+
+
+def band_sleep(vault, day, tap_wake=None):
+    """Band sleep boundaries and measured duration for Waking Day `day` from biometrics.sqlite.
+
+    `wake` and `sleep_hours` come from `night_sleep` owned by `day` (the sleep
+    ending on `day` morning). `sleep` (bedtime ending `day`) comes from the
+    following Waking Day's `onset_ts_ms`, bounded to <= MAX_DAY_SECONDS after
+    wake (or within `[day 00:00, next_day 24:00)` when no wake is known).
+    Returns None when neither night has band data.
+    """
+    current = biometrics_nights.night_metrics(vault, day)
+    next_day = (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
+    following = biometrics_nights.night_metrics(vault, next_day)
+    wake = int(current['wake_ts_ms'] // 1000) if current and current.get('wake_ts_ms') is not None else None
+    prior_onset = int(current['onset_ts_ms'] // 1000) if current and current.get('onset_ts_ms') is not None else None
+    total = current.get('total_sleep_min') if current else None
+    sleep_hours = round(float(total) / 60.0, 1) if total is not None else None
+
+    sleep = None
+    if following and following.get('onset_ts_ms') is not None:
+        candidate = int(following['onset_ts_ms'] // 1000)
+        ref_wake = tap_wake if tap_wake is not None else wake
+        if ref_wake is not None:
+            if ref_wake < candidate <= ref_wake + MAX_DAY_SECONDS:
+                sleep = candidate
+        else:
+            lo = day_bounds(day)[0]
+            hi = day_bounds(next_day)[1]
+            if lo <= candidate < hi:
+                sleep = candidate
+
+    if current is None and sleep is None:
+        return None
+    return {
+        'prior_onset': prior_onset,
+        'wake': wake,
+        'sleep': sleep,
+        'sleep_hours': sleep_hours,
+        'current': current,
+    }
+
+
+BAND_CORE_KEYS = ('source', 'prior_onset', 'wake', 'sleep', 'sleep_hours', 'total_sleep_min', 'efficiency', 'hr_min_bpm', 'rmssd_ms')
+
+
+def band_summary(vault, day, tap_wake=None):
+    """Compact band sleep & physiology summary for `body[day]['band']`, or None."""
+    info = band_sleep(vault, day, tap_wake=tap_wake)
+    if info is None:
+        return None
+    clock = lambda ts: dt.datetime.fromtimestamp(ts).strftime('%H:%M') if ts is not None else None
+    rnd = lambda v, n=1: round(float(v), n) if v is not None else None
+    cur = info['current'] or {}
+    out = {
+        'source': 'biometrics.sqlite:night_sleep,night_physiology',
+        'prior_onset': clock(info['prior_onset']),
+        'wake': clock(info['wake']),
+        'sleep': clock(info['sleep']),
+        'sleep_hours': info['sleep_hours'],
+        'total_sleep_min': rnd(cur.get('total_sleep_min'), 1),
+        'deep_min': rnd(cur.get('deep_min'), 1),
+        'light_min': rnd(cur.get('light_min'), 1),
+        'rem_min': rnd(cur.get('rem_min'), 1),
+        'waso_min': rnd(cur.get('waso_min'), 1),
+        'efficiency': rnd(cur.get('efficiency'), 3),
+        'hr_min_bpm': rnd(cur.get('hr_min_bpm'), 1),
+        'hr_mean_bpm': rnd(cur.get('hr_mean_bpm'), 1),
+        'dip_pct': rnd(cur.get('dip_pct'), 1),
+        'rmssd_ms': rnd(cur.get('rmssd_ms'), 1),
+        'rejected_share': rnd(cur.get('rejected_share'), 3),
+        'sri': rnd(cur.get('sri'), 1),
+        'tap_to_onset_min': rnd(cur.get('tap_to_onset_min'), 1),
+        'wake_to_tap_min': rnd(cur.get('wake_to_tap_min'), 1),
+    }
+    core = set(BAND_CORE_KEYS)
+    return {k: v for k, v in out.items() if k in core or v is not None}
 
 
 def union_seconds(intervals):
@@ -547,6 +625,9 @@ def bounded(packet):
         values = packet['actuals']['sources'][c]
         if len(values)>4:
             packet['actuals']['sources'][c] = values[:4]
+    for b in packet['body'].values():
+        if 'band' in b:
+            b['band'] = {k: v for k, v in b['band'].items() if k in ('wake', 'sleep', 'sleep_hours', 'efficiency', 'hr_min_bpm', 'rmssd_ms')}
     # Deterministically shed optional detail until the JSON (including default
     # separators) fits. Full sources remain addressable in the local stores.
     while size()>MAX_CHARS:
@@ -558,6 +639,11 @@ def bounded(packet):
         nonempty = [lst for lst in candidates if lst]
         if nonempty:
             max(nonempty,key=lambda x:len(json.dumps(x,ensure_ascii=False))).pop()
+        elif any('band' in b for b in packet['body'].values()):
+            for day_key in sorted(packet['body']):
+                if 'band' in packet['body'][day_key]:
+                    packet['body'][day_key].pop('band')
+                    break
         elif packet['vault_edits']:
             packet['vault_edits'].pop(sorted(packet['vault_edits'])[-1])
         elif packet['intent']:
@@ -580,8 +666,8 @@ def ready_for_day(all_points, day):
     return {'tapped_at': dt.datetime.fromtimestamp(taps[-1]).strftime('%H:%M'), 'from_day': prior, 'taps': len(taps)}
 
 
-def body_day(all_points, points, day):
-    """Tap-only sleep/wake, joint, and food times for one day; empty when nothing was tapped."""
+def body_day(all_points, points, day, vault=None):
+    """Tap-only sleep/wake, joint, food times, and optional band night summary for one day."""
     night = operator_sleep(all_points, day)
     clock = lambda ts: dt.datetime.fromtimestamp(ts).strftime('%H:%M') if ts is not None else None
     ordered = sorted(points, key=lambda p: p['event_ts'])
@@ -597,6 +683,10 @@ def body_day(all_points, points, day):
     ready = ready_for_day(all_points, day)
     if ready is not None:  # absent when nothing was tapped: no tap is unknown, never a negative
         body['ready_for_day'] = ready
+    if vault is not None:
+        band = band_summary(vault, day, tap_wake=night['wake'])
+        if band is not None:
+            body['band'] = band
     return body
 
 
@@ -726,7 +816,7 @@ def compile_evidence(vault, start=None, end=None, *, mode='wake', today=None, as
               'power_events':[e for e in data['power_events'] if start_ts<=e['event_ts']<end_ts],
               'horizon':horizon,'intent':{day:{'study-output':fm.get('study-output'),'status':fm.get('status')} for day,fm,_ in notes},
               'rationalization_matches':matches,
-              'body':{day:body_day(data['point_events'],points,day) for day,_,_ in notes},
+              'body':{day:body_day(data['point_events'],points,day,vault=vault) for day,_,_ in notes},
               'contradictions':contradictions(notes,spans,points,operator_wakes(data['point_events']),edits,reviews,offpc,horizon,as_of,claim_sources,pursuit_terms(vault),all_points=data['point_events']),
               'voice_issues':issues,
               'actuals':span_actuals(spans,offpc,retrieved,edits,domains),

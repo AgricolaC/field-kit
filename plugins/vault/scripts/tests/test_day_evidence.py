@@ -343,3 +343,126 @@ class EvidenceTests(unittest.TestCase):
         day_gen = weekly['generation']['days']['2026-11-11']
         self.assertIsNone(day_gen['mode_target'])
         self.assertEqual(day_gen['target_status'], 'unknown')
+
+
+class BiometricsIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.v = Path(self.tmp.name)
+        self.evidence = importlib.import_module('day_evidence')
+        self.debrief = importlib.import_module('wake_debrief')
+        self.bn = importlib.import_module('biometrics_nights')
+
+    def _seed_band_night(self, day, onset_iso, wake_iso, *, total_sleep_min=360.0,
+                         deep_min=90.0, light_min=210.0, rem_min=60.0, waso_min=10.0,
+                         efficiency=0.95, hr_min_bpm=44.2, hr_mean_bpm=51.3,
+                         dip_pct=28.4, rmssd_ms=62.5, rejected_share=0.05, sri=None,
+                         tap_to_onset_min=None, wake_to_tap_min=None):
+        db = self.bn.db_path(self.v)
+        db.parent.mkdir(parents=True, exist_ok=True)
+        onset_ms = int(dt.datetime.fromisoformat(onset_iso).timestamp() * 1000)
+        wake_ms = int(dt.datetime.fromisoformat(wake_iso).timestamp() * 1000)
+        with contextlib.closing(sqlite3.connect(str(db))) as conn:
+            conn.executescript(self.bn.NIGHT_SLEEP_SQL + self.bn.NIGHT_PHYSIOLOGY_SQL)
+            conn.execute(
+                "INSERT OR REPLACE INTO night_sleep "
+                "(onset_ts_ms, wake_ts_ms, waking_day, total_sleep_min, deep_min, light_min, rem_min, "
+                " awake_min, waso_min, efficiency, tap_to_onset_min, wake_to_tap_min, sri, algo_version, source_hash) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (onset_ms, wake_ms, day, total_sleep_min, deep_min, light_min, rem_min,
+                 waso_min, waso_min, efficiency, tap_to_onset_min, wake_to_tap_min, sri, '2', 'h'),
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO night_physiology "
+                "(onset_ts_ms, hr_min_bpm, hr_mean_bpm, day_hr_mean_bpm, dip_pct, rmssd_ms, "
+                " beats_total, beats_kept, rejected_share, algo_version, source_hash) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (onset_ms, hr_min_bpm, hr_mean_bpm, 71.6, dip_pct, rmssd_ms, 15000, 14250, rejected_share, '2', 'h'),
+            )
+            conn.commit()
+
+    def test_evidence_surfaces_band_night_metrics_and_next_sleep_onset(self):
+        self._seed_band_night('2026-11-26', '2026-11-26T09:15:00', '2026-11-26T15:40:00',
+                              total_sleep_min=368.0, deep_min=83.0, light_min=232.0, rem_min=53.0,
+                              waso_min=17.0, efficiency=0.9558, hr_min_bpm=40.74, hr_mean_bpm=47.89,
+                              dip_pct=None, rmssd_ms=None, rejected_share=0.1975)
+        self._seed_band_night('2026-11-27', '2026-11-27T07:14:00', '2026-11-27T12:29:00',
+                              total_sleep_min=314.0, efficiency=0.9968, hr_min_bpm=42.84, rmssd_ms=54.3)
+        packet = self.evidence.compile_evidence(self.v, '2026-11-26', '2026-11-26')
+        body = packet['body']['2026-11-26']
+        self.assertIsNone(body['wake'])
+        self.assertIsNone(body['sleep'])
+        self.assertIsNone(body['sleep_hours'])
+        band = body['band']
+        self.assertEqual(band['source'], 'biometrics.sqlite:night_sleep,night_physiology')
+        self.assertEqual(band['prior_onset'], '09:15')
+        self.assertEqual(band['wake'], '15:40')
+        self.assertEqual(band['sleep'], '07:14')
+        self.assertEqual(band['sleep_hours'], 6.1)
+        self.assertEqual(band['total_sleep_min'], 368.0)
+        self.assertEqual(band['deep_min'], 83.0)
+        self.assertEqual(band['waso_min'], 17.0)
+        self.assertEqual(band['efficiency'], 0.956)
+        self.assertEqual(band['hr_min_bpm'], 40.7)
+        self.assertIsNone(band['rmssd_ms'])
+        self.assertEqual(band['rejected_share'], 0.198)
+
+    def test_prefill_falls_back_to_band_when_no_pulse_taps(self):
+        self._seed_band_night('2026-11-26', '2026-11-26T01:15:00', '2026-11-26T08:20:00',
+                              total_sleep_min=396.0)
+        self._seed_band_night('2026-11-27', '2026-11-27T00:45:00', '2026-11-27T08:10:00',
+                              total_sleep_min=410.0)
+        health = self.v / '60_Projects/health/PURSUIT.md'
+        health.parent.mkdir(parents=True)
+        health.write_text('---\ndomain: domain/biogenic/health\nwake-step-target: "08:30"\n---\n', encoding='utf-8')
+        note = self.v / '40_Journal/2026-11-26.md'
+        note.parent.mkdir(parents=True)
+        note.write_text('---\nstatus: active\nbiometrics:\n  wake-time: null\n  sleep-time: null\n  sleep-duration-hours: null\nhabits:\n  sleep-anchor: null\n---\n', encoding='utf-8')
+
+        values = self.debrief.prefill(self.v, '2026-11-26')
+        self.assertEqual(values['wake-time'], '08:20')
+        self.assertEqual(values['sleep-time'], '00:45')
+        self.assertEqual(values['sleep-duration-hours'], 6.6)
+        self.assertIs(values['sleep-anchor'], True)
+
+        self.debrief.write_prefill(self.v, '2026-11-26')
+        import frontmatter
+        fm = frontmatter.parse_note_header(note).frontmatter
+        self.assertEqual(fm['biometrics']['wake-time'], '08:20')
+        self.assertEqual(fm['biometrics']['sleep-time'], '00:45')
+        self.assertEqual(fm['biometrics']['sleep-duration-hours'], 6.6)
+        self.assertIs(fm['habits']['sleep-anchor'], True)
+
+    def test_prefill_prefers_taps_for_clock_boundaries_and_band_for_measured_sleep_duration(self):
+        store.initialize(self.v)
+        store.point(self.v, int(dt.datetime.fromisoformat('2026-11-25T23:30:00').timestamp()), 'sleep')
+        store.point(self.v, int(dt.datetime.fromisoformat('2026-11-26T08:15:00').timestamp()), 'awake')
+        store.point(self.v, int(dt.datetime.fromisoformat('2026-11-26T23:45:00').timestamp()), 'sleep')
+        store.point(self.v, int(dt.datetime.fromisoformat('2026-11-27T08:00:00').timestamp()), 'awake')
+        self._seed_band_night('2026-11-26', '2026-11-25T23:50:00', '2026-11-26T08:05:00',
+                              total_sleep_min=438.0)  # 7.3 h actual sleep vs 8.8 h tap-to-tap
+        self._seed_band_night('2026-11-27', '2026-11-27T00:05:00', '2026-11-27T07:55:00',
+                              total_sleep_min=420.0)
+        values = self.debrief.prefill(self.v, '2026-11-26')
+        self.assertEqual(values['wake-time'], '08:15')
+        self.assertEqual(values['sleep-time'], '23:45')
+        self.assertEqual(values['sleep-duration-hours'], 7.3)
+
+    def test_prefill_falls_back_to_tap_duration_when_band_session_is_stageless(self):
+        store.initialize(self.v)
+        store.point(self.v, int(dt.datetime.fromisoformat('2026-11-26T00:00:00').timestamp()), 'sleep')
+        store.point(self.v, int(dt.datetime.fromisoformat('2026-11-26T08:00:00').timestamp()), 'awake')
+        self._seed_band_night('2026-11-26', '2026-11-26T00:15:00', '2026-11-26T07:55:00',
+                              total_sleep_min=None, deep_min=None, light_min=None, rem_min=None,
+                              waso_min=None, efficiency=None)
+        values = self.debrief.prefill(self.v, '2026-11-26')
+        self.assertEqual(values['sleep-duration-hours'], 8.0)
+
+    def test_multi_day_band_packet_stays_within_budget(self):
+        base = dt.date(2026, 11, 1)
+        for i in range(25):
+            day = (base + dt.timedelta(days=i)).isoformat()
+            self._seed_band_night(day, f'{day}T01:00:00', f'{day}T08:00:00', total_sleep_min=390.0)
+        packet = self.evidence.compile_evidence(self.v, '2026-11-01', '2026-11-25', mode='reentry')
+        self.assertLessEqual(len(json.dumps(packet, ensure_ascii=False)), 8000)

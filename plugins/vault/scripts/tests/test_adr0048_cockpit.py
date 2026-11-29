@@ -238,6 +238,52 @@ class TestFiveItemCockpitAndHealth(unittest.TestCase):
         self.assertIn("hr_min_bpm", tel["biogenic"]["sleep_days"][0])
         self.assertIn("rmssd_ms", tel["biogenic"]["sleep_days"][0])
 
+    def test_cockpit_and_telemetry_fall_back_to_biometrics_sqlite_when_note_missing(self):
+        import sqlite3
+        import biometrics_nights as bn
+
+        today_iso = _day(0)
+        # Remove today's journal note so wake-time and sleep-duration-hours must come from biometrics.sqlite
+        (self.vault / f"40_Journal/{today_iso}.md").unlink()
+        onset_ms = int(datetime.datetime.fromisoformat(f"{today_iso}T01:30:00").timestamp() * 1000)
+        wake_ms = int(datetime.datetime.fromisoformat(f"{today_iso}T09:15:00").timestamp() * 1000)
+        db = bn.db_path(self.vault)
+        db.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(db))
+        try:
+            conn.executescript(bn.NIGHT_SLEEP_SQL + bn.NIGHT_PHYSIOLOGY_SQL)
+            conn.execute(
+                "INSERT INTO night_sleep (onset_ts_ms, wake_ts_ms, waking_day, total_sleep_min, efficiency, sri, algo_version, source_hash) "
+                "VALUES (?, ?, ?, ?, ?, ?, '2', 'h')",
+                (onset_ms, wake_ms, today_iso, 420.0, 0.923, 81.4),
+            )
+            conn.execute(
+                "INSERT INTO night_physiology (onset_ts_ms, hr_min_bpm, hr_mean_bpm, dip_pct, rmssd_ms, beats_total, beats_kept, rejected_share, algo_version, source_hash) "
+                "VALUES (?, ?, ?, ?, ?, 12000, 11400, 0.05, '2', 'h')",
+                (onset_ms, 45.6, 52.1, 27.3, 64.2),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        ov = api.get_overview(self.vault, NOW)
+        br = ov["cockpit"]["biogenic_readiness"]
+        self.assertEqual(br["latest_wake_time"], "09:15")
+        self.assertEqual(br["latest_sleep_hours"], 7.0)
+        self.assertEqual(br["sleep_efficiency"], 0.923)
+        self.assertEqual(br["hr_min_3d"], [{"date": today_iso, "bpm": 45.6}])
+        self.assertEqual(br["rmssd_3d"], [{"date": today_iso, "ms": 64.2}])
+
+        tel = api.get_telemetry(self.vault, NOW, days=3)
+        today_row = next(s for s in tel["biogenic"]["sleep_days"] if s["date"] == today_iso)
+        self.assertEqual(today_row["wake_time"], "09:15")
+        self.assertEqual(today_row["sleep_hours"], 7.0)
+        self.assertEqual(today_row["efficiency"], 0.923)
+        self.assertEqual(today_row["hr_min_bpm"], 45.6)
+        self.assertEqual(today_row["rmssd_ms"], 64.2)
+        self.assertEqual(today_row["dip_pct"], 27.3)
+        self.assertEqual(today_row["sri"], 81.4)
+
     def test_applets_flags_paused_pursuit_applets(self):
         _write(self.vault, "30_Academic Operations/GRE/awa.html", "<html><body>AWA</body></html>")
         (self.vault / ".understory" / "vault_config.json").write_text(

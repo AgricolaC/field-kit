@@ -646,6 +646,8 @@ def _biogenic_and_generation_summary(vault: Path, date_objs: Sequence[datetime.d
         if telemetry_port.available():
             nm = telemetry_port.night_metrics(vault, d.isoformat())
             if nm:
+                if wake_t in (None, "") and nm.get("wake_ts_ms") is not None:
+                    wake_t = datetime.datetime.fromtimestamp(float(nm["wake_ts_ms"]) / 1000.0).strftime("%H:%M")
                 if sleep_h_val is None and nm.get("total_sleep_min") is not None:
                     sleep_h_val = round(float(nm["total_sleep_min"]) / 60.0, 1)
                 if nm.get("efficiency") is not None:
@@ -897,6 +899,8 @@ def _build_five_item_cockpit(
             if not nm:
                 continue
             if offset == 0:
+                if latest_wake is None and nm.get("wake_ts_ms") is not None:
+                    latest_wake = datetime.datetime.fromtimestamp(float(nm["wake_ts_ms"]) / 1000.0).strftime("%H:%M")
                 if latest_sleep_hours is None and nm.get("total_sleep_min") is not None:
                     latest_sleep_hours = round(float(nm["total_sleep_min"]) / 60.0, 1)
                 if nm.get("efficiency") is not None:

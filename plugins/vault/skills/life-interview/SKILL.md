@@ -56,7 +56,7 @@ Treat an intended `study-output` as intended. Record it as completed only after 
 Show one draft of yesterday's record for correction. Aim for passes-to-freeze ≤ 2. The draft has these parts:
 
 - **Prefill.** Deterministic fields: `wake-time`, `sleep-time`, `sleep-duration-hours`, `study-minutes`, `deep-focus`, `sleep-anchor`, `cannabis-doses`. From count taps: `water-ml`, `brushings`, `pushup-sets`, `squat-sets`. Add `oral-hygiene`, `skin-care`, and `supplements` only when taps prove them true. Unobserved values are `null`.
-  - Wake and sleep come only from Awake/Sleep taps or Berk's statement. A Mac sleep, wake, or idle gap never sets them.
+  - Wake and sleep come from Awake/Sleep taps, Berk's statement, or band `biometrics.sqlite` fallback (`body[day].band` in the evidence packet; taps own clock boundaries when present, and band `total_sleep_min` supplies measured `sleep-duration-hours`). A Mac sleep, wake, or idle gap never sets them.
   - When Berk states a time ("I slept at 02:40, woke at 10:15"), record it first with `understory_cli.py point --kind sleep --at …` and `--kind awake --at …`. Then prefill.
   - `cannabis-doses` counts Joint taps. Write it only when at least one exists. When none exists, ask.
 - **Actuals.** Draft `actuals: {deep, build, retrieval, maintenance}` with citations. These are drafts built from Heartbeat Spans, folder edits, explicitly inferred domains, and paired off-PC Point Events. Merge overlapping intervals per container. Unsupported time stays unsourced.
