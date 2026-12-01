@@ -2,7 +2,7 @@
 
 The private companion for every repository on this machine.
 
-field-kit bundles machine-wide agent rules, fail-closed safety guards, macOS Seatbelt sandboxing, modular skill plugins, a standalone project stamper, and an Obsidian vault engine. It installs once from one clone and runs across all repositories and harnesses.
+field-kit bundles machine-wide agent rules, fail-closed safety guards, macOS Seatbelt and microVM sandboxing (`fk-sandbox`, `fk-box`), a cross-harness skill script launcher (`fk-run`), modular skill plugins, a standalone project stamper, and thin Obsidian vault hubs wired to the standalone `understory` engine (`~/dev/understory`). It installs once from one clone and runs across all repositories and harnesses.
 
 ## Harnesses
 
@@ -28,7 +28,7 @@ On macOS, `bin/fk-sandbox` runs a command inside a `/usr/bin/sandbox-exec` Seatb
 
 Skills compete for model attention on every turn. field-kit splits skills between auto-invocable entry points and explicit-only deferred skills (`disable-model-invocation: true`), paired with adaptive routing ([ADR-0026](docs/adr/0026-adaptive-capability-routing.md)) and progressive disclosure (`SKILL.md` plus `references/` and `scripts/`).
 
-Ten active plugins are grouped into four clusters:
+Nine active plugins are grouped into four clusters (skills invoke bundled scripts portably via `~/.local/bin/fk-run`, linked by `bin/setup-global`, [ADR-0038](docs/adr/0038-cross-harness-fk-run-script-contract.md)):
 
 1. **Engineering substrate**
    - `core`: Adaptive router (`flow`), planning and inquiry (`writing-plans`, `brainstorming`, `grilling`, `to-questionnaire`, `wait-what`), plan-gated delegation (`delegate`, including pair, wide, and bounded council review shapes), deferred `action-first` and `domain-modeling`, and the three cross-harness safety hooks.
@@ -42,13 +42,12 @@ Ten active plugins are grouped into four clusters:
    - `studio`: Deferred creative direction hub (`director`) and HTML-to-MP4 motion graphics (`openfilm`).
 
 3. **Research and computation**
-   - `research`: Six workflow-staged hubs, with auto-invocable `paper-lookup` and `peer-review` and deferred `literature-review`, `quant`, `publish`, and `timesfm`.
-   - `science-sim`: Eight deferred simulation engines (`cantera`, `fluidsim`, `networkx`, `pennylane`, `pybamm`, `qiskit`, `simpy`, `what-if-oracle`).
+   - `research`: Five workflow-staged hubs backed by deterministic CLI scripts, with auto-invocable `paper-lookup` and `peer-review` and deferred `literature-review`, `quant`, and `publish`.
 
 4. **Personal knowledge**
-   - `vault`: Four Obsidian hubs, with auto-invocable `life-interview` and `learn` and deferred `ingest` and `ops`. Backed by a seven-tool local stdio MCP server (`field-kit-vault`), deterministic CLI scripts, a loopback study dashboard UI (`study_server.py`), biometrics night metrics (`biometrics_nights.py`), local OCR for scanned PDF pages (`bin/extract-media`), optional Pulse telemetry ([PULSE.md](plugins/vault/PULSE.md)), and vault script projection (`bin/sync-vault-scripts`).
+   - `vault`: Four thin Obsidian hubs, with auto-invocable `life-interview` and `learn` and deferred `ingest` and `ops`, plus fail-open `SessionStart` hooks and `.mcp.json` wired to `understory-mcp`. The Python vault engine (retrieval, semantic search, study/SRS cockpit, biometrics, Pulse daemon, and projection) lives in its standalone repository `~/dev/understory` ([ADR-0037](docs/adr/0037-extract-understory-vault-engine.md)).
 
-New third-party skills stage in `plugins/shelf` (off by default; currently holds `pr-ops`). Retired plugins (`mobile`, `seo`, `science-data`, `science-math`, `science-viz`) remain archived at git tag `pre-minimalism-2026-11`. Portable downstream bundles live under `distributions/`.
+New third-party skills stage in `plugins/shelf` (off by default; currently holds `pr-ops`). Retired plugins (`mobile`, `seo`, `science-data`, `science-math`, `science-viz`) remain archived at git tag `pre-minimalism-2026-11`; `science-sim`, `research:timesfm`, and legacy scripts remain archived at `pre-great-trim-2026-12` ([ADR-0039](docs/adr/0039-immediate-trim-verified-eval-isolation-and-hook-fast-path.md)). Portable downstream bundles live under `distributions/`.
 
 ## Personal and project seam
 
@@ -70,7 +69,7 @@ bin/stamp.sh ../my-project
 Repo gates in `bin/` check integrity locally and in CI:
 
 - `bin/check-manifests`, `bin/check-hooks`, `bin/check-agent-rules`: Marketplace manifests, cross-harness guard parity, and global rule symlinks.
-- `bin/check-core`, `bin/check-vault`: Core library tests and the vault engine test suite.
+- `bin/check-core`, `bin/fk-eval budget`, `bin/fk-eval task-lint`: Core library tests, always-on context budget ratchet, and Harbor eval task verification (vault engine tests live in `~/dev/understory/bin/check-vault`).
 - `bin/check-evals`, `bin/check-reachable`, `bin/check-routable`, `bin/check-intake`: Routing evals, skill reachability, and shelf intake rules.
 - `bin/check-skill-cli`, `bin/check-provenance`, `bin/check-notice`, `bin/check-prose`: CLI/script alignment, upstream provenance and [NOTICE](NOTICE), and Markdown prose checks.
 
