@@ -34,14 +34,6 @@ Surviving grafts consolidated into workflow-staged hubs in `plugins/research/ski
    - Modifications: fixed CLI flag documentation mismatches, stripped `parallel-cli`
      and personal vault references, and unified into a single hub.
 
-4. `skills/timesfm/`
-   - Adapted from K-Dense scientific-agent-skills `timesfm-forecasting` (zero-shot forecasting with Google Research's
-     TimesFM foundation model; upstream TimesFM is Apache-2.0,
-     https://github.com/google-research/timesfm).
-   - Modifications: fixed `forecast_csv.py` CLI flag documentation and deferred optional
-     imports for stdlib `--help`, fixed broken example image link, stripped personal
-     vault paths and attribution footers.
-
 ================================================================================
 Apache License 2.0 — Floom `autonomous-research`
 ================================================================================

@@ -26,17 +26,15 @@ These are candidate routes, not a required sequence. Choose a method when its sp
 - For version-invariant web architecture (live-docs-first framework lookup plus timeless web security, payment integrity, and client/server boundary invariants), use [`web:web`](../../../../web/skills/web/SKILL.md).
 - For creative direction briefs, brand strategy, narrative world-building, and image/sound production specs use [`studio:director`](../../../../studio/skills/director/SKILL.md); for HTML motion graphics and MP4 video rendering use [`studio:openfilm`](../../../../studio/skills/openfilm/SKILL.md).
 
-## Scientific Research & Simulation Pipeline (`research`, `science-sim`)
+## Scientific Research Pipeline (`research`)
 
-Lifecycle order: `paper-lookup` → `literature-review` → `quant` → `science-sim` → `publish` → `peer-review`.
+Lifecycle order: `paper-lookup` → `literature-review` → `quant` → `publish` → `peer-review`.
 
 - For searching scholarly APIs (arXiv, OpenAlex, PubMed, Crossref) for papers, DOIs, and reproducible citations, use [`research:paper-lookup`](../../../../research/skills/paper-lookup/SKILL.md).
 - For structured peer review of scientific manuscripts, empirical methodology, validity, and causal/bias scrutiny, use [`research:peer-review`](../../../../research/skills/peer-review/SKILL.md).
 - For systematic literature synthesis and BibTeX/DOI citation management, use [`research:literature-review`](../../../../research/skills/literature-review/SKILL.md).
 - For experimental design, statistical power, classical/Bayesian test selection, GUM uncertainty & unit propagation, and redacted local tabular EDA, use [`research:quant`](../../../../research/skills/quant/SKILL.md).
 - For publication-grade scientific figures (journal palettes/presets) and venue-specific LaTeX formatting (Nature, IEEE, ACM, NeurIPS, ICML), use [`research:publish`](../../../../research/skills/publish/SKILL.md).
-- For zero-shot univariate/multivariate time-series forecasting with Google TimesFM, use [`research:timesfm`](../../../../research/skills/timesfm/SKILL.md).
-- Numerical simulation solvers (deferred; scheduled for Plan A2 consolidation): [`science-sim:cantera`](../../../../science-sim/skills/cantera/SKILL.md) (chemical kinetics), [`science-sim:fluidsim`](../../../../science-sim/skills/fluidsim/SKILL.md) (CFD), [`science-sim:networkx`](../../../../science-sim/skills/networkx/SKILL.md) (graph topology), [`science-sim:pennylane`](../../../../science-sim/skills/pennylane/SKILL.md) (differentiable quantum), [`science-sim:pybamm`](../../../../science-sim/skills/pybamm/SKILL.md) (battery electrochemistry), [`science-sim:qiskit`](../../../../science-sim/skills/qiskit/SKILL.md) (quantum circuits), [`science-sim:simpy`](../../../../science-sim/skills/simpy/SKILL.md) (discrete-event queues), and [`science-sim:what-if-oracle`](../../../../science-sim/skills/what-if-oracle/SKILL.md) (counterfactual scenario forks).
 
 ## Obsidian Vault Hubs (`vault`)
 

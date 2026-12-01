@@ -1,6 +1,6 @@
 {
   "name": "research",
-  "description": "Six workflow-staged scientific research hubs: scholarly API discovery (paper-lookup), structured peer review and bias/validity grading (peer-review), systematic reviews and BibTeX/DOI citation management (literature-review), quantitative design/power/EDA/statistics/GUM-metrology (quant), publication figures and venue LaTeX templates (publish), and zero-shot time series forecasting (timesfm).",
+  "description": "Five workflow-staged scientific research hubs: scholarly API discovery (paper-lookup), structured peer review and bias/validity grading (peer-review), systematic reviews and BibTeX/DOI citation management (literature-review), quantitative design/power/EDA/statistics/GUM-metrology (quant), and publication figures and venue LaTeX guidelines (publish).",
   "version": "1.0.0",
   "author": {
     "name": "Berk",

@@ -29,12 +29,7 @@
     {
       "name": "research",
       "source": "./plugins/research",
-      "description": "Workflow-staged scientific research hubs: paper lookup, peer review, literature & citation synthesis, quantitative rigor (design/power/stats/units/EDA), publication venues & figures, and TimesFM forecasting"
-    },
-    {
-      "name": "science-sim",
-      "source": "./plugins/science-sim",
-      "description": "Complex network topology, discrete-event simulation, PDE integration, chemical kinetics, and quantum circuits"
+      "description": "Workflow-staged scientific research hubs: paper lookup, peer review, literature & citation synthesis, quantitative rigor (design/power/stats/units/EDA), and publication venues & figures"
     },
     {
       "name": "design",
