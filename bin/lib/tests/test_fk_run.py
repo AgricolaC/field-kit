@@ -79,6 +79,16 @@ class TestFkRun(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("not found", proc.stderr)
 
+    def test_path_mode_prints_resolved_dir_or_asset(self) -> None:
+        proc = subprocess.run(
+            [str(FK_RUN_PATH), "--path", "demo", "skills/hello/scripts"],
+            env={**os.environ, "FIELD_KIT_ROOT": str(self.root), "CLAUDE_PLUGIN_ROOT": ""},
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.strip(), str(Path(os.path.realpath(self.script.parent))))
+
     def test_executes_python_script_preserving_cwd_and_args(self) -> None:
         work = self.root / "user_project"
         work.mkdir()

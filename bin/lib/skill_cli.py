@@ -1152,27 +1152,40 @@ def skill_markdown_files(skill_dir: Path) -> list[Path]:
 
 
 def portability_finding(cmd: Command, py_path: Path | None, plugin_dir: Path | None) -> Finding | None:
-    """A resolved script called by a relative path runs only from one directory.
+    """Enforce cross-harness fk-run invocation in skill Markdown (ADR-0038).
 
-    Commands must run from the user's project, so outputs land there and not in the
-    installed plugin. Scripts are called as ${CLAUDE_PLUGIN_ROOT}/<path in plugin>.
-    The vault runtime projection (.understory/scripts) runs inside the vault and is exempt.
+    Relative script paths and raw ${CLAUDE_PLUGIN_ROOT} shell invocations fail
+    outside Claude Code or outside the plugin directory. Scripts must be called
+    via `fk-run <plugin> <path in plugin>`. Vault runtime projections
+    (.understory/scripts) run inside the vault and are exempt.
     """
     rel = cmd.script_rel
     if cmd.launcher == "fk-run":
         return None
-    if py_path is None or plugin_dir is None or "$" in rel or rel.startswith(".understory/"):
+    if py_path is None or plugin_dir is None or rel.startswith(".understory/"):
+        return None
+    cpr_match = CLAUDE_PLUGIN_ROOT_RE.match(rel)
+    if "$" in rel and not cpr_match:
         return None
     try:
         inside = py_path.resolve().relative_to(plugin_dir.resolve()).as_posix()
     except ValueError:
         return None
+    plugin_name = plugin_dir.resolve().name
+    if cpr_match:
+        return Finding(
+            cmd.file,
+            cmd.line,
+            rel,
+            "error",
+            f'Claude-only ${{CLAUDE_PLUGIN_ROOT}} path; call via "fk-run {plugin_name} {inside}"',
+        )
     return Finding(
         cmd.file,
         cmd.line,
         rel,
         "error",
-        f'relative script path; run from the project directory and call "${{CLAUDE_PLUGIN_ROOT}}/{inside}"',
+        f'relative script path; run from the project directory and call "fk-run {plugin_name} {inside}"',
     )
 
 

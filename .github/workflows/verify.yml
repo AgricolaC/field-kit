@@ -27,6 +27,8 @@ jobs:
         run: bin/check-routable
       - name: every text-derived skill declares complete provenance
         run: bin/check-provenance
+      - name: skill CLI commands match script ASTs and use portable fk-run
+        run: bin/check-skill-cli
       - name: the core library suite passes
         run: bin/check-core
       - name: the model-trials scoring seam suite passes

@@ -26,7 +26,7 @@ Editing a file here immediately affects later sessions in every harness. Verify 
 - Manifest and rule integrity: `bin/check-manifests` and `bin/check-agent-rules`.
 - Core suite: `bin/check-core`.
 - Prose in changed Markdown: `bin/check-prose`.
-- Skill commands match their scripts and call them by `${CLAUDE_PLUGIN_ROOT}`: `bin/check-skill-cli`.
+- Skill commands match their scripts and invoke them via `fk-run` (ADR-0038): `bin/check-skill-cli`.
 - `NOTICE` covers every upstream named in `plugins/`: `bin/check-notice`.
 - Run the smallest proof that the change works, for what you touched.
 
