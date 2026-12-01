@@ -102,6 +102,17 @@ class GlobalInstallTest(unittest.TestCase):
         report = gi.install(self.root, self.home)
         self.assertTrue(any("global.md" in p and "source" in p for p in report.problems))
 
+    def test_install_links_fk_run_into_local_bin(self):
+        fk_run = self.root / "bin" / "fk-run"
+        fk_run.parent.mkdir(parents=True, exist_ok=True)
+        fk_run.write_text("#!/usr/bin/env python3\n")
+        report = gi.install(self.root, self.home)
+        self.assertEqual(report.problems, [])
+        linked = self.home / ".local" / "bin" / "fk-run"
+        self.assertTrue(linked.is_symlink())
+        self.assertEqual(os.readlink(linked), str(fk_run))
+        self.assertEqual(gi.check(self.root, self.home).problems, [])
+
     def test_codex_idle_days(self):
         self.assertIsNone(gi.codex_idle_days(self.home))
         session = self.home / ".codex" / "sessions" / "2026" / "rollout.jsonl"

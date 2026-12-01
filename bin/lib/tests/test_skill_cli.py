@@ -392,6 +392,28 @@ class TestCheckFixtures(unittest.TestCase):
         self.assertTrue(any("--bogus" in f.message for f in errors), errors)
         self.assertTrue(any("--target" in f.message for f in errors), errors)
 
+    def test_fk_run_commands_resolve_and_check_args(self) -> None:
+        other_script = (
+            "import argparse\n"
+            "p = argparse.ArgumentParser()\n"
+            "p.add_argument('--target', required=True)\n"
+        )
+        _write_skill(self.tmp, "other", "# Other\n", {"x.py": other_script}, plugin="demo")
+        skill = _write_skill(
+            self.tmp,
+            "caller",
+            "Good: `fk-run demo skills/other/scripts/x.py --target a`.\n"
+            "Bad flag: `fk-run demo skills/other/scripts/x.py --bogus a`.\n"
+            "Missing script: `fk-run demo skills/other/scripts/nope.py --target a`.\n",
+            plugin="demo",
+        )
+        findings = check_skill(skill, require_plugin_root=True)
+        errors = [f for f in findings if f.kind == "error"]
+        self.assertEqual(len(errors), 3, findings)
+        self.assertTrue(any("--bogus" in f.message for f in errors), errors)
+        self.assertTrue(any("--target" in f.message for f in errors), errors)
+        self.assertTrue(any("nope.py" in f.message for f in errors), errors)
+
     def test_relative_script_paths_must_use_plugin_root(self) -> None:
         other_script = (
             "import argparse\n"

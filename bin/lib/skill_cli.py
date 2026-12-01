@@ -9,6 +9,7 @@ import shlex
 
 
 PYTHON_TOKEN_RE = re.compile(r"^(?:.*/)?python3?$")
+FK_RUN_TOKEN_RE = re.compile(r"^(?:.*/)?fk-run$")
 SCRIPT_TOKEN_RE = re.compile(r"^(?:.+/)?scripts/.+\.py$")
 FENCE_OPEN_RE = re.compile(r"^\s*(```+|~~~+)(.*)$")
 CODE_SPAN_RE = re.compile(r"(`+)([^`\n]+?)\1")
@@ -44,6 +45,8 @@ class Command:
     script_rel: str
     argv: list[str]
     tokenize_error: str | None = None
+    launcher: str = "python"
+    plugin: str | None = None
 
 
 @dataclass(frozen=True)
@@ -156,6 +159,20 @@ def _extract_unparsed_commands(
     commands: list[Command] = []
     i = 0
     while i < len(cleaned) - 1:
+        if FK_RUN_TOKEN_RE.match(cleaned[i]) and i + 2 < len(cleaned) and SCRIPT_TOKEN_RE.match(cleaned[i + 2]):
+            commands.append(
+                Command(
+                    file=md_path,
+                    line=line_no,
+                    script_rel=cleaned[i + 2],
+                    argv=[],
+                    tokenize_error="could not tokenize",
+                    launcher="fk-run",
+                    plugin=cleaned[i + 1],
+                )
+            )
+            i += 3
+            continue
         if PYTHON_TOKEN_RE.match(cleaned[i]):
             script_idx = _consume_python_flags(cleaned, i)
             if script_idx is not None and script_idx < len(cleaned) and SCRIPT_TOKEN_RE.match(cleaned[script_idx]):
@@ -182,7 +199,7 @@ def _extract_commands_from_snippet(
         return []
     if stripped.startswith("$ "):
         stripped = stripped[2:].lstrip()
-    if "scripts/" not in stripped or "python" not in stripped:
+    if "scripts/" not in stripped or ("python" not in stripped and "fk-run" not in stripped):
         return []
 
     try:
@@ -193,12 +210,32 @@ def _extract_commands_from_snippet(
     commands: list[Command] = []
     i = 0
     while i < len(tokens) - 1:
+        if FK_RUN_TOKEN_RE.match(tokens[i]) and i + 2 < len(tokens) and SCRIPT_TOKEN_RE.match(tokens[i + 2]):
+            plugin_tok = tokens[i + 1]
+            script_rel = tokens[i + 2]
+            j = i + 3
+            argv: list[str] = []
+            while j < len(tokens) and not _is_shell_stop(tokens[j]):
+                argv.append(tokens[j])
+                j += 1
+            commands.append(
+                Command(
+                    file=md_path,
+                    line=line_no,
+                    script_rel=script_rel,
+                    argv=argv,
+                    launcher="fk-run",
+                    plugin=plugin_tok,
+                )
+            )
+            i = j + 1
+            continue
         if PYTHON_TOKEN_RE.match(tokens[i]):
             script_idx = _consume_python_flags(tokens, i)
             if script_idx is not None and script_idx < len(tokens) and SCRIPT_TOKEN_RE.match(tokens[script_idx]):
                 script_rel = tokens[script_idx]
                 j = script_idx + 1
-                argv: list[str] = []
+                argv = []
                 while j < len(tokens) and not _is_shell_stop(tokens[j]):
                     argv.append(tokens[j])
                     j += 1
@@ -633,6 +670,31 @@ def resolve_script_path(
             return candidate.is_relative_to(repo_root.resolve())
         except ValueError:
             return False
+
+    if cmd.launcher == "fk-run":
+        target_plugin_dir: Path | None = None
+        if repo_root is not None and cmd.plugin:
+            target_plugin_dir = (repo_root / "plugins" / cmd.plugin).resolve()
+        elif plugin_dir is not None and (not cmd.plugin or plugin_dir.name == cmd.plugin):
+            target_plugin_dir = plugin_dir.resolve()
+        if target_plugin_dir is None or not target_plugin_dir.is_dir():
+            return None, Finding(
+                cmd.file,
+                cmd.line,
+                cmd.script_rel,
+                "error",
+                f"fk-run plugin does not resolve: {cmd.plugin!r}",
+            )
+        candidate = (target_plugin_dir / rel).resolve()
+        if candidate.is_relative_to(target_plugin_dir) and candidate.is_file():
+            return candidate, None
+        return None, Finding(
+            cmd.file,
+            cmd.line,
+            cmd.script_rel,
+            "error",
+            f"fk-run script does not resolve in plugin '{cmd.plugin}': {rel}",
+        )
 
     cpr_match = CLAUDE_PLUGIN_ROOT_RE.match(rel)
     if cpr_match:
@@ -1097,6 +1159,8 @@ def portability_finding(cmd: Command, py_path: Path | None, plugin_dir: Path | N
     The vault runtime projection (.understory/scripts) runs inside the vault and is exempt.
     """
     rel = cmd.script_rel
+    if cmd.launcher == "fk-run":
+        return None
     if py_path is None or plugin_dir is None or "$" in rel or rel.startswith(".understory/"):
         return None
     try:

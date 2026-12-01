@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Cross-harness skill script launcher for field-kit (ADR-0038).
+
+Resolves a plugin-relative script using $CLAUDE_PLUGIN_ROOT when Claude Code
+sets it for that plugin, falling back to this clone's plugins/<plugin>/ tree so
+skill CLI invocations run identically in Claude Code, Antigravity, T3 Code,
+and plain terminals.
+
+Usage:
+  fk-run <plugin> <relpath> [args...]
+  fk-run --print-cmd <plugin> <relpath> [args...]
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+PLUGIN_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def clone_root() -> Path:
+    env_root = os.environ.get("FIELD_KIT_ROOT", "").strip()
+    if env_root:
+        return Path(os.path.realpath(os.path.expanduser(env_root)))
+    return Path(os.path.realpath(__file__)).parent.parent
+
+
+def resolve_target(plugin: str, relpath: str, *, root: Path | None = None, env: dict[str, str] | None = None) -> Path:
+    if not plugin or not PLUGIN_NAME_RE.fullmatch(plugin):
+        raise ValueError(f"Invalid plugin name: {plugin!r}")
+    if not relpath or relpath.startswith(("/", "~")) or "\x00" in relpath:
+        raise ValueError(f"Script path must be relative to plugin root: {relpath!r}")
+    if ".." in Path(relpath).parts:
+        raise ValueError(f"Script path must not traverse upward: {relpath!r}")
+
+    active_env = env if env is not None else os.environ
+    bases: list[Path] = []
+
+    cpr = active_env.get("CLAUDE_PLUGIN_ROOT", "").strip()
+    if cpr:
+        cpr_path = Path(os.path.realpath(cpr))
+        if cpr_path.is_dir():
+            bases.append(cpr_path)
+
+    repo = root if root is not None else clone_root()
+    plugin_base = Path(os.path.realpath(repo / "plugins" / plugin))
+    if plugin_base not in bases:
+        bases.append(plugin_base)
+
+    for base in bases:
+        candidate = Path(os.path.realpath(base / relpath))
+        if not candidate.is_relative_to(base):
+            raise ValueError(f"Script path escapes plugin root {base}: {relpath!r}")
+        if candidate.is_file():
+            return candidate
+
+    raise FileNotFoundError(
+        f"fk-run: script '{relpath}' not found in plugin '{plugin}' "
+        f"(checked {', '.join(str(b) for b in bases)})"
+    )
+
+
+def build_exec_argv(target: Path, script_args: list[str]) -> list[str]:
+    suffix = target.suffix.lower()
+    if suffix == ".py":
+        return [sys.executable, str(target), *script_args]
+    if suffix in (".mjs", ".js"):
+        node = shutil.which("node")
+        if not node:
+            raise FileNotFoundError("fk-run: 'node' is not on PATH")
+        return [node, str(target), *script_args]
+    if os.access(target, os.X_OK):
+        return [str(target), *script_args]
+    raise PermissionError(f"fk-run: target is not executable and has no known runner: {target}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    print_cmd = False
+    if args and args[0] in ("-h", "--help"):
+        print("Usage: fk-run [--print-cmd] <plugin> <relpath> [args...]")
+        return 0
+    if args and args[0] == "--print-cmd":
+        print_cmd = True
+        args = args[1:]
+
+    if len(args) < 2:
+        print("fk-run: expected <plugin> <relpath> [args...]", file=sys.stderr)
+        return 2
+
+    plugin, relpath, script_args = args[0], args[1], args[2:]
+    try:
+        target = resolve_target(plugin, relpath)
+        exec_argv = build_exec_argv(target, script_args)
+    except (ValueError, FileNotFoundError, PermissionError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+    if print_cmd:
+        print(" ".join(exec_argv))
+        return 0
+
+    os.execv(exec_argv[0], exec_argv)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -76,6 +76,9 @@ def plugin_dirs(home: Path) -> list[Path]:
 
 def links(root: Path, home: Path) -> list[Link]:
     specs = [Link(home / ".claude" / "CLAUDE.md", root / "rules" / "global.md")]
+    fk_run = root / "bin" / "fk-run"
+    if fk_run.is_file():
+        specs.append(Link(home / ".local" / "bin" / "fk-run", fk_run))
     source_dir = root / PLUGIN_SOURCE
     if source_dir.is_dir():
         files = [p for p in sorted(source_dir.rglob("*")) if p.is_symlink() or not p.is_dir()]
