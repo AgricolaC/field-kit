@@ -38,4 +38,4 @@ fallback() {
 command -v python3 >/dev/null 2>&1 || fallback "python3 is not on PATH" "$@"
 [ -f "$here/subagent_gate.py" ] || fallback "subagent_gate.py is missing beside ask-subagent.sh" "$@"
 
-exec python3 "$here/subagent_gate.py" "$@"
+exec python3 -S "$here/subagent_gate.py" "$@"

@@ -35,4 +35,4 @@ fallback() {
 command -v python3 >/dev/null 2>&1 || fallback "python3 is not on PATH" "$@"
 [ -f "$here/write_scope_guard.py" ] || fallback "write_scope_guard.py is missing beside guard-file-ops.sh" "$@"
 
-exec python3 "$here/write_scope_guard.py" "$@"
+exec python3 -S "$here/write_scope_guard.py" "$@"

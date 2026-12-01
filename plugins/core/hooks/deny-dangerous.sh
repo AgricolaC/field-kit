@@ -117,7 +117,27 @@ esac
 
 [ -z "$CMD" ] && deny_broken "Command guard extracted an empty command. The guard fails closed."
 
-while IFS= read -r pattern; do
+# Fast path: collect active patterns in-shell (zero forks) and test once with grep -qEf.
+# Only scan line-by-line on a match (to report the exact pattern) or regex error (fail closed).
+ACTIVE_PATTERNS=""
+while IFS= read -r pattern || [ -n "$pattern" ]; do
+  case "$pattern" in ''|\#*) continue ;; esac
+  if [ -z "$ACTIVE_PATTERNS" ]; then
+    ACTIVE_PATTERNS="$pattern"
+  else
+    ACTIVE_PATTERNS="${ACTIVE_PATTERNS}"$'\n'"${pattern}"
+  fi
+done < "$PATTERNS_FILE"
+
+if [ -n "$ACTIVE_PATTERNS" ]; then
+  printf '%s\n' "$CMD" | grep -qEf <(printf '%s\n' "$ACTIVE_PATTERNS") 2>/dev/null
+  fast_rc=$?
+  if [ "$fast_rc" -eq 1 ]; then
+    allow
+  fi
+fi
+
+while IFS= read -r pattern || [ -n "$pattern" ]; do
   case "$pattern" in ''|\#*) continue ;; esac
   printf '%s\n' "$CMD" | grep -qE -- "$pattern" 2>/dev/null
   grep_rc=$?
