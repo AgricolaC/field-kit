@@ -141,18 +141,34 @@ def cmd_route(args: argparse.Namespace) -> int:
     return 0 if passed == total and total > 0 else 1
 
 
+def _resolve_plugin_dir(raw: str) -> Path:
+    p = Path(raw.strip())
+    p = p if p.is_absolute() else (REPO_ROOT / p)
+    if (p / ".claude-plugin" / "plugin.json").is_file():
+        return p
+    for parent in p.parents:
+        if (parent / ".claude-plugin" / "plugin.json").is_file():
+            return parent
+    return p
+
+
 def _parse_arm(spec: str) -> EvalArm:
-    """Parse arm spec: name:model[:skill_path1,skill_path2]."""
+    """Parse arm spec: NAME:MODEL[:PLUGIN_DIRS][@EFFORT]."""
+    effort = "medium"
+    if "@" in spec:
+        spec, effort = spec.rsplit("@", 1)
+        effort = effort.strip() or "medium"
     parts = spec.split(":")
     if len(parts) < 2:
-        raise ValueError(f"Arm spec must be NAME:MODEL[:SKILL_PATHS], got {spec!r}")
+        raise ValueError(f"Arm spec must be NAME:MODEL[:PLUGIN_DIRS][@EFFORT], got {spec!r}")
     name, model = parts[0].strip(), parts[1].strip()
-    skills: list[Path] = []
+    plugin_dirs: list[Path] = []
     if len(parts) >= 3 and parts[2].strip():
         for raw in parts[2].split(","):
-            p = Path(raw.strip())
-            skills.append(p if p.is_absolute() else (REPO_ROOT / p))
-    return EvalArm(name=name, model=model, skill_paths=tuple(skills))
+            resolved = _resolve_plugin_dir(raw)
+            if resolved not in plugin_dirs:
+                plugin_dirs.append(resolved)
+    return EvalArm(name=name, model=model, effort=effort, plugin_dirs=tuple(plugin_dirs))
 
 
 def cmd_ablation(args: argparse.Namespace) -> int:
@@ -169,6 +185,7 @@ def cmd_ablation(args: argparse.Namespace) -> int:
         cache=cache,
         use_box=args.use_box,
         dry_run=args.dry_run,
+        auth_mode=args.auth_mode,
     )
     summaries = [summarize_arm(arm.name, runs_by_arm[arm.name], k=args.k) for arm in arms]
     print(format_matrix(summaries, k=args.k))
@@ -195,9 +212,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_abl = sub.add_parser("ablation", help="Tier 3: multi-arm Harbor outcome ablation")
     p_abl.add_argument("--tasks", default=str(REPO_ROOT / "evals" / "tasks"))
-    p_abl.add_argument("--arm", action="append", required=True, help="NAME:MODEL[:SKILL_PATH,...] (first arm = control)")
+    p_abl.add_argument("--arm", action="append", required=True, help="NAME:MODEL[:PLUGIN_DIR,...][@EFFORT] (first arm = control)")
     p_abl.add_argument("--epochs", type=int, default=3)
     p_abl.add_argument("--k", type=int, default=1)
+    p_abl.add_argument("--auth-mode", choices=("auto", "bare", "oauth"), default="auto", help="Claude CLI isolation mode")
     p_abl.add_argument("--use-box", action="store_true", help="Run verifier inside Tier B fk-box microVM")
     p_abl.add_argument("--no-cache", action="store_true")
     p_abl.add_argument("--dry-run", action="store_true")

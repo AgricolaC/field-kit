@@ -20,7 +20,15 @@ from evals.engine.harbor_task import (
     stage_workspace,
     verify_workspace,
 )
-from evals.engine.runner import check_context_budget, format_matrix, parse_stream_json_tokens
+from evals.engine.runner import (
+    EvalArm,
+    build_claude_cmd,
+    check_context_budget,
+    format_matrix,
+    parse_stream_json_tokens,
+    run_ablation,
+    verify_init_isolation,
+)
 from evals.engine.stats import SampleRun, clustered_stderr, compare_arms, pass_at, pass_k, summarize_arm
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -244,6 +252,62 @@ class TestRunnerAndBox(unittest.TestCase):
                 os.environ.pop("FK_BOX_IMAGE", None)
             else:
                 os.environ["FK_BOX_IMAGE"] = old
+
+    def test_build_claude_cmd_dual_auth_and_plugin_dir(self):
+        # API key present -> --bare; vanilla adds --disable-slash-commands
+        cmd_bare = build_claude_cmd("do x", model="haiku", effort="low", env={"ANTHROPIC_API_KEY": "sk-test"})
+        self.assertIn("--bare", cmd_bare)
+        self.assertIn("--disable-slash-commands", cmd_bare)
+        self.assertIn("--effort", cmd_bare)
+        self.assertNotIn("--plugin-dir", cmd_bare)
+
+        # No API key -> OAuth isolation flags + real --plugin-dir for plugin arm
+        plugin = REPO_ROOT / "plugins" / "research"
+        cmd_oauth = build_claude_cmd("do x", model="haiku", plugin_dirs=[plugin], env={})
+        self.assertNotIn("--bare", cmd_oauth)
+        self.assertIn("--setting-sources", cmd_oauth)
+        self.assertIn("--strict-mcp-config", cmd_oauth)
+        self.assertIn("--plugin-dir", cmd_oauth)
+        self.assertIn(str(plugin), cmd_oauth)
+        self.assertNotIn("--disable-slash-commands", cmd_oauth)
+
+    def test_verify_init_isolation_fail_closed(self):
+        # Missing init event fails closed
+        self.assertTrue(verify_init_isolation('{"type":"result","result":"ok"}\n', is_vanilla=True))
+
+        # Clean vanilla init passes
+        clean_init = '{"type":"system","subtype":"init","plugins":[],"skills":[],"slash_commands":[]}\n'
+        self.assertEqual(verify_init_isolation(clean_init, is_vanilla=True), [])
+
+        # Leaked plugin fails vanilla
+        leaked = '{"type":"system","subtype":"init","plugins":[{"name":"research"}],"skills":["research:paper-lookup"]}\n'
+        v = verify_init_isolation(leaked, is_vanilla=True)
+        self.assertTrue(any("leaked plugins" in m for m in v), v)
+        self.assertTrue(any("leaked skills" in m for m in v), v)
+
+        # Plugin arm passes when expected plugin is loaded and fails when absent
+        self.assertEqual(verify_init_isolation(leaked, is_vanilla=False, expected_plugins=["research"]), [])
+        v_miss = verify_init_isolation(clean_init, is_vanilla=False, expected_plugins=["research"])
+        self.assertTrue(any("missing expected plugin" in m for m in v_miss), v_miss)
+
+    def test_run_ablation_never_caches_isolation_violation(self):
+        from unittest.mock import patch
+
+        task = load_task(REPO_ROOT / "evals" / "tasks" / "citation-audit-smoke")
+        arm = EvalArm(name="vanilla", model="haiku")
+        leaked_stdout = '{"type":"system","subtype":"init","plugins":[{"name":"core"}]}\n{"type":"result","result":"ok"}\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = EvalCache(Path(tmp) / "cache.sqlite")
+            with patch("evals.engine.runner.run_claude_cli", return_value=(0, leaked_stdout, "", 100, 1.0)):
+                runs = run_ablation([task], [arm], epochs=1, cache=cache)
+            self.assertEqual(len(runs["vanilla"]), 1)
+            self.assertIn("isolation violation", runs["vanilla"][0].error or "")
+            # Confirm cache remained empty (no contaminated score cached)
+            ckey = make_cache_key(
+                "tier3-ablation-v2", arm="vanilla", model="haiku", effort="medium",
+                task_digest=hash_paths([task.task_dir]), skill_digest="vanilla", repeat_index=0,
+            )
+            self.assertIsNone(cache.get(ckey))
 
 
 if __name__ == "__main__":

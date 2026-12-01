@@ -1,13 +1,15 @@
-"""Holistic 3-tier evaluation runner for field-kit (ADR-0036).
+"""Holistic 3-tier evaluation runner for field-kit (ADR-0036, ADR-0039).
 
 Tier 1: Zero-token context-budget ratchet over auto-invocable skill metadata.
 Tier 2: Cached, first-turn-aborted routing probe over evals/routing/.
-Tier 3: Multi-arm Harbor outcome ablations via real harness CLIs + fk-box verifier.
+Tier 3: Multi-arm Harbor outcome ablations via real `--plugin-dir` loading,
+        dual-auth isolation, and fail-closed `stream-json` init verification.
 """
 from __future__ import annotations
 
 import json
 import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -18,7 +20,7 @@ from typing import Mapping, Sequence
 
 from .cache import EvalCache, hash_paths, make_cache_key
 from .harbor_task import HarborTask, stage_workspace, verify_workspace
-from .stats import ArmSummary, SampleRun, compare_arms, summarize_arm
+from .stats import ArmSummary, SampleRun, compare_arms
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CORE_LIB = REPO_ROOT / "plugins" / "core" / "scripts" / "lib"
@@ -27,7 +29,6 @@ if str(CORE_LIB) not in sys.path:
 
 
 def _estimate_tokens(text: str) -> int:
-    """Deterministic char/4 token approximation for zero-dependency budget ratcheting."""
     return max(1, (len(text.encode("utf-8")) + 3) // 4) if text else 0
 
 
@@ -38,20 +39,17 @@ def measure_context_budget(root: Path = REPO_ROOT) -> dict:
     mp = Marketplace.discover(root)
     global_rules = root / "rules" / "global.md"
     rules_text = global_rules.read_text(encoding="utf-8") if global_rules.is_file() else ""
-
     skills_data: dict[str, dict[str, int]] = {}
     total_skill_tokens = 0
     for skill in sorted(mp.skills(), key=lambda s: f"{s.plugin}:{s.name}"):
         if skill.deferred:
             continue
-        meta_line = f"{skill.plugin}:{skill.name}: {skill.description}"
-        toks = _estimate_tokens(meta_line)
+        toks = _estimate_tokens(f"{skill.plugin}:{skill.name}: {skill.description}")
         skills_data[f"{skill.plugin}:{skill.name}"] = {
             "meta_tokens": toks,
             "body_lines": len(skill.path.read_text(encoding="utf-8", errors="replace").splitlines()),
         }
         total_skill_tokens += toks
-
     rules_tokens = _estimate_tokens(rules_text)
     return {
         "schema": "field-kit.context-budget/1",
@@ -64,7 +62,6 @@ def measure_context_budget(root: Path = REPO_ROOT) -> dict:
 
 
 def check_context_budget(root: Path = REPO_ROOT, baseline_path: Path | None = None) -> tuple[bool, dict, list[str]]:
-    """Fail if always-on token tax exceeds the committed ratchet baseline."""
     bpath = baseline_path or (root / "evals" / "context-budget.json")
     current = measure_context_budget(root)
     if not bpath.is_file():
@@ -72,8 +69,7 @@ def check_context_budget(root: Path = REPO_ROOT, baseline_path: Path | None = No
     baseline = json.loads(bpath.read_text(encoding="utf-8"))
     violations: list[str] = []
     for key in ("global_rules_tokens", "auto_invocable_meta_tokens", "total_always_on_tokens"):
-        cur_val = int(current[key])
-        base_val = int(baseline.get(key, 0))
+        cur_val, base_val = int(current[key]), int(baseline.get(key, 0))
         if cur_val > base_val:
             violations.append(
                 f"{key} grew from {base_val} to {cur_val} (+{cur_val - base_val} tokens); "
@@ -87,16 +83,17 @@ class EvalArm:
     name: str
     model: str
     effort: str = "medium"
-    skill_paths: tuple[Path, ...] = ()
+    plugin_dirs: tuple[Path, ...] = ()
+
+    @property
+    def is_vanilla(self) -> bool:
+        return len(self.plugin_dirs) == 0
 
     def skill_digest(self) -> str:
-        if not self.skill_paths:
-            return "vanilla"
-        return hash_paths(self.skill_paths)
+        return "vanilla" if self.is_vanilla else hash_paths(self.plugin_dirs)
 
 
 def parse_stream_json_tokens(raw_stdout: str) -> tuple[int, str]:
-    """Extract total token usage and final assistant text from Claude stream-json output."""
     tokens = 0
     final_text = ""
     for line in raw_stdout.splitlines():
@@ -116,24 +113,87 @@ def parse_stream_json_tokens(raw_stdout: str) -> tuple[int, str]:
                 + int(usage.get("cache_read_input_tokens", 0))
                 + int(usage.get("cache_creation_input_tokens", 0)),
             )
-        if event.get("type") == "result":
-            res_text = event.get("result")
-            if isinstance(res_text, str):
-                final_text = res_text
+        if event.get("type") == "result" and isinstance(event.get("result"), str):
+            final_text = event["result"]
     return tokens, final_text
 
 
-def _build_arm_prompt(task: HarborTask, arm: EvalArm) -> str:
-    if not arm.skill_paths:
-        return task.instruction
-    skill_blocks: list[str] = []
-    for sp in arm.skill_paths:
-        p = sp / "SKILL.md" if sp.is_dir() else sp
-        if p.is_file():
-            skill_blocks.append(f"### Skill: {p.parent.name}\n\n{p.read_text(encoding='utf-8')}")
-    if not skill_blocks:
-        return task.instruction
-    return "\n\n".join(skill_blocks) + "\n\n---\n\n## Task\n\n" + task.instruction
+def verify_init_isolation(
+    raw_stdout: str,
+    *,
+    is_vanilla: bool,
+    expected_plugins: Sequence[str] = (),
+) -> list[str]:
+    """Fail-closed check on Claude stream-json system/init event for control-arm purity."""
+    init_event: dict | None = None
+    for line in raw_stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if ev.get("type") == "system" and ev.get("subtype") == "init":
+            init_event = ev
+            break
+    if init_event is None:
+        return ["missing stream-json system/init event (cannot verify isolation)"]
+
+    loaded_plugins: list[str] = []
+    for p in init_event.get("plugins") or ():
+        if isinstance(p, dict):
+            loaded_plugins.append(str(p.get("name") or p.get("path") or ""))
+        elif isinstance(p, str):
+            loaded_plugins.append(p)
+    loaded_skills = [str(s) for s in (init_event.get("skills") or ())]
+    loaded_cmds = [str(c) for c in (init_event.get("slash_commands") or ())]
+
+    violations: list[str] = []
+    if is_vanilla:
+        if loaded_plugins:
+            violations.append(f"vanilla control arm leaked plugins: {loaded_plugins}")
+        fk_skills = [s for s in (*loaded_skills, *loaded_cmds) if ":" in s or "field-kit" in s.lower()]
+        if fk_skills:
+            violations.append(f"vanilla control arm leaked skills/commands: {fk_skills}")
+        return violations
+
+    expected = {name.lower() for name in expected_plugins if name}
+    if expected:
+        seen = {p.lower() for p in loaded_plugins} | {s.split(":", 1)[0].lower() for s in (*loaded_skills, *loaded_cmds) if ":" in s}
+        missing = sorted(expected - seen)
+        if missing:
+            violations.append(f"plugin arm missing expected plugin(s) in init event: {missing}")
+    return violations
+
+
+def build_claude_cmd(
+    prompt: str,
+    *,
+    model: str,
+    effort: str | None = None,
+    plugin_dirs: Sequence[Path] = (),
+    max_turns: int | None = None,
+    auth_mode: str = "auto",
+    env: Mapping[str, str] | None = None,
+) -> list[str]:
+    active_env = env if env is not None else os.environ
+    use_bare = (auth_mode == "bare") or (auth_mode == "auto" and bool(active_env.get("ANTHROPIC_API_KEY", "").strip()))
+    cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--model", model]
+    if effort:
+        cmd.extend(["--effort", effort])
+    if use_bare:
+        cmd.append("--bare")
+    else:
+        cmd.extend(["--setting-sources", "", "--strict-mcp-config", "--settings", "{}"])
+    if plugin_dirs:
+        for pdir in plugin_dirs:
+            cmd.extend(["--plugin-dir", str(pdir)])
+    else:
+        cmd.append("--disable-slash-commands")
+    if max_turns is not None:
+        cmd.extend(["--max-turns", str(max_turns)])
+    return cmd
 
 
 def run_claude_cli(
@@ -141,21 +201,23 @@ def run_claude_cli(
     *,
     cwd: Path,
     model: str,
+    effort: str | None = None,
+    plugin_dirs: Sequence[Path] = (),
     max_turns: int | None = None,
     timeout_sec: float = 300.0,
+    auth_mode: str = "auto",
 ) -> tuple[int, str, str, int, float]:
-    cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--model", model]
-    if max_turns is not None:
-        cmd.extend(["--max-turns", str(max_turns)])
+    cmd = build_claude_cmd(
+        prompt,
+        model=model,
+        effort=effort,
+        plugin_dirs=plugin_dirs,
+        max_turns=max_turns,
+        auth_mode=auth_mode,
+    )
     t0 = time.monotonic()
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=str(cwd),
-            capture_output=True,
-            text=True,
-            timeout=timeout_sec,
-        )
+        proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout_sec)
         dur = time.monotonic() - t0
         tokens, _ = parse_stream_json_tokens(proc.stdout or "")
         return proc.returncode, proc.stdout or "", proc.stderr or "", tokens, dur
@@ -171,16 +233,18 @@ def run_ablation(
     cache: EvalCache | None = None,
     use_box: bool = False,
     dry_run: bool = False,
+    auth_mode: str = "auto",
 ) -> dict[str, list[SampleRun]]:
-    """Run multi-arm × task × epoch ablation with repeat-scoped caching."""
+    """Run multi-arm × task × epoch ablation with repeat-scoped caching and verified isolation."""
     results: dict[str, list[SampleRun]] = {arm.name: [] for arm in arms}
     for task in tasks:
         task_digest = hash_paths([task.task_dir])
         for arm in arms:
             skill_digest = arm.skill_digest()
+            expected_plugins = [p.name for p in arm.plugin_dirs]
             for epoch in range(epochs):
                 ckey = make_cache_key(
-                    "tier3-ablation",
+                    "tier3-ablation-v2",
                     arm=arm.name,
                     model=arm.model,
                     effort=arm.effort,
@@ -192,41 +256,35 @@ def run_ablation(
                 if cached is not None:
                     results[arm.name].append(
                         SampleRun(
-                            task_id=task.name,
-                            epoch=epoch,
-                            score=float(cached["score"]),
-                            tokens=int(cached.get("tokens", 0)),
-                            duration_sec=float(cached.get("duration_sec", 0.0)),
+                            task_id=task.name, epoch=epoch, score=float(cached["score"]),
+                            tokens=int(cached.get("tokens", 0)), duration_sec=float(cached.get("duration_sec", 0.0)),
                             cached=True,
                         )
                     )
                     continue
-
                 if dry_run:
-                    results[arm.name].append(
-                        SampleRun(task_id=task.name, epoch=epoch, score=0.0, error="dry-run")
-                    )
+                    results[arm.name].append(SampleRun(task_id=task.name, epoch=epoch, score=0.0, error="dry-run"))
                     continue
-
                 with tempfile.TemporaryDirectory(prefix="fk-eval-ws-") as tmp_ws:
                     ws = stage_workspace(task, Path(tmp_ws))
-                    prompt = _build_arm_prompt(task, arm)
-                    rc, _, stderr, tokens, dur = run_claude_cli(
-                        prompt,
+                    rc, stdout, stderr, tokens, dur = run_claude_cli(
+                        task.instruction,
                         cwd=ws,
                         model=arm.model,
+                        effort=arm.effort,
+                        plugin_dirs=arm.plugin_dirs,
                         timeout_sec=task.agent_timeout_sec,
+                        auth_mode=auth_mode,
                     )
                     if rc != 0:
                         results[arm.name].append(
-                            SampleRun(
-                                task_id=task.name,
-                                epoch=epoch,
-                                score=0.0,
-                                tokens=tokens,
-                                duration_sec=dur,
-                                error=f"agent exit {rc}: {stderr[:200]}",
-                            )
+                            SampleRun(task_id=task.name, epoch=epoch, score=0.0, tokens=tokens, duration_sec=dur, error=f"agent exit {rc}: {stderr[:200]}")
+                        )
+                        continue
+                    iso_violations = verify_init_isolation(stdout, is_vanilla=arm.is_vanilla, expected_plugins=expected_plugins)
+                    if iso_violations:
+                        results[arm.name].append(
+                            SampleRun(task_id=task.name, epoch=epoch, score=0.0, tokens=tokens, duration_sec=dur, error="isolation violation: " + "; ".join(iso_violations))
                         )
                         continue
                     try:
@@ -234,36 +292,16 @@ def run_ablation(
                         score = float(rewards.get("reward", next(iter(rewards.values()))))
                     except Exception as exc:
                         results[arm.name].append(
-                            SampleRun(
-                                task_id=task.name,
-                                epoch=epoch,
-                                score=0.0,
-                                tokens=tokens,
-                                duration_sec=dur,
-                                error=f"verifier error: {exc}",
-                            )
+                            SampleRun(task_id=task.name, epoch=epoch, score=0.0, tokens=tokens, duration_sec=dur, error=f"verifier error: {exc}")
                         )
                         continue
-
                     if cache:
-                        cache.set(
-                            ckey,
-                            {"score": score, "tokens": tokens, "duration_sec": dur},
-                        )
-                    results[arm.name].append(
-                        SampleRun(
-                            task_id=task.name,
-                            epoch=epoch,
-                            score=score,
-                            tokens=tokens,
-                            duration_sec=dur,
-                        )
-                    )
+                        cache.set(ckey, {"score": score, "tokens": tokens, "duration_sec": dur})
+                    results[arm.name].append(SampleRun(task_id=task.name, epoch=epoch, score=score, tokens=tokens, duration_sec=dur))
     return results
 
 
 def format_matrix(summaries: Sequence[ArmSummary], *, k: int = 1) -> str:
-    """Render a Promptfoo-style side-by-side comparison matrix with Inspect AI stats."""
     lines = [
         f"| Arm | Tasks | Runs | Mean ± SE | pass@{k} | pass^{k} | Tokens | Cache | Verdict vs. #1 |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---|",
@@ -279,7 +317,5 @@ def format_matrix(summaries: Sequence[ArmSummary], *, k: int = 1) -> str:
             cmp = compare_arms(control, s)
             d = cmp["delta_mean"]
             verdict = f"{cmp['verdict']} ({d:+.2f})" if isinstance(d, float) and not math.isnan(d) else str(cmp["verdict"])
-        lines.append(
-            f"| {s.arm} | {s.n_tasks} | {s.n_runs} | {mean_s} | {pat_s} | {pk_s} | {s.total_tokens} | {s.cache_hits} | {verdict} |"
-        )
+        lines.append(f"| {s.arm} | {s.n_tasks} | {s.n_runs} | {mean_s} | {pat_s} | {pk_s} | {s.total_tokens} | {s.cache_hits} | {verdict} |")
     return "\n".join(lines)
