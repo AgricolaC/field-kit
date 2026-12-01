@@ -5,8 +5,6 @@ description: "When starting unshaped work, choosing or changing an approach, or 
 
 # flow
 
-In Codex (frozen), read [`references/codex-tools.md`](references/codex-tools.md) first.
-
 Flow chooses the next useful action and resources for the user's current task.
 It can use field-kit skills, host capabilities, both, or direct work. Read
 [`references/harness-invariants.md`](references/harness-invariants.md) when a

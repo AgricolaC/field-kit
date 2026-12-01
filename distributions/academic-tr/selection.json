@@ -19,7 +19,7 @@
         "SKILL.md"
       ],
       "sources": [
-        "plugins/research/skills/scientific-writing/SKILL.md",
+        "plugins/research/skills/publish/SKILL.md",
         "plugins/core/skills/writing-plans/SKILL.md"
       ]
     },
@@ -47,7 +47,7 @@
         "SKILL.md"
       ],
       "sources": [
-        "plugins/research/skills/citation-management/SKILL.md"
+        "plugins/research/skills/literature-review/SKILL.md"
       ]
     },
     "critical-reading": {
@@ -56,7 +56,7 @@
         "SKILL.md"
       ],
       "sources": [
-        "plugins/research/skills/scientific-critical-thinking/SKILL.md"
+        "plugins/research/skills/peer-review/SKILL.md"
       ]
     },
     "peer-review": {
