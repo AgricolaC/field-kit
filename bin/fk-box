@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-DEFAULT_IMAGE = "python:3.12-slim"
+DEFAULT_IMAGE = os.environ.get("FK_BOX_IMAGE", "python:3.12-slim")
 
 
 def detect_runtime(requested: str = "auto") -> str:
@@ -103,7 +103,8 @@ def build_parser() -> argparse.ArgumentParser:
         description="Run a command inside an ephemeral Tier B Linux microVM with zero $HOME mount.",
     )
     parser.add_argument("--runtime", choices=("auto", "container", "docker"), default="auto")
-    parser.add_argument("--image", default=DEFAULT_IMAGE, help=f"OCI image (default: {DEFAULT_IMAGE})")
+    default_img = os.environ.get("FK_BOX_IMAGE") or DEFAULT_IMAGE
+    parser.add_argument("--image", default=default_img, help=f"OCI image (default: {default_img}; env: FK_BOX_IMAGE)")
     parser.add_argument("--workspace", default=".", help="Host workspace directory mounted at /workspace")
     parser.add_argument("--workdir", default="/workspace", help="Working directory inside the VM")
     parser.add_argument("--read-only", action="store_true", help="Mount /workspace read-only")

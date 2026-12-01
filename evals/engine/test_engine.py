@@ -5,6 +5,7 @@ import importlib.machinery
 import importlib.util
 import json
 import math
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -230,6 +231,19 @@ class TestRunnerAndBox(unittest.TestCase):
             self.assertIn("target=/workspace", joined)
             self.assertIn("target=/tests,readonly", joined)
             self.assertNotIn("docker.sock", joined)
+
+    def test_fk_box_env_image_override(self):
+        fk_box = _load_fk_box()
+        old = os.environ.get("FK_BOX_IMAGE")
+        os.environ["FK_BOX_IMAGE"] = "fk-box:custom"
+        try:
+            args = fk_box.build_parser().parse_args(["--print-cmd", "--", "true"])
+            self.assertEqual(args.image, "fk-box:custom")
+        finally:
+            if old is None:
+                os.environ.pop("FK_BOX_IMAGE", None)
+            else:
+                os.environ["FK_BOX_IMAGE"] = old
 
 
 if __name__ == "__main__":
