@@ -39,25 +39,6 @@ jobs:
         run: bin/fk-eval task-lint
       - name: every instruction file resolves and every CLAUDE.md imports its AGENTS.md
         run: bin/check-agent-rules --repo-only
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: cache pip and fastembed model
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/pip
-            ${{ runner.temp }}/fastembed_cache
-          key: ${{ runner.os }}-vault-py312-${{ hashFiles('.github/workflows/verify.yml', 'plugins/vault/pyproject.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-vault-py312-
-      - name: install vault test dependencies
-        run: python -m pip install --upgrade pip && python -m pip install pyyaml numpy networkx fastembed pygments sympy pytest
-      - name: the vault test suite passes
-        env:
-          FASTEMBED_CACHE_PATH: ${{ runner.temp }}/fastembed_cache
-          TZ: Europe/Berlin
-        run: bin/check-vault
   stamp:
     runs-on: ubuntu-latest
     steps:

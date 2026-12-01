@@ -20,7 +20,7 @@ Extract facts from provided material *before asking any questions*. Facts are th
 
 - If raw PDFs are provided, run the zero-token parser:
   ```bash
-  python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" ingest "<path>" -o "<pursuit_dir>/staging"
+  understory ingest "<path>" -o "<pursuit_dir>/staging"
   ```
 - Scan for: CFU, dates, exam duration, question counts, penalties, required environments.
 

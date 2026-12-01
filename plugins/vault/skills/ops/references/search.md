@@ -18,13 +18,13 @@ Always pass `--vault "<vault_path>"` explicitly so search never depends on your 
 
 ```bash
 # Standard semantic search
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<query>" --vault "<vault_path>" --top-k 5 --json
+understory search "<query>" --vault "<vault_path>" --top-k 5 --json
 
 # Skip auto-indexing if the index is already current
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<query>" --vault "<vault_path>" --no-auto-index --json
+understory search "<query>" --vault "<vault_path>" --no-auto-index --json
 
 # Expand 1-hop or multi-hop wikilink graph neighborhood
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<query>" --vault "<vault_path>" --expand-graph --graph-depth 2 --json
+understory search "<query>" --vault "<vault_path>" --expand-graph --graph-depth 2 --json
 ```
 
 When `--expand-graph` is enabled, hits include `incoming` backlinks and `outgoing` wikilinks for multi-hop context.

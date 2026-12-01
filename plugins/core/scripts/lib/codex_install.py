@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import stat
 import sys
 import tempfile
@@ -235,14 +236,22 @@ def _validate_previous_registry(previous: dict[str, Any]) -> dict[str, str]:
 
 def _mcp_section(root: Path) -> str:
     server = root / "plugins/vault/scripts/mcp_server.py"
-    if not server.is_file():
-        raise InstallError("Vault MCP server source is missing; no changes made.")
-    return (
-        "[mcp_servers.field-kit-vault]\n"
-        f"command = {json.dumps(sys.executable)}\n"
-        f"args = [{json.dumps(str(server.resolve()))}]\n"
-        f"cwd = {json.dumps(str(root.resolve()))}\n"
-    )
+    if server.is_file():
+        return (
+            "[mcp_servers.field-kit-vault]\n"
+            f"command = {json.dumps(sys.executable)}\n"
+            f"args = [{json.dumps(str(server.resolve()))}]\n"
+            f"cwd = {json.dumps(str(root.resolve()))}\n"
+        )
+    understory_mcp = shutil.which("understory-mcp")
+    if understory_mcp:
+        return (
+            "[mcp_servers.field-kit-vault]\n"
+            f"command = {json.dumps(understory_mcp)}\n"
+            "args = []\n"
+            f"cwd = {json.dumps(str(root.resolve()))}\n"
+        )
+    raise InstallError("Vault MCP server ('understory-mcp') is missing; no changes made.")
 
 
 def _toml_table(text: str, table_path: tuple[str, str]) -> dict[str, Any] | None:

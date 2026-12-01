@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Unified, deterministic ingestion hub for turning raw sources (PDFs, Markdown, transcripts, webclips, recorded meetings, and attachment folders) into citable Obsidian vault notes with block-level provenance.
 
-All CLI commands use `${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py` (pass `--vault "<vault_path>"` whenever running outside the vault root) and `${CLAUDE_PLUGIN_ROOT}/skills/ingest/scripts/fetch_transcript.py`. For semantic lookup of existing vault concepts, prefer the `vault_search` and `vault_get_concept` MCP tools (or `vault_cli.py search`).
+All CLI commands use ``understory`` (pass `--vault "<vault_path>"` whenever running outside the vault root) and `${CLAUDE_PLUGIN_ROOT}/skills/ingest/scripts/fetch_transcript.py`. For semantic lookup of existing vault concepts, prefer the `vault_search` and `vault_get_concept` MCP tools (or `vault_cli.py search`).
 
 ## Dispatch Table
 
@@ -37,14 +37,14 @@ All CLI commands use `${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py` (pass `--vault
 ### 1. Stage Source
 Extract text, structure, and visual pages locally with zero API spend:
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" ingest "<path_to_source>" --vault "<vault_path>" --json
+understory ingest "<path_to_source>" --vault "<vault_path>" --json
 ```
 Writes `00_Inbox/staging/<stem>.staged.md` (or `-o <output_dir>`) with standard frontmatter and indexes chunks into `.understory/vectors.sqlite`. For video/audio/podcasts, extract first via [`references/media-transcript.md`](references/media-transcript.md).
 
 ### 2. Triage & Confirmation
 Read the staged note:
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" note read "00_Inbox/staging/<stem>.staged.md" --vault "<vault_path>" --json
+understory note read "00_Inbox/staging/<stem>.staged.md" --vault "<vault_path>" --json
 ```
 Check existing related notes via `vault_search` (MCP) or `vault_cli.py search "<topic>" --vault "<vault_path>" --json`. Present a concise summary with candidate topics and **halt for operator confirmation** before authoring derived notes.
 
@@ -57,7 +57,7 @@ Confirm the derivation target:
 ### 4. Author Derived Notes (Two-Pass Extraction)
 Create derived notes via `vault_cli.py note create`:
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" note create "<vault_path>/Concept.md" \
+understory note create "<vault_path>/Concept.md" \
   --title "Concept Title" \
   --tags "concept,research" \
   --body "Core mechanism synthesis..." \
@@ -73,9 +73,9 @@ When extracting knowledge-graph notes from dense sources:
 ### 5. Close Graph Loop
 Mark the staged mirror as processed and update `related:` links:
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" note set "00_Inbox/staging/<stem>.staged.md" \
+understory note set "00_Inbox/staging/<stem>.staged.md" \
   --key "status" --val "processed" --vault "<vault_path>" --json
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" index --vault "<vault_path>" --json
+understory index --vault "<vault_path>" --json
 ```
 
 ---

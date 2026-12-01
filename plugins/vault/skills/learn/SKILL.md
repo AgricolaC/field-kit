@@ -9,7 +9,7 @@ For a Turkish portable vault (configured with `language: tr`), use [portable-tr.
 
 The single entry point for learning in the vault (vault study-engine contract). Read the engine's state, pick one playbook, load only the references it names. The study engine plans and schedules; you tutor, examine, and judge; the operator decides intent in markdown.
 
-All engine commands: `python3 .understory/scripts/study_cli.py <command> --json` from the vault root (projected by the vault engine; fallback: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/study_cli.py"`). Full command reference: [references/engine.md](references/engine.md).
+All engine commands: `python3 .understory/scripts/study_cli.py <command> --json` from the vault root (projected by `understory-sync`; fallback: `~/dev/understory/scripts/study_cli.py`). Full command reference: [references/engine.md](references/engine.md).
 
 ## 1. Read state before choosing
 

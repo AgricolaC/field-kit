@@ -14,7 +14,7 @@ Detailed operational protocol for source staging, triage, block-anchor extractio
    - Markdown mirrors live in the staging or literature folder, never inside the binary attachments directory.
 3. **Stage Source Mirror:**
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" ingest "<source_path>" \
+   understory ingest "<source_path>" \
      --vault "<vault_path>" \
      --summary "<1-sentence intent>" \
      --json
@@ -26,7 +26,7 @@ Detailed operational protocol for source staging, triage, block-anchor extractio
 
 1. **Read Staged Mirror:**
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" note read "<staged_note_path>" --vault "<vault_path>" --json
+   understory note read "<staged_note_path>" --vault "<vault_path>" --json
    ```
 2. **Check Existing Graph Neighborhood:**
    - Call the `vault_search` MCP tool (or `vault_cli.py search "<2-5 key topics>" --vault "<vault_path>" --expand-graph --json`) to discover existing notes, topic hubs, and overlapping concepts.
@@ -74,17 +74,17 @@ Detailed operational protocol for source staging, triage, block-anchor extractio
 
 1. Inspect existing links and frontmatter on the source note:
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" note read "<source_note>" --vault "<vault_path>" --json
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" note links "<source_note>" --vault "<vault_path>" --json
+   understory note read "<source_note>" --vault "<vault_path>" --json
+   understory note links "<source_note>" --vault "<vault_path>" --json
    ```
 2. Update the source note's `status` to `processed` and merge newly created `[[Note Title]]` wikilinks into `related` without dropping existing entries:
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" note set "<source_note>" \
+   understory note set "<source_note>" \
      --key "status" --val "processed" --vault "<vault_path>" --json
    ```
 3. Re-index the vault so new notes are immediately searchable:
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" index --vault "<vault_path>" --json
+   understory index --vault "<vault_path>" --json
    ```
 
 ---

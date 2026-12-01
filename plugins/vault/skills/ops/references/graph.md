@@ -12,8 +12,8 @@ Analyze note graph structure, community clusters, high-centrality hub notes ("go
 Refresh the index and run graph analysis (pass `--vault "<vault_path>"` explicitly):
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" index --vault "<vault_path>" --json
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" graph --vault "<vault_path>" --json
+understory index --vault "<vault_path>" --json
+understory graph --vault "<vault_path>" --json
 ```
 
 Omit `--json` for human-readable terminal output.
@@ -21,10 +21,10 @@ Omit `--json` for human-readable terminal output.
 ### Optional Interactive D3.js HTML Viewer
 ```bash
 # Default path (.understory/knowledge_graph.html)
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" graph --vault "<vault_path>" --html
+understory graph --vault "<vault_path>" --html
 
 # Custom output path
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" graph --vault "<vault_path>" --html path/to/graph.html
+understory graph --vault "<vault_path>" --html path/to/graph.html
 ```
 
 **Network note:** All graph computation and JSON outputs run 100% offline. The optional `--html` browser viewer embeds the graph data locally in HTML, but loads `https://d3js.org/d3.v7.min.js` from CDN when opened in a browser (so viewing `--html` requires browser network access to D3 CDN).

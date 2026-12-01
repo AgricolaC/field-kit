@@ -1,6 +1,6 @@
 #!/bin/sh
-# Convenience wrapper for morning Daily Cockpit generation
-ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)"
+# Convenience wrapper for morning Daily Cockpit generation (delegates to standalone understory, ADR-0037)
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 
 # Ephemeral Seam Advisory (ADR-0017): Exception-only host advisory if swap > 4000M
 SWAP_USED_MB=$(sysctl -n vm.swapusage 2>/dev/null | awk -F'used = ' '{print $2}' | awk -F'M' '{print $1}')
@@ -8,4 +8,9 @@ if [ -n "$SWAP_USED_MB" ] && [ "${SWAP_USED_MB%.*}" -ge 4000 ] 2>/dev/null; then
     printf "⚠️  Host Advisory: Swap pressure high (%sM used). Consider a quick reboot before your focus block.\n\n" "$SWAP_USED_MB" >&2
 fi
 
-exec python3 "$ROOT/plugins/vault/scripts/vault_cli.py" today "$@"
+if ! command -v understory >/dev/null 2>&1; then
+    echo "fk-today: 'understory' is not on PATH. Install with: uv tool install -e ~/dev/understory" >&2
+    exit 1
+fi
+
+exec understory today "$@"

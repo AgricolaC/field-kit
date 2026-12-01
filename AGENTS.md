@@ -19,7 +19,7 @@ Editing a file here immediately affects later sessions in every harness. Verify 
 
 - New skills enter through the off-by-default `shelf`. A broken or misrouting skill is fixed, with an eval case via `bin/check-evals`, or deleted. It is never parked in the shelf. Promoting or deleting a skill needs human approval.
 - Batch reviews ask four questions of each skill: does it tell the model something it does not already know; is any part mechanically checkable and so belongs in a script; does it overlap or conflict with another skill; is it written for the model that reads it, the coordinator or a worker on a cheaper model. Verdict: keep, trim, enhance, merge, script or delete.
-- The vault engine's source is a sub-project here (`plugins/vault/pyproject.toml`, gated by `bin/check-vault`). The vault owns its data and the projected copy in `.understory/scripts`.
+- The vault engine lives in its standalone repository (`~/dev/understory`, ADR-0037), exposing `understory`, `understory-mcp`, and `understory-sync`. `field-kit/plugins/vault` holds only the thin skill hubs, fail-open hooks, and MCP wiring; the vault owns its data and the projected copy in `.understory/scripts`.
 
 ## Verifying
 

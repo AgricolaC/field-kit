@@ -8,7 +8,7 @@ Diagnose and repair vault integrity issues: dead wikilinks, orphaned notes, expi
 
 Check the last recorded summary via `vault_health_summary` (MCP), or run a fresh lint pass:
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" lint --vault "<vault_path>" --json
+understory lint --vault "<vault_path>" --json
 ```
 
 Findings are categorized into four classes:
@@ -33,7 +33,7 @@ Vault Health: N Total Findings
 ### 2.A Dead Links (Deterministic Cleanup)
 `vault_cli.py lint --fix` strips only confirmed broken links pointing to non-existent notes while preserving surrounding text and frontmatter:
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" lint --vault "<vault_path>" --fix
+understory lint --vault "<vault_path>" --fix
 ```
 If the operator prefers creating missing notes instead of stripping links, inspect the `dead_link` list first and confirm before running `--fix`.
 
@@ -41,13 +41,13 @@ If the operator prefers creating missing notes instead of stripping links, inspe
 For each `orphan_page`:
 1. Find candidate topic hubs via `vault_search` (MCP) or:
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" search "<note_title_or_concept>" --vault "<vault_path>" --top-k 3 --json
+   understory search "<note_title_or_concept>" --vault "<vault_path>" --top-k 3 --json
    ```
 2. Present candidate MOCs or concept links and **wait for operator confirmation** before editing any note.
 
 ### 2.C Single-Note Incremental Lint
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" lint --vault "<vault_path>" --doc "Path/To/Note.md" --json
+understory lint --vault "<vault_path>" --doc "Path/To/Note.md" --json
 ```
 
 ---
@@ -56,6 +56,6 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" lint --vault "<vault_path>"
 
 After repairs or new links, re-index and re-lint to confirm clean state:
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" index --vault "<vault_path>" --json
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" lint --vault "<vault_path>" --json
+understory index --vault "<vault_path>" --json
+understory lint --vault "<vault_path>" --json
 ```

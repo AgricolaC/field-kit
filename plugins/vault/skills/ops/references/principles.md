@@ -7,7 +7,7 @@ Maintain a clean, non-contradictory set of distilled principles, claims, and arc
 ## 1. Storage, Scripts & MCP Interface
 
 1. **SQLite Store:** `.understory/principles.sqlite` with FTS5 full-text index (`principles_fts`).
-2. **Deterministic Scripts:** Located in `plugins/vault/scripts/` (`${CLAUDE_PLUGIN_ROOT}/scripts/`), handling schema creation, hashing, and link matching.
+2. **Deterministic Scripts:** Located in `~/dev/understory/scripts/` (`~/dev/understory/scripts/`), handling schema creation, hashing, and link matching.
 3. **MCP Read Tools:**
    - `vault_query_principles(query="...", top_k=5)` — query distilled principles and invariants from `.understory/principles.sqlite`.
    - `vault_query_decisions(query="...", status="accepted|proposed|superseded|unresolved", limit=20)` — query explicit ADR decisions with source hashes, spans, and documentary status.

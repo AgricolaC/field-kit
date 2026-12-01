@@ -41,7 +41,7 @@ Schema: `Context-Description.ext`
 3. Present an old-to-new proposal table including referencing note counts and **halt for confirmation**.
 4. Upon confirmation, apply the renames and inbound link updates atomically, then run:
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" lint --vault "<vault_path>" --json
+   understory lint --vault "<vault_path>" --json
    ```
 
 ---

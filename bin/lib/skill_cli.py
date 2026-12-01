@@ -677,7 +677,7 @@ def resolve_script_path(
         )
 
     if rel.startswith(".understory/"):
-        mapped = "plugins/vault/" + rel[len(".understory/"):]
+        sub = rel[len(".understory/"):]
         if repo_root is None:
             return None, Finding(
                 cmd.file,
@@ -686,15 +686,19 @@ def resolve_script_path(
                 "unparsed",
                 "script path uses .understory projection (repo root unknown)",
             )
-        candidate = (repo_root / mapped).resolve()
-        if _within_repo(candidate) and candidate.is_file():
-            return candidate, None
+        candidates = [
+            (repo_root / "plugins" / "vault" / sub).resolve(),
+            (repo_root.parent / "understory" / sub).resolve(),
+        ]
+        for candidate in candidates:
+            if candidate.is_file():
+                return candidate, None
         return None, Finding(
             cmd.file,
             cmd.line,
             cmd.script_rel,
-            "error",
-            f"script path does not resolve from repo root ({mapped}): {cmd.script_rel}",
+            "unparsed",
+            f"script path uses standalone understory projection (not checked out beside repo): {cmd.script_rel}",
         )
 
     bases: list[tuple[str, Path]] = []

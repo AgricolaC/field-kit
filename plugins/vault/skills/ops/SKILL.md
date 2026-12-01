@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Vault Operations Hub
 
-Unified operational toolkit for inspecting, searching, analyzing, and maintaining an Obsidian vault. Combines the 7 read-only `field-kit-vault` MCP tools with deterministic CLI commands in `${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py`.
+Unified operational toolkit for inspecting, searching, analyzing, and maintaining an Obsidian vault. Combines the 7 read-only `field-kit-vault` MCP tools with deterministic CLI commands in ``understory``.
 
 ## Dispatch Table
 
@@ -22,7 +22,7 @@ Unified operational toolkit for inspecting, searching, analyzing, and maintainin
 
 ## 1. Real MCP Tool Catalog (`field-kit-vault`)
 
-Defined in `plugins/vault/scripts/mcp_server.py`. Prefer these over ad-hoc file greps whenever the MCP server is connected:
+Defined in `~/dev/understory/scripts/mcp_server.py`. Prefer these over ad-hoc file greps whenever the MCP server is connected:
 
 | Tool | Arguments | What It Returns |
 |---|---|---|
@@ -41,22 +41,22 @@ Defined in `plugins/vault/scripts/mcp_server.py`. Prefer these over ad-hoc file 
 Always pass `--vault "<vault_path>"` when invoking outside the vault root so commands never depend on `cwd`:
 
 ```bash
-CLI="${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py"
+CLI="understory"
 
 # Index or refresh vectors (.understory/vectors.sqlite)
-python3 "$CLI" index --vault "<vault_path>" --json
+"$CLI" index --vault "<vault_path>" --json
 
 # Lint vault for dead_link, orphan_page, expired_claim, duplicate_principle
-python3 "$CLI" lint --vault "<vault_path>" --json
+"$CLI" lint --vault "<vault_path>" --json
 
 # Auto-strip confirmed broken wikilinks to non-existent notes
-python3 "$CLI" lint --vault "<vault_path>" --fix
+"$CLI" lint --vault "<vault_path>" --fix
 
 # Semantic search with optional multi-hop wikilink graph expansion
-python3 "$CLI" search "<query>" --vault "<vault_path>" --top-k 5 --expand-graph --graph-depth 1 --json
+"$CLI" search "<query>" --vault "<vault_path>" --top-k 5 --expand-graph --graph-depth 1 --json
 
 # Graph topology analysis (communities, god nodes, surprising connections)
-python3 "$CLI" graph --vault "<vault_path>" --json
+"$CLI" graph --vault "<vault_path>" --json
 ```
 
 ---

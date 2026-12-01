@@ -32,7 +32,7 @@ Transform monolithic lecture decks, past exam sheets, or problem bundles into at
 - Confirm source material is available as text (`.staged.md` or raw markdown).
 - If raw PDF is supplied:
   ```bash
-  python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" ingest "<path>" -o "<pursuit_dir>/staging"
+  understory ingest "<path>" -o "<pursuit_dir>/staging"
   ```
 
 **If extraction produces garbage:** report to user, ask for manual paste or alternate source.

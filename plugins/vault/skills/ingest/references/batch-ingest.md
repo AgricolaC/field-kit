@@ -68,7 +68,7 @@ For each confirmed group:
 After all confirmed groups finish:
 1. Re-index the vault:
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vault_cli.py" index --vault "<vault_path>" --json
+   understory index --vault "<vault_path>" --json
    ```
 2. Report totals (files integrated, stubs created, entity-cache hits) and offer to run `vault:ops` health verification (`vault_health_summary` / `vault_cli.py lint --vault "<vault_path>" --json`).
 
