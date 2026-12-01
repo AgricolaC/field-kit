@@ -41,19 +41,19 @@ Run any script with `--help` for full options.
 
 ### Literature Processing & Export
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/search_databases.py" results.json --deduplicate --rank citations --format markdown --output review.md
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/verify_citations.py" review.md --report citation_report.json      # verifies DOIs in Markdown; exits 1 on failures
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/generate_pdf.py" review.md review.pdf --citation-style apa        # requires pandoc + xelatex (--check-deps)
+fk-run research skills/literature-review/scripts/search_databases.py results.json --deduplicate --rank citations --format markdown --output review.md
+fk-run research skills/literature-review/scripts/verify_citations.py review.md --report citation_report.json      # verifies DOIs in Markdown; exits 1 on failures
+fk-run research skills/literature-review/scripts/generate_pdf.py review.md review.pdf --citation-style apa        # requires pandoc + xelatex (--check-deps)
 ```
 
 ### Citation Extraction, Formatting & Validation
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/doi_to_bibtex.py" 10.1038/s41586-021-03819-2
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --pmid 34265844 --output citations.bib       # supports --doi, --pmid, --arxiv, --url, -i
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib --output clean.bib --rekey --deduplicate --sort year
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --report report.json --venue nature --manuscript paper.tex --check-dois
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/check_references.py" sources.json                               # validates bounded source manifests (uses validate_manifest.py)
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/verify_quotes.py" quote_manifest.json --source-root sources/ --json  # verifies exact local quote correspondence
+fk-run research skills/literature-review/scripts/doi_to_bibtex.py 10.1038/s41586-021-03819-2
+fk-run research skills/literature-review/scripts/extract_metadata.py --pmid 34265844 --output citations.bib       # supports --doi, --pmid, --arxiv, --url, -i
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib --output clean.bib --rekey --deduplicate --sort year
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib --report report.json --venue nature --manuscript paper.tex --check-dois
+fk-run research skills/literature-review/scripts/check_references.py sources.json                               # validates bounded source manifests (uses validate_manifest.py)
+fk-run research skills/literature-review/scripts/verify_quotes.py quote_manifest.json --source-root sources/ --json  # verifies exact local quote correspondence
 ```
 
 ---

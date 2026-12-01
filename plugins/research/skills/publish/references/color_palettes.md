@@ -127,7 +127,7 @@ Run:
 
 ```bash
 uv run --isolated --no-project --python 3.13 \
-  python "${CLAUDE_PLUGIN_ROOT}/skills/publish/scripts/palette_audit.py" \
+  fk-run research skills/publish/scripts/palette_audit.py \
   --palette okabe_ito_on_white \
   --background FFFFFF \
   --role graphical

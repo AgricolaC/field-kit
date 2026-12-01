@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Unified, deterministic ingestion hub for turning raw sources (PDFs, Markdown, transcripts, webclips, recorded meetings, and attachment folders) into citable Obsidian vault notes with block-level provenance.
 
-All CLI commands use ``understory`` (pass `--vault "<vault_path>"` whenever running outside the vault root) and `${CLAUDE_PLUGIN_ROOT}/skills/ingest/scripts/fetch_transcript.py`. For semantic lookup of existing vault concepts, prefer the `vault_search` and `vault_get_concept` MCP tools (or `vault_cli.py search`).
+All CLI commands use `understory` (pass `--vault "<vault_path>"` whenever running outside the vault root) and `fk-run vault skills/ingest/scripts/fetch_transcript.py`. For semantic lookup of existing vault concepts, prefer the `vault_search` and `vault_get_concept` MCP tools (or `vault_cli.py search`).
 
 ## Dispatch Table
 

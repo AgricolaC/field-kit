@@ -33,7 +33,7 @@ Handle existing checks and comments first. Then call `watch_pull_request` and en
 Wait with the bundled script:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/skills/pr-ops/scripts/pr-wait <pr> [--repo owner/name] [--until ready|green|any-change] [--interval 20] [--gating-bots bot1,bot2]
+fk-run shelf skills/pr-ops/scripts/pr-wait <pr> [--repo owner/name] [--until ready|green|any-change] [--interval 20] [--gating-bots bot1,bot2]
 ```
 
 It prints one line per real event. It exits `0` when the `--until` condition is met or the PR merges, `1` when it needs action (a required check failed, conflicts, unresolved threads, `BEHIND`, PR closed), and `2` on bad input or lock collision.

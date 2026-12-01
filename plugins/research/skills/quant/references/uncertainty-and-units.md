@@ -15,25 +15,25 @@ All flags below match each script's `--help` output:
 
 ```bash
 # 1. Unit conversion (with optional standard uncertainty & pint contexts)
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/convert_units.py" --value 100 --unit "km/h" --to "m/s"
+fk-run research skills/quant/scripts/convert_units.py --value 100 --unit "km/h" --to "m/s"
 
 # 2. GUM linearized + Monte Carlo uncertainty propagation
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/propagate_uncertainty.py" \
+fk-run research skills/quant/scripts/propagate_uncertainty.py \
   --expression "m*v**2/2" --variable "m=2.0,0.1" --variable "v=10.0,0.5" --unit "J"
 
 # 3. GUM uncertainty budget table (--template prints an example JSON spec)
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/uncertainty_budget.py" --spec budget.json --format markdown
+fk-run research skills/quant/scripts/uncertainty_budget.py --spec budget.json --format markdown
 
 # 4. Dimensionless groups, characteristic scales, and curated physical bands (--list shows names)
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/check_plausibility.py" \
+fk-run research skills/quant/scripts/check_plausibility.py \
   --quantity "diameter=15 um" --band "eukaryotic_cell_diameter=diameter"
 
 # 5. JCGM 100:2008 significant-figure formatting (styles: plusminus, ascii, parenthetic, scientific, latex)
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/format_result.py" \
+fk-run research skills/quant/scripts/format_result.py \
   --value 12.3456 --uncertainty 0.0789 --unit "m/s" --style latex --format text
 
 # 6. Static Python source audit for unit/uncertainty hazards
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/audit_units.py" --input model.py --format markdown
+fk-run research skills/quant/scripts/audit_units.py --input model.py --format markdown
 ```
 
 ## Sub-References

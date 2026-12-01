@@ -11,9 +11,9 @@ Python matplotlib with the vault's dark-mode theme. Zero external dependencies. 
 
 **CLI tool available** — run `render_3b1b.py --help` for built-in diagram types:
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/render_3b1b.py" decision-boundary -o attachments/svm_3b1b.png
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/render_3b1b.py" loss-landscape -o attachments/optim_3b1b.png
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/learn/scripts/render_3b1b.py" function-plot --expr "np.sin(x)/x" -o attachments/sinc.png
+fk-run vault skills/learn/scripts/render_3b1b.py decision-boundary -o attachments/svm_3b1b.png
+fk-run vault skills/learn/scripts/render_3b1b.py loss-landscape -o attachments/optim_3b1b.png
+fk-run vault skills/learn/scripts/render_3b1b.py function-plot --expr "np.sin(x)/x" -o attachments/sinc.png
 ```
 
 For custom plots, import the theme as a library:

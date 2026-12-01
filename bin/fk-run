@@ -28,7 +28,14 @@ def clone_root() -> Path:
     return Path(os.path.realpath(__file__)).parent.parent
 
 
-def resolve_target(plugin: str, relpath: str, *, root: Path | None = None, env: dict[str, str] | None = None) -> Path:
+def resolve_target(
+    plugin: str,
+    relpath: str,
+    *,
+    root: Path | None = None,
+    env: dict[str, str] | None = None,
+    allow_dir: bool = False,
+) -> Path:
     if not plugin or not PLUGIN_NAME_RE.fullmatch(plugin):
         raise ValueError(f"Invalid plugin name: {plugin!r}")
     if not relpath or relpath.startswith(("/", "~")) or "\x00" in relpath:
@@ -54,11 +61,11 @@ def resolve_target(plugin: str, relpath: str, *, root: Path | None = None, env: 
         candidate = Path(os.path.realpath(base / relpath))
         if not candidate.is_relative_to(base):
             raise ValueError(f"Script path escapes plugin root {base}: {relpath!r}")
-        if candidate.is_file():
+        if candidate.is_file() or (allow_dir and candidate.is_dir()):
             return candidate
 
     raise FileNotFoundError(
-        f"fk-run: script '{relpath}' not found in plugin '{plugin}' "
+        f"fk-run: path '{relpath}' not found in plugin '{plugin}' "
         f"(checked {', '.join(str(b) for b in bases)})"
     )
 
@@ -80,11 +87,15 @@ def build_exec_argv(target: Path, script_args: list[str]) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     print_cmd = False
+    print_path = False
     if args and args[0] in ("-h", "--help"):
-        print("Usage: fk-run [--print-cmd] <plugin> <relpath> [args...]")
+        print("Usage: fk-run [--print-cmd | --path] <plugin> <relpath> [args...]")
         return 0
     if args and args[0] == "--print-cmd":
         print_cmd = True
+        args = args[1:]
+    elif args and args[0] == "--path":
+        print_path = True
         args = args[1:]
 
     if len(args) < 2:
@@ -93,7 +104,10 @@ def main(argv: list[str] | None = None) -> int:
 
     plugin, relpath, script_args = args[0], args[1], args[2:]
     try:
-        target = resolve_target(plugin, relpath)
+        target = resolve_target(plugin, relpath, allow_dir=print_path)
+        if print_path:
+            print(str(target))
+            return 0
         exec_argv = build_exec_argv(target, script_args)
     except (ValueError, FileNotFoundError, PermissionError) as exc:
         print(str(exc), file=sys.stderr)

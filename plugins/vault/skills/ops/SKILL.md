@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Vault Operations Hub
 
-Unified operational toolkit for inspecting, searching, analyzing, and maintaining an Obsidian vault. Combines the 7 read-only `field-kit-vault` MCP tools with deterministic CLI commands in ``understory``.
+Unified operational toolkit for inspecting, searching, analyzing, and maintaining an Obsidian vault. Combines the 7 read-only `field-kit-vault` MCP tools with deterministic CLI commands in `understory`.
 
 ## Dispatch Table
 

@@ -527,10 +527,10 @@ GET https://api.datacite.org/dois/10.5281/zenodo.1234567
 
 ```bash
 # Single DOI
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --doi 10.1038/s41586-021-03819-2
+fk-run research skills/literature-review/scripts/extract_metadata.py --doi 10.1038/s41586-021-03819-2
 
 # Multiple DOIs
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" \
+fk-run research skills/literature-review/scripts/extract_metadata.py \
   --doi 10.1038/nature12345 \
   --doi 10.1126/science.abc1234 \
   --output refs.bib
@@ -550,10 +550,10 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.
 
 ```bash
 # Single PMID
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --pmid 34265844
+fk-run research skills/literature-review/scripts/extract_metadata.py --pmid 34265844
 
 # Multiple PMIDs
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" \
+fk-run research skills/literature-review/scripts/extract_metadata.py \
   --pmid 34265844 \
   --pmid 28445112 \
   --output refs.bib
@@ -572,7 +572,7 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.
 **For preprints**:
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --arxiv 2103.14030
+fk-run research skills/literature-review/scripts/extract_metadata.py --arxiv 2103.14030
 ```
 
 **Process**:
@@ -590,7 +590,7 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.
 **When you only have URL**:
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" \
+fk-run research skills/literature-review/scripts/extract_metadata.py \
   --url "https://www.nature.com/articles/s41586-021-03819-2"
 ```
 
@@ -629,7 +629,7 @@ https://arxiv.org/pdf/2103.14030.pdf
 #   2103.14030
 #   https://doi.org/10.1126/science.abc123
 
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" \
+fk-run research skills/literature-review/scripts/extract_metadata.py \
   --input identifiers.txt \
   --output references.bib
 ```
@@ -788,7 +788,7 @@ author = {Smith, John A.}
 Always validate extracted metadata:
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" extracted_refs.bib
+fk-run research skills/literature-review/scripts/validate_citations.py extracted_refs.bib
 ```
 
 **Check**:

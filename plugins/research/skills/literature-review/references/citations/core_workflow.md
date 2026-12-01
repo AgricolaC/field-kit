@@ -22,13 +22,13 @@ For single DOIs, use the quick conversion tool:
 
 ```bash
 # Convert single DOI
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/doi_to_bibtex.py" 10.1038/s41586-021-03819-2
+fk-run research skills/literature-review/scripts/doi_to_bibtex.py 10.1038/s41586-021-03819-2
 
 # Convert multiple DOIs from a file
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/doi_to_bibtex.py" --input dois.txt --output references.bib
+fk-run research skills/literature-review/scripts/doi_to_bibtex.py --input dois.txt --output references.bib
 
 # Different output formats
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/doi_to_bibtex.py" 10.1038/nature12345 --format json
+fk-run research skills/literature-review/scripts/doi_to_bibtex.py 10.1038/nature12345 --format json
 ```
 
 #### Comprehensive Metadata Extraction
@@ -37,19 +37,19 @@ For DOIs, PMIDs, arXiv IDs, or URLs:
 
 ```bash
 # Extract from DOI
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --doi 10.1038/s41586-021-03819-2
+fk-run research skills/literature-review/scripts/extract_metadata.py --doi 10.1038/s41586-021-03819-2
 
 # Extract from PMID
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --pmid 34265844
+fk-run research skills/literature-review/scripts/extract_metadata.py --pmid 34265844
 
 # Extract from arXiv ID
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --arxiv 2103.14030
+fk-run research skills/literature-review/scripts/extract_metadata.py --arxiv 2103.14030
 
 # Extract from URL
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --url "https://www.nature.com/articles/s41586-021-03819-2"
+fk-run research skills/literature-review/scripts/extract_metadata.py --url "https://www.nature.com/articles/s41586-021-03819-2"
 
 # Batch extraction from file (mixed identifiers)
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --input identifiers.txt --output citations.bib
+fk-run research skills/literature-review/scripts/extract_metadata.py --input identifiers.txt --output citations.bib
 ```
 
 **Metadata Sources** (see `references/metadata_extraction.md`):
@@ -124,7 +124,7 @@ curl -s --get "https://api.crossref.org/works" \
 
 **Option B — Crossref / DataCite lookup by DOI** (best when DOI is known):
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --doi 10.XXXX/YYYY --format json
+fk-run research skills/literature-review/scripts/extract_metadata.py --doi 10.XXXX/YYYY --format json
 ```
 
 **Option C — OpenAlex / Europe PMC fallback** (for biomedical PMIDs, PMCIDs, or preprints):
@@ -220,27 +220,27 @@ Use the formatter to standardize BibTeX files:
 
 ```bash
 # Format and clean BibTeX file
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib \
   --output formatted_references.bib
 
 # Sort entries by citation key
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib \
   --sort key \
   --output sorted_references.bib
 
 # Sort by year (newest first)
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib \
   --sort year \
   --descending \
   --output sorted_references.bib
 
 # Remove duplicates
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib \
   --deduplicate \
   --output clean_references.bib
 
 # Merge sources: one key scheme, then drop duplicates
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib \
   --rekey \
   --deduplicate \
   --output merged_references.bib
@@ -263,21 +263,21 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py"
 
 ```bash
 # Validate BibTeX file
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib
 
 # Validate against a venue standard (e.g., Nature, NeurIPS, Literature Review)
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --venue nature
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --venue neurips
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --venue review
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib --venue nature
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib --venue neurips
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib --venue review
 
 # Validate with custom minimum citation count
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --min-count 40
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib --min-count 40
 
 # Check references against a written manuscript file (detect missing or unused citations)
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --manuscript paper.md
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib --manuscript paper.md
 
 # Generate detailed validation report
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib \
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib \
   --venue nature \
   --manuscript paper.md \
   --report validation_report.json \
@@ -370,7 +370,7 @@ Once the entire scientific report or paper has been drafted and written, perform
 Run all of these checks in one command:
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib \
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib \
   --venue <venue> \
   --manuscript paper.md \
   --report post_writing_check.json
@@ -387,23 +387,23 @@ Complete workflow for creating a bibliography:
 # e.g., collect DOIs/PMIDs into identifiers.txt
 
 # 2. Extract metadata from identifiers and convert to BibTeX
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" \
+fk-run research skills/literature-review/scripts/extract_metadata.py \
   --input identifiers.txt \
   --output crispr_refs.bib
 
 # 3. Add specific papers by DOI
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/doi_to_bibtex.py" 10.1038/nature12345 >> crispr_refs.bib
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/doi_to_bibtex.py" 10.1126/science.abcd1234 >> crispr_refs.bib
+fk-run research skills/literature-review/scripts/doi_to_bibtex.py 10.1038/nature12345 >> crispr_refs.bib
+fk-run research skills/literature-review/scripts/doi_to_bibtex.py 10.1126/science.abcd1234 >> crispr_refs.bib
 
 # 4. Format and clean the BibTeX file
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" crispr_refs.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py crispr_refs.bib \
   --deduplicate \
   --sort year \
   --descending \
   --output references.bib
 
 # 5. Validate all citations
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib \
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib \
   --report validation.json
 
 # 6. Review validation report and fix any remaining issues
@@ -429,10 +429,10 @@ This citation reference lens (`references/citations.md`) pairs with the main `li
 ```bash
 # After completing literature review
 # Verify all citations in the review document
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" my_review_references.bib --report review_validation.json
+fk-run research skills/literature-review/scripts/validate_citations.py my_review_references.bib --report review_validation.json
 
 # Normalise formatting (venue style is chosen by the .bst at build time)
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" my_review_references.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py my_review_references.bib \
   --output formatted_refs.bib
 ```
 
@@ -448,10 +448,10 @@ When the user already keeps references in Zotero, treat the Zotero library as th
 
 ```bash
 # 1. Validate the exported bibliography
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" zotero_export.bib --report zotero_validation.json
+fk-run research skills/literature-review/scripts/validate_citations.py zotero_export.bib --report zotero_validation.json
 
 # 2. Normalize the export (venue style comes from the .bst at build time)
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" zotero_export.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py zotero_export.bib \
   --output formatted_refs.bib --deduplicate
 ```
 

@@ -25,24 +25,24 @@ A tier runs only when every tier above it returned no transcript:
 
 ## 2. Workflow
 
-Resolve the script relative to the plugin root (`${CLAUDE_PLUGIN_ROOT}/skills/ingest/scripts/fetch_transcript.py`) and pass `--vault "<vault_path>"` when running outside the vault directory.
+Resolve the script relative to the plugin root (`fk-run vault skills/ingest/scripts/fetch_transcript.py`) and pass `--vault "<vault_path>"` when running outside the vault directory.
 
 ### Step 1 — Probe Capability
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/ingest/scripts/fetch_transcript.py" --probe
+fk-run vault skills/ingest/scripts/fetch_transcript.py --probe
 ```
 If a required binary is missing, report the install command printed by `--probe` and stop. Never install system tooling without asking. See [`asr-setup.md`](asr-setup.md).
 
 ### Step 2 — Extract Deterministically
 ```bash
 # Captions only (tiers 1-2). Exits 3 if none exist.
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/ingest/scripts/fetch_transcript.py" "<URL>" --vault "<vault_path>" --json
+fk-run vault skills/ingest/scripts/fetch_transcript.py "<URL>" --vault "<vault_path>" --json
 
 # Opt-in local ASR after operator approves wall-clock cost.
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/ingest/scripts/fetch_transcript.py" "<URL>" --vault "<vault_path>" --asr --download-model
+fk-run vault skills/ingest/scripts/fetch_transcript.py "<URL>" --vault "<vault_path>" --asr --download-model
 
 # Local file, non-English source.
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/ingest/scripts/fetch_transcript.py" ./talk.mp4 --vault "<vault_path>" --asr --lang de
+fk-run vault skills/ingest/scripts/fetch_transcript.py ./talk.mp4 --vault "<vault_path>" --asr --lang de
 ```
 Flags: `--vault` (explicit vault root; defaults to upward auto-detection from cwd), `--folder` (default `Sources`), `--out` (bypass vault resolution), `--force` (overwrite), `--max-chars` / `--max-seconds` (block size), `--model` (whisper weights), `--translated` (opt-in override for machine-translated caption tracks, refused by default because they are doubly lossy).
 
@@ -79,5 +79,5 @@ The generated note is immediately valid input for:
 ## 4. Verification
 
 ```bash
-python3 -m unittest discover -s "${CLAUDE_PLUGIN_ROOT}/skills/ingest/scripts/tests"
+python3 -m unittest discover -s "$(fk-run --path vault skills/ingest/scripts/tests)"
 ```

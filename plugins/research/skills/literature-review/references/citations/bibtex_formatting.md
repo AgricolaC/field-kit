@@ -718,7 +718,7 @@ Check for:
 
 Use automated tools:
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib
 ```
 
 Benefits:
@@ -901,7 +901,7 @@ BibTeX formatting essentials:
 
 Use formatting tools to ensure consistency:
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib
 ```
 
 Properly formatted BibTeX ensures correct, consistent citations across all bibliography styles!

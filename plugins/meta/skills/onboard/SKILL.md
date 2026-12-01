@@ -15,18 +15,12 @@ This reads the project in front of you and proposes the profile it earns.
 ## Run it
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/skills/onboard/scripts/profile"            # current directory
-"${CLAUDE_PLUGIN_ROOT}/skills/onboard/scripts/profile" <path>     # another project
-"${CLAUDE_PLUGIN_ROOT}/skills/onboard/scripts/profile" --json     # to reason over
+fk-run meta skills/onboard/scripts/profile            # current directory
+fk-run meta skills/onboard/scripts/profile <path>     # another project
+fk-run meta skills/onboard/scripts/profile --json     # to reason over
 ```
 
-In Codex, resolve `scripts/profile` relative to this loaded source-linked
-`SKILL.md` and run that absolute path, keeping the target project as the
-working directory. Source-linked skills do not set `CLAUDE_PLUGIN_ROOT`:
-
-```bash
-/absolute/path/to/plugins/meta/skills/onboard/scripts/profile --harness codex
-```
+`fk-run` resolves the script from the main clone (or `${CLAUDE_PLUGIN_ROOT}` in Claude Code) while keeping the target project as the working directory.
 
 It prints each proposed plugin with the file that argued for it, what would go
 off, and the routed-char total before and after. It writes nothing.
@@ -40,7 +34,7 @@ frontend, or that its Python is glue rather than research. The human can.
 Take an explicit yes, then:
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/skills/onboard/scripts/profile" <path> --write
+fk-run meta skills/onboard/scripts/profile <path> --write
 ```
 
 That writes `<path>/.claude/settings.local.json`, setting every marketplace

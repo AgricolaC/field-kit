@@ -9,7 +9,7 @@ Skills speak in actions ("dispatch a subagent", "create a todo", "read a file").
 
 ## Plugin-root paths
 
-Skill commands call bundled scripts as `"${CLAUDE_PLUGIN_ROOT}/skills/<skill>/scripts/<x>.py"` and run from the project directory. Antigravity loads field-kit from `~/.gemini/config/plugins/field-kit`; whether it sets `CLAUDE_PLUGIN_ROOT` is unverified. If the variable is empty, replace it with `~/.gemini/config/plugins/field-kit/plugins/<plugin>`, where `<plugin>` owns the skill, and keep the project as the working directory.
+Skill commands invoke bundled scripts through `fk-run <plugin> <relpath> [args...]` (symlinked to `~/.local/bin/fk-run` by `bin/setup-global`) and run from the project directory. `fk-run` checks `${CLAUDE_PLUGIN_ROOT}` when present and falls back to the main field-kit clone automatically, so commands work identically in Antigravity, T3 Code, and Claude Code. Use `fk-run --path <plugin> <relpath>` when a command needs a resolved asset or directory path.
 
 ## Subagent dispatch and lifecycle
 

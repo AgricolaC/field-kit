@@ -15,16 +15,16 @@ Requires optional `statsmodels`, `scipy`, `numpy` (`pandas` for mixed-model simu
 
 ```bash
 # Closed-form sample size (per group for t_ind / two_proportions; total for anova / correlation)
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/power.py" --mode sample-size --test t_ind --effect-size 0.5 --power 0.80 --alpha 0.05
+fk-run research skills/quant/scripts/power.py --mode sample-size --test t_ind --effect-size 0.5 --power 0.80 --alpha 0.05
 
 # Minimum detectable effect size (MDE) for a fixed sample budget
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/power.py" --mode mde --test anova --n 120 --k-groups 3 --power 0.80
+fk-run research skills/quant/scripts/power.py --mode mde --test anova --n 120 --k-groups 3 --power 0.80
 
 # Achieved power for a planned n
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/power.py" --mode power --test t_ind --effect-size 0.5 --n 64
+fk-run research skills/quant/scripts/power.py --mode power --test t_ind --effect-size 0.5 --n 64
 
 # Monte Carlo simulation power (built-in examples: two_group, logistic, cluster, mixed_repeated)
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/simulate_power.py" --example two_group --n 64 --effect 0.5 --sims 1000 --seed 0
+fk-run research skills/quant/scripts/simulate_power.py --example two_group --n 64 --effect 0.5 --sims 1000 --seed 0
 ```
 
 For custom data-generating processes, import `simulate_power` and `find_sample_size` from `scripts/simulate_power.py`.

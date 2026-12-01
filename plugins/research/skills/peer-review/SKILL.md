@@ -32,13 +32,13 @@ Protocol for evidence-bounded, confidential, constructive peer review supporting
 
 | Stage | Action | Tool / Asset |
 |---|---|---|
-| **1. Intake & Authorization** | Verify permissions, conflicts of interest, and target venue AI policy | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/validate_review_intake.py" intake.json` |
-| **2. Reporting Guidelines** | Select and audit applicable guideline checklist (CONSORT, STROBE, PRISMA) | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/select_reporting_guidelines.py" profile.json` |
-| **3. Claim–Evidence Mapping** | Map central claims to data, tables, figures, and uncertainty | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/validate_claim_evidence.py" claim_matrix.csv` |
-| **4. Statistics & Reproducibility** | Audit design-analysis alignment, multiplicity, power, and data/code availability | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/audit_statistics_reproducibility.py" stats.json` |
-| **5. Citation Consistency** | Audit manuscript citations against reference metadata | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/audit_citations.py" manuscript.md refs.csv` |
-| **6. Draft Scaffold Generation** | Generate confidential review template with major/minor critique headings | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/generate_review_scaffold.py" intake.json -o review.md` |
-| **7. Quality & Tone Linting** | Verify channel separation, placeholder absence, and actionable language | `python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/lint_review.py" review.md` |
+| **1. Intake & Authorization** | Verify permissions, conflicts of interest, and target venue AI policy | `fk-run research skills/peer-review/scripts/validate_review_intake.py intake.json` |
+| **2. Reporting Guidelines** | Select and audit applicable guideline checklist (CONSORT, STROBE, PRISMA) | `fk-run research skills/peer-review/scripts/select_reporting_guidelines.py profile.json` |
+| **3. Claim–Evidence Mapping** | Map central claims to data, tables, figures, and uncertainty | `fk-run research skills/peer-review/scripts/validate_claim_evidence.py claim_matrix.csv` |
+| **4. Statistics & Reproducibility** | Audit design-analysis alignment, multiplicity, power, and data/code availability | `fk-run research skills/peer-review/scripts/audit_statistics_reproducibility.py stats.json` |
+| **5. Citation Consistency** | Audit manuscript citations against reference metadata | `fk-run research skills/peer-review/scripts/audit_citations.py manuscript.md refs.csv` |
+| **6. Draft Scaffold Generation** | Generate confidential review template with major/minor critique headings | `fk-run research skills/peer-review/scripts/generate_review_scaffold.py intake.json -o review.md` |
+| **7. Quality & Tone Linting** | Verify channel separation, placeholder absence, and actionable language | `fk-run research skills/peer-review/scripts/lint_review.py review.md` |
 
 ---
 
@@ -63,7 +63,7 @@ All CLIs are local, deterministic, and dependency-free:
 - `scripts/audit_citations.py`: Pandoc citation syntax and reference consistency checker.
 - `scripts/generate_review_scaffold.py`: Generates private Markdown review drafts.
 - `scripts/lint_review.py`: Checks channel separation, professional tone, and actionability.
-- `"${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/lint_causal_claims.py"`: Lints Markdown for causal/associational claim overreach (`python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/lint_causal_claims.py" draft.md`).
+- `scripts/lint_causal_claims.py`: Lints Markdown for causal/associational claim overreach (`fk-run research skills/peer-review/scripts/lint_causal_claims.py draft.md`).
 
 ---
 

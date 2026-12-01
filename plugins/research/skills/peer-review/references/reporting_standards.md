@@ -29,9 +29,9 @@ Use the guideline’s current statement together with its explanation and elabor
 Run:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/scripts/select_reporting_guidelines.py" \
-  "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/assets/study_profile_template.json" \
-  --coverage "${CLAUDE_PLUGIN_ROOT}/skills/peer-review/assets/reporting_checklist_template.csv"
+fk-run research skills/peer-review/scripts/select_reporting_guidelines.py \
+  "$(fk-run --path research skills/peer-review/assets/study_profile_template.json)" \
+  --coverage "$(fk-run --path research skills/peer-review/assets/reporting_checklist_template.csv)"
 ```
 
 The bundled catalog is a dated aid, not a live registry. Consult the [EQUATOR Network](https://www.equator-network.org/) and official guideline site when the study type is unclear or a newer extension may apply.

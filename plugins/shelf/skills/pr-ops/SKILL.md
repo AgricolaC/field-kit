@@ -45,7 +45,7 @@ Run PR lifecycle operations from update through handoff without auto-merging.
 Outside T3 Code, watch one PR with:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/skills/pr-ops/scripts/pr-wait <pr> [--repo owner/name] [--until ready|green|any-change] [--interval 20] [--gating-bots bot1,bot2]
+fk-run shelf skills/pr-ops/scripts/pr-wait <pr> [--repo owner/name] [--until ready|green|any-change] [--interval 20] [--gating-bots bot1,bot2]
 ```
 
 - `--until ready` (default): waits for required checks to pass and zero unresolved review threads. Pass `--gating-bots greptile,macroscope` only when the repo uses gating review bots.

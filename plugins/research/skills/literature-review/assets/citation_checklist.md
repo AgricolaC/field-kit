@@ -27,7 +27,7 @@ Use this checklist to ensure your citations are accurate, complete, and properly
 - [ ] DOIs resolve correctly to the article
 - [ ] No DOI prefix in the BibTeX field (no "doi:" or "https://doi.org/")
 - [ ] Metadata from CrossRef matches your BibTeX entry
-- [ ] Run: `python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --check-dois`
+- [ ] Run: `fk-run research skills/literature-review/scripts/validate_citations.py references.bib --check-dois`
 
 ### ✓ Formatting Consistency
 
@@ -44,7 +44,7 @@ Use this checklist to ensure your citations are accurate, complete, and properly
 - [ ] No duplicate citation keys
 - [ ] No near-duplicate titles
 - [ ] Preprints updated to published versions when available
-- [ ] Run: `python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib`
+- [ ] Run: `fk-run research skills/literature-review/scripts/validate_citations.py references.bib`
 
 ### ✓ Special Characters
 
@@ -59,21 +59,21 @@ Use this checklist to ensure your citations are accurate, complete, and properly
 - [ ] Fields separated by commas
 - [ ] No comma after last field in each entry
 - [ ] Valid entry types (@article, @book, etc.)
-- [ ] Run: `python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib`
+- [ ] Run: `fk-run research skills/literature-review/scripts/validate_citations.py references.bib`
 
 ### ✓ File Organization
 
 - [ ] Bibliography sorted in logical order (by year, author, or key)
 - [ ] Consistent formatting throughout
 - [ ] No formatting inconsistencies between entries
-- [ ] Run: `python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib --sort year`
+- [ ] Run: `fk-run research skills/literature-review/scripts/format_bibtex.py references.bib --sort year`
 
 ## Automated Validation
 
 ### Step 1: Format and Clean
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib \
   --deduplicate \
   --sort year \
   --descending \
@@ -89,7 +89,7 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py"
 ### Step 2: Validate
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" clean_references.bib \
+fk-run research skills/literature-review/scripts/validate_citations.py clean_references.bib \
   --check-dois \
   --report validation_report.json \
   --verbose
@@ -116,7 +116,7 @@ cat validation_report.json
 ### Step 4: Final Check
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" clean_references.bib --verbose
+fk-run research skills/literature-review/scripts/validate_citations.py clean_references.bib --verbose
 ```
 
 **Goal**: Zero errors, minimal warnings
@@ -256,27 +256,27 @@ If you discover issues at the last minute:
 # Option 3: Google Scholar
 
 # Re-extract metadata
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --doi CORRECT_DOI
+fk-run research skills/literature-review/scripts/extract_metadata.py --doi CORRECT_DOI
 ```
 
 ### Missing Information
 
 ```bash
 # Extract from DOI
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --doi 10.xxxx/yyyy
+fk-run research skills/literature-review/scripts/extract_metadata.py --doi 10.xxxx/yyyy
 
 # Or from PMID (biomedical)
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --pmid 12345678
+fk-run research skills/literature-review/scripts/extract_metadata.py --pmid 12345678
 
 # Or from arXiv
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --arxiv 2103.12345
+fk-run research skills/literature-review/scripts/extract_metadata.py --arxiv 2103.12345
 ```
 
 ### Duplicate Entries
 
 ```bash
 # Auto-remove duplicates
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib \
   --deduplicate \
   --output fixed_references.bib
 ```
@@ -285,11 +285,11 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py"
 
 ```bash
 # Auto-fix common issues
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib \
   --output fixed_references.bib
 
 # Then validate
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" fixed_references.bib
+fk-run research skills/literature-review/scripts/validate_citations.py fixed_references.bib
 ```
 
 ## Long-Term Best Practices
@@ -321,10 +321,10 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citation
 
 ```bash
 # From DOI
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/doi_to_bibtex.py" 10.1038/nature12345
+fk-run research skills/literature-review/scripts/doi_to_bibtex.py 10.1038/nature12345
 
 # From multiple sources
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" \
+fk-run research skills/literature-review/scripts/extract_metadata.py \
   --doi 10.1038/nature12345 \
   --pmid 12345678 \
   --arxiv 2103.12345 \
@@ -335,13 +335,13 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.
 
 ```bash
 # Basic validation
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib
 
 # With DOI checking (slow but thorough)
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --check-dois
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib --check-dois
 
 # Generate report
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib \
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib \
   --report validation.json \
   --verbose
 ```
@@ -350,10 +350,10 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citation
 
 ```bash
 # Format and fix issues
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib
 
 # Remove duplicates and sort
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib \
   --deduplicate \
   --sort year \
   --descending \

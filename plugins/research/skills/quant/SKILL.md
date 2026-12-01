@@ -40,29 +40,29 @@ Run any script with `--help` for complete options.
 
 ### Metrology, Units & GUM Uncertainty
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/convert_units.py" --value 100 --unit "km/h" --to "m/s"
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/propagate_uncertainty.py" --expression "m*v**2/2" --variable "m=2.0,0.1" --variable "v=10.0,0.5"
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/uncertainty_budget.py" --spec budget.json --format markdown
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/check_plausibility.py" --quantity "diameter=15 um" --band "eukaryotic_cell_diameter=diameter"
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/format_result.py" --value 12.3456 --uncertainty 0.0789 --style latex --format text
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/audit_units.py" --input model.py --format markdown
+fk-run research skills/quant/scripts/convert_units.py --value 100 --unit "km/h" --to "m/s"
+fk-run research skills/quant/scripts/propagate_uncertainty.py --expression "m*v**2/2" --variable "m=2.0,0.1" --variable "v=10.0,0.5"
+fk-run research skills/quant/scripts/uncertainty_budget.py --spec budget.json --format markdown
+fk-run research skills/quant/scripts/check_plausibility.py --quantity "diameter=15 um" --band "eukaryotic_cell_diameter=diameter"
+fk-run research skills/quant/scripts/format_result.py --value 12.3456 --uncertainty 0.0789 --style latex --format text
+fk-run research skills/quant/scripts/audit_units.py --input model.py --format markdown
 ```
 
 ### Redacted Local EDA (stdlib-only, fail-closed)
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/tabular_profile.py" data.csv --root . --output profile.json
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/missingness_leakage_audit.py" data.csv --root . --entity-column subject_id --split-column split
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/distribution_sensitivity.py" data.csv --root . --column val --output sensitivity.json
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/eda_analyzer.py" data.csv --root . --format markdown --output eda_report.md
+fk-run research skills/quant/scripts/tabular_profile.py data.csv --root . --output profile.json
+fk-run research skills/quant/scripts/missingness_leakage_audit.py data.csv --root . --entity-column subject_id --split-column split
+fk-run research skills/quant/scripts/distribution_sensitivity.py data.csv --root . --column val --output sensitivity.json
+fk-run research skills/quant/scripts/eda_analyzer.py data.csv --root . --format markdown --output eda_report.md
 ```
 
 ### Design, Power & Assumption Diagnostics (optional `numpy`/`pandas`/`scipy`/`statsmodels`/`pyDOE3`)
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/randomization.py" --method block --n 60 --arms treatment,control --seed 42 --output schedule.csv
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/doe_designs.py" --design two_level --factors '{"temp":[20,60],"conc":[1,10]}' --seed 42
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/power.py" --mode sample-size --test t_ind --effect-size 0.5 --power 0.80
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/simulate_power.py" --example two_group --n 64 --effect 0.5 --sims 1000
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/assumption_checks.py" data.csv --value-col score --group-col group
+fk-run research skills/quant/scripts/randomization.py --method block --n 60 --arms treatment,control --seed 42 --output schedule.csv
+fk-run research skills/quant/scripts/doe_designs.py --design two_level --factors '{"temp":[20,60],"conc":[1,10]}' --seed 42
+fk-run research skills/quant/scripts/power.py --mode sample-size --test t_ind --effect-size 0.5 --power 0.80
+fk-run research skills/quant/scripts/simulate_power.py --example two_group --n 64 --effect 0.5 --sims 1000
+fk-run research skills/quant/scripts/assumption_checks.py data.csv --value-col score --group-col group
 ```
 
 ---

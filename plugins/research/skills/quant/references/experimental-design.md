@@ -24,10 +24,10 @@ Pre-data-collection study architecture: treatment assignment, nuisance-factor bl
 
 ```bash
 # Seeded permuted-block or cluster allocation schedule (requires numpy, pandas)
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/randomization.py" --method block --n 60 --arms treatment,control --ratio 2,1 --seed 42 --output schedule.csv
+fk-run research skills/quant/scripts/randomization.py --method block --n 60 --arms treatment,control --ratio 2,1 --seed 42 --output schedule.csv
 
 # Seeded DOE matrix in real factor units (requires numpy, pandas, pyDOE3)
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/quant/scripts/doe_designs.py" --design two_level --factors '{"temp_C":[20,60],"conc_mM":[1,10],"pH":[6,8]}' --seed 42 --output runs.csv
+fk-run research skills/quant/scripts/doe_designs.py --design two_level --factors '{"temp_C":[20,60],"conc_mM":[1,10],"pH":[6,8]}' --seed 42 --output runs.csv
 ```
 
 Both scripts also expose importable Python helpers (`block_randomization`, `stratified_block_randomization`, `cluster_randomization`, `two_level_factorial`, `fractional_factorial`, `plackett_burman`, `central_composite`, `box_behnken`, `latin_hypercube`).

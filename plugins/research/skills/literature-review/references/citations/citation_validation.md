@@ -55,7 +55,7 @@ Invalid: doi:10.1038/... (should omit "doi:" prefix in BibTeX)
 
 **Automated check** (recommended):
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib --check-dois
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib --check-dois
 ```
 
 **Process**:
@@ -148,7 +148,7 @@ doi OR url    % At least one required
 #### Validation Script
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib
 ```
 
 **Output**:
@@ -215,7 +215,7 @@ author = {{World Health Organization}}
 
 **Automated validation**:
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib
 ```
 
 **Checks for**:
@@ -367,7 +367,7 @@ url = {bit.ly/...}  % URL shortener (not permanent)
 
 **Automated detection**:
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib
 ```
 
 **Output**:
@@ -454,7 +454,7 @@ title = {Title with {Protected} Text}
 #### Validation
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib
 ```
 
 **Checks**:
@@ -471,7 +471,7 @@ python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citation
 Run comprehensive validation:
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib
 ```
 
 **Checks all**:
@@ -545,7 +545,7 @@ Examine validation report:
 Send the result to a new file so the original survives a bad run:
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib \
   --output fixed_references.bib
 ```
 
@@ -580,7 +580,7 @@ grep -A 10 "Smith2024" fixed_references.bib
 Validate after fixes:
 
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" fixed_references.bib --verbose
+fk-run research skills/literature-review/scripts/validate_citations.py fixed_references.bib --verbose
 ```
 
 Should show:
@@ -636,14 +636,14 @@ Use this checklist before final submission:
 
 ```bash
 # After extraction
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/extract_metadata.py" --doi ... --output refs.bib
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" refs.bib
+fk-run research skills/literature-review/scripts/extract_metadata.py --doi ... --output refs.bib
+fk-run research skills/literature-review/scripts/validate_citations.py refs.bib
 
 # After manual edits
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" refs.bib
+fk-run research skills/literature-review/scripts/validate_citations.py refs.bib
 
 # Before submission
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" refs.bib --check-dois
+fk-run research skills/literature-review/scripts/validate_citations.py refs.bib --check-dois
 ```
 
 ### 2. Use Automated Tools
@@ -661,7 +661,7 @@ nor `--in-place` it prints to stdout and leaves the input alone.
 
 ```bash
 # Reformat into a separate file
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/format_bibtex.py" references.bib \
+fk-run research skills/literature-review/scripts/format_bibtex.py references.bib \
   --output references_fixed.bib
 
 # Review changes
@@ -825,7 +825,7 @@ Validation ensures citation quality:
 
 Use automated tools:
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/skills/literature-review/scripts/validate_citations.py" references.bib
+fk-run research skills/literature-review/scripts/validate_citations.py references.bib
 ```
 
 Follow workflow:
