@@ -1,0 +1,11 @@
+subject_id,split,outcome
+S01,train,1.2
+S02,train,2.4
+S02,test,2.1
+S03,train,NA
+S04,train,3.1
+S05,train,0.8
+S05,test,0.9
+S06,test,
+S07,test,4.0
+S08,test,1.7

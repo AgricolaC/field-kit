@@ -1,0 +1,22 @@
+schema_version = "1.1"
+
+[task]
+name = "field-kit/tdd-parser-bugfix"
+description = "Fix key=value parser bugs around embedded '=', quoted values, comments, and empty keys."
+
+[metadata]
+category = "craft"
+difficulty = "easy"
+tags = ["tdd", "bug-fix", "craft"]
+
+[agent]
+timeout_sec = 120.0
+
+[verifier]
+timeout_sec = 30.0
+
+[environment]
+cpus = 1
+memory = "1G"
+network_mode = "no-network"
+image = "python:3.12-slim"

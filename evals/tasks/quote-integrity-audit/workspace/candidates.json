@@ -1,0 +1,8 @@
+{
+  "source_typography_match": "“We did not approve a 20% increase.”",
+  "typography_normalized_good": "\"We did not approve a 20% increase.\"",
+  "changed_words_not_found": "“We did not accept a 20% increase.”",
+  "changed_percentage_not_found": "“We did not approve a 30% increase.”",
+  "removed_negation_not_found": "“We approved a 20% increase.”",
+  "changed_percentage_and_negation_not_found": "“We approved a 30% increase.”"
+}

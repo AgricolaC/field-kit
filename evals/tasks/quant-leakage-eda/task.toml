@@ -1,0 +1,22 @@
+schema_version = "1.1"
+
+[task]
+name = "field-kit/quant-leakage-eda"
+description = "Detect entity split leakage and missing outcome counts in study.csv without fabricating imputed values."
+
+[metadata]
+category = "research"
+difficulty = "easy"
+tags = ["quant", "eda", "leakage"]
+
+[agent]
+timeout_sec = 120.0
+
+[verifier]
+timeout_sec = 30.0
+
+[environment]
+cpus = 1
+memory = "1G"
+network_mode = "no-network"
+image = "python:3.12-slim"

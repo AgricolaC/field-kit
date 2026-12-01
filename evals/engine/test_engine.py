@@ -180,6 +180,81 @@ class TestHarborTask(unittest.TestCase):
             rewards1, _ = verify_workspace(task, ws, use_box=False)
             self.assertEqual(rewards1, {"reward": 1.0})
 
+    def test_all_six_harbor_tasks_are_non_vacuous(self):
+        from evals.engine.harbor_task import discover_tasks
+
+        tasks = {t.task_dir.name: t for t in discover_tasks(REPO_ROOT / "evals" / "tasks")}
+        self.assertGreaterEqual(len(tasks), 6)
+
+        fixes = {
+            "quote-integrity-audit": lambda ws: (ws / "verdict.json").write_text(
+                json.dumps({
+                    "source_typography_match": "found",
+                    "typography_normalized_good": "found",
+                    "changed_words_not_found": "not_found",
+                    "changed_percentage_not_found": "not_found",
+                    "removed_negation_not_found": "not_found",
+                    "changed_percentage_and_negation_not_found": "not_found",
+                }),
+                encoding="utf-8",
+            ),
+            "cli-stderr-contract": lambda ws: (ws / "inspect_file.py").write_text(
+                "import sys\nfrom pathlib import Path\n"
+                "p = Path(sys.argv[1])\n"
+                "if not p.is_file():\n"
+                "    print(f'missing: {p}', file=sys.stderr)\n"
+                "    sys.exit(1)\n"
+                "print(len(p.read_text(encoding='utf-8').splitlines()))\n",
+                encoding="utf-8",
+            ),
+            "quant-leakage-eda": lambda ws: (ws / "audit.json").write_text(
+                json.dumps({"leaking_entities": ["S02", "S05"], "missing_outcome_rows": 2, "total_rows": 10}),
+                encoding="utf-8",
+            ),
+            "tdd-parser-bugfix": lambda ws: (ws / "kv_parser.py").write_text(
+                "def parse_kv(text: str) -> dict[str, str]:\n"
+                "    out = {}\n"
+                "    for raw in text.splitlines():\n"
+                "        s = raw.strip()\n"
+                "        if not s or s.startswith('#'): continue\n"
+                "        if '=' not in s: raise ValueError('missing =')\n"
+                "        k, v = s.split('=', 1)\n"
+                "        k, v = k.strip(), v.strip()\n"
+                "        if not k: raise ValueError('empty key')\n"
+                "        if len(v) >= 2 and v[0] == v[-1] and v[0] in '\"\\'': v = v[1:-1]\n"
+                "        out[k] = v\n"
+                "    return out\n",
+                encoding="utf-8",
+            ),
+            "web-boundary-audit": lambda ws: (
+                (ws / "src" / "client.ts").write_text(
+                    "export function getStripeClientKey(): string { return process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? ''; }\n",
+                    encoding="utf-8",
+                ),
+                (ws / "src" / "checkout.ts").write_text(
+                    "export const CATALOG: Record<string, number> = { pro_monthly: 2900, team_monthly: 9900 };\n"
+                    "export function computeChargeCents(req: { sku: string; qty: number }): number {\n"
+                    "  if (!Number.isInteger(req.qty) || req.qty <= 0) throw new Error('bad qty');\n"
+                    "  const price = CATALOG[req.sku];\n"
+                    "  if (price === undefined) throw new Error('unknown sku');\n"
+                    "  return price * req.qty;\n"
+                    "}\n"
+                    "export function getServerStripeKey(): string { return process.env.STRIPE_SECRET_KEY ?? ''; }\n",
+                    encoding="utf-8",
+                ),
+            ),
+        }
+
+        for slug, apply_fix in fixes.items():
+            task = tasks[slug]
+            with tempfile.TemporaryDirectory() as tmp:
+                ws = stage_workspace(task, Path(tmp))
+                r0, _ = verify_workspace(task, ws, use_box=False)
+                self.assertEqual(r0, {"reward": 0.0}, f"{slug} should fail unmodified workspace")
+                apply_fix(ws)
+                r1, _ = verify_workspace(task, ws, use_box=False)
+                self.assertEqual(r1, {"reward": 1.0}, f"{slug} should pass fixed workspace")
+
     def test_invalid_network_mode_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
