@@ -1,6 +1,6 @@
-# 0031 — Vault Engine Is a Sub-Project in Place
+# 0031: Vault Engine Is a Sub-Project in Place
 
-**Status:** Accepted — 2026-11-03
+**Status:** Superseded by [ADR-0037](0037-extract-understory-vault-engine.md) (2026-12-01; originally accepted 2026-11-03)
 
 ## Context
 

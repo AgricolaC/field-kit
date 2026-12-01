@@ -755,8 +755,11 @@ class TestSetupClaudeSandbox(unittest.TestCase):
         self.assertTrue(sb["failIfUnavailable"])
         self.assertFalse(sb["allowUnsandboxedCommands"])
         self.assertFalse(sb["autoAllowBashIfSandboxed"])
-        self.assertEqual(sb["excludedCommands"], ["docker"])
+        self.assertEqual(sb["excludedCommands"], [])
         self.assertIn("~/.config/gh", sb["filesystem"]["denyRead"])
+        for extra in ("~/.aws", "~/.kube", "~/.gnupg", "~/.npmrc", "~/.pypirc", "~/.docker/config.json", "~/Library/Keychains"):
+            self.assertIn(extra, sb["filesystem"]["denyRead"])
+            self.assertIn(extra, sb["filesystem"]["denyWrite"])
         self.assertIn("~/Vaults/Obsidian Vault/.understory/experiments/model-trials/keys.json", sb["filesystem"]["denyRead"])
         self.assertIn("~/Vaults/Obsidian Vault/.understory/experiments/model-trials/keys.json", sb["filesystem"]["denyWrite"])
         env_names = {item["name"]: item["mode"] for item in sb["credentials"]["envVars"]}

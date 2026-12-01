@@ -363,9 +363,21 @@ claude_check "N2: Claude Grep rooted at scratch vault root with keys.json denied
   "{\"tool_name\":\"Grep\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$TMP_BASE/other-vault\",\"pattern\":\"keys\"}}" deny
 agy_check "N2: Antigravity grep_search rooted at ~/.config denied" \
   "{\"toolCall\":{\"name\":\"grep_search\",\"args\":{\"SearchPath\":\"$FAKE_HOME/.config\",\"Query\":\"oauth\"}},\"cwd\":\"$WORK_REPO\"}" deny
-mkdir -p "$FAKE_HOME/Vaults/Obsidian Vault/10_Literature"
-claude_check "N2: Claude Grep inside normal vault notes subfolder allowed" \
-  "{\"tool_name\":\"Grep\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$FAKE_HOME/Vaults/Obsidian Vault/10_Literature\",\"pattern\":\"hello\"}}" allow
+mkdir -p "$FAKE_HOME/Vaults/Obsidian Vault/10_Literature" "$FAKE_HOME/Library/Caches/uv" "$FAKE_HOME/Downloads"
+claude_check "N2: Claude Grep inside vault notes from non-vault cwd denied (ADR-0035)" \
+  "{\"tool_name\":\"Grep\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"path\":\"$FAKE_HOME/Vaults/Obsidian Vault/10_Literature\",\"pattern\":\"hello\"}}" deny
+claude_check "N2: Claude Grep inside vault notes from vault cwd allowed (ADR-0035)" \
+  "{\"tool_name\":\"Grep\",\"cwd\":\"$FAKE_HOME/Vaults/Obsidian Vault\",\"tool_input\":{\"path\":\"$FAKE_HOME/Vaults/Obsidian Vault/10_Literature\",\"pattern\":\"hello\"}}" allow
+claude_check "ADR-0035: Read ~/.aws/credentials denied" \
+  "{\"tool_name\":\"Read\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$FAKE_HOME/.aws/credentials\"}}" deny
+claude_check "ADR-0035: Read ~/Library/Cookies denied" \
+  "{\"tool_name\":\"Read\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$FAKE_HOME/Library/Cookies/Cookies.binarycookies\"}}" deny
+claude_check "ADR-0035: Read Chrome profile denied" \
+  "{\"tool_name\":\"Read\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$FAKE_HOME/Library/Application Support/Google/Chrome/Default/Cookies\"}}" deny
+claude_check "ADR-0035: Read ~/Library/Caches allowed" \
+  "{\"tool_name\":\"Read\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$FAKE_HOME/Library/Caches/uv/index.json\"}}" allow
+claude_check "ADR-0035: Read ~/Downloads allowed" \
+  "{\"tool_name\":\"Read\",\"cwd\":\"$WORK_REPO\",\"tool_input\":{\"file_path\":\"$FAKE_HOME/Downloads/paper.pdf\"}}" allow
 
 echo ""
 echo "write-scope-guard: passed: $pass, failed: $fail"

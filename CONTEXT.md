@@ -25,8 +25,14 @@ _Avoid_: Permanent session classification.
 **Shelf inbox (`plugins/shelf`)**: The zero-cost holding inbox for un-integrated external mechanisms or experimental skills (`disable-model-invocation: true`, plugin disabled globally) awaiting a live session to reach for them.
 _Avoid_: Using `shelf` as a demotion graveyard for broken skills, or placing curated per-project domain suites (`web`, `mobile`, `seo`, `studio`, `science-*`) into `shelf`.
 
-**Harness parity**: Exact agreement between Claude frontmatter (`disable-model-invocation: true`) and Codex policy (`agents/openai.yaml` `allow_implicit_invocation: false`) on whether a skill enters the implicit startup catalog.
-_Avoid_: Pseudo-keys such as `router-exempt:` that silence repo linters while still leaking descriptions into the runtime router.
+**Harness parity**: Exact agreement across active harnesses (Claude Code and Antigravity/T3 Code) on global rules, fail-closed safety guards, deferred skill visibility (`disable-model-invocation: true`), and portable script invocation via `fk-run`.
+_Avoid_: Pseudo-keys such as `router-exempt:` that silence repo linters while leaking descriptions into the runtime router, or Claude-only `${CLAUDE_PLUGIN_ROOT}` shell commands in skill Markdown.
+
+**Understory**: The standalone Obsidian vault engine repository (`~/dev/understory`) owning the Python study/SRS/retrieval/MCP/Pulse codebase and `<vault>/.understory/scripts` projection, exposed via `understory`, `understory-mcp`, and `understory-sync`. `field-kit/plugins/vault` holds only the thin skill hubs, fail-open hooks, and MCP wiring.
+_Avoid_: Treating the vault engine as an in-place sub-project of `field-kit` or importing vault internals from `field-kit` core.
+
+**Portable skill launcher (`fk-run`)**: The single PATH-installed dispatcher (`~/.local/bin/fk-run`) that resolves plugin scripts via `${CLAUDE_PLUGIN_ROOT}` when set and falls back to the main clone's `plugins/<plugin>` directory otherwise.
+_Avoid_: Hardcoding `$HOME/dev/field-kit` or raw `${CLAUDE_PLUGIN_ROOT}` paths inside skill Markdown commands.
 
 **Clean seam**: Clear boundary between global/project execution context and private domain stores. Project codebases do not store personal pursuits or life tracking; vault operations route via `plugins/vault` to the Obsidian Vault (`~/Documents/Obsidian Vault`).
 _Avoid_: Leaking private life atlas state or FSRS internal algorithms into general project instructions.
@@ -53,3 +59,21 @@ _Avoid_: Reading the chat first and calling the review independent.
 
 **Spawn ledger**: The SQLite table in `$STATE/trace.sqlite` holding one deduplicated row per matched sub-agent spawn with its role, resolved model, last-request token counts, final context size, duration, tool-call count, status, and any null reason, reported per role by `bin/fk-trace`. The ledger does not hold a spawn's total token use, because the hook payload carries only the sub-agent's last API request.
 _Avoid_: Treating a ledger row as total token spend or cost, or treating a null field as zero.
+
+**Tier A host boundary**: Host-level macOS Seatbelt + `write_scope_guard.py` isolation for trusted personal repos, blocking credential stores, sensitive `~/Library` session/personal subpaths, and direct `Obsidian Vault` reads when `cwd` sits outside the vault.
+_Avoid_: Treating Tier A as untrusted-code containment or blanket-denying `~/Library/Caches`.
+
+**Tier B microVM (`fk-box`)**: An ephemeral Linux microVM launched via `bin/fk-box` (backed by Apple's `container` CLI) mounting only the target workspace at `/workspace` with no `$HOME`, no Docker socket, and default-off networking.
+_Avoid_: Running untrusted repos or autonomous ablations directly on the host.
+
+**Harbor task**: A self-contained Tier 3 eval directory (`task.toml`, `instruction.md`, `tests/test.sh`) that runs an agent in isolation and emits a fail-closed finite numeric reward.
+_Avoid_: Ungraded prompt transcripts or LLM-as-judge-only scoring where a deterministic test script works.
+
+**Eval arm**: One tested configuration in a side-by-side matrix (model, effort, and skill/vanilla toggle) executed across repeated epochs to measure `pass@k`, `pass^k`, `clustered_stderr`, and token cost.
+_Avoid_: Drawing conclusions from `n=1` runs without a vanilla control arm.
+
+**Verified eval isolation**: Mechanically asserted zero-bleed execution of a vanilla control arm confirmed from Claude Code's `stream-json` `init` event (0 field-kit plugins, 0 user `CLAUDE.md` rules), failing closed if host config leaks.
+_Avoid_: Assuming a host `claude -p` invocation is vanilla without inspecting its runtime init telemetry.
+
+**Context-budget ratchet**: The committed token-count baseline (`evals/context-budget.json`) for always-on auto-invocable skill metadata that CI forbids exceeding without an explicit baseline update.
+_Avoid_: Arbitrary hardcoded token limits invented without measuring the current catalog.

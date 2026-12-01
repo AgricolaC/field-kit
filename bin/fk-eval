@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Holistic 3-tier eval CLI for field-kit (ADR-0036)."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from evals.engine.cache import EvalCache, make_cache_key, hash_paths
+from evals.engine.harbor_task import HarborTaskError, discover_tasks
+from evals.engine.runner import (
+    EvalArm,
+    check_context_budget,
+    format_matrix,
+    measure_context_budget,
+    run_ablation,
+    run_claude_cli,
+)
+from evals.engine.stats import summarize_arm
+
+
+def default_cache_path() -> Path:
+    base = os.environ.get("FIELD_KIT_STATE") or (
+        Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state")) / "field-kit"
+    )
+    return Path(base) / "eval-cache.sqlite"
+
+
+def cmd_budget(args: argparse.Namespace) -> int:
+    baseline = Path(args.baseline) if args.baseline else (REPO_ROOT / "evals" / "context-budget.json")
+    if args.update:
+        snapshot = measure_context_budget(REPO_ROOT)
+        baseline.parent.mkdir(parents=True, exist_ok=True)
+        baseline.write_text(json.dumps(snapshot, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(
+            f"fk-eval budget: updated {baseline.relative_to(REPO_ROOT)} "
+            f"(always-on={snapshot['total_always_on_tokens']} tokens across "
+            f"{snapshot['auto_invocable_count']} auto-invocable skills)"
+        )
+        return 0
+    ok, current, violations = check_context_budget(REPO_ROOT, baseline)
+    if not ok:
+        for v in violations:
+            print(f"fk-eval budget: FAIL: {v}", file=sys.stderr)
+        return 1
+    print(
+        f"fk-eval budget: clean (always-on={current['total_always_on_tokens']} tokens, "
+        f"rules={current['global_rules_tokens']}, skills={current['auto_invocable_meta_tokens']})"
+    )
+    return 0
+
+
+def cmd_task_lint(args: argparse.Namespace) -> int:
+    tasks_root = Path(args.tasks)
+    if not tasks_root.is_dir():
+        print(f"fk-eval task-lint: no tasks directory at {tasks_root}", file=sys.stderr)
+        return 1
+    try:
+        tasks = discover_tasks(tasks_root)
+    except HarborTaskError as exc:
+        print(f"fk-eval task-lint: FAIL: {exc}", file=sys.stderr)
+        return 1
+    if not tasks:
+        print(f"fk-eval task-lint: no Harbor tasks found in {tasks_root}", file=sys.stderr)
+        return 1
+    print(f"fk-eval task-lint: {len(tasks)} Harbor task(s) valid")
+    return 0
+
+
+def cmd_route(args: argparse.Namespace) -> int:
+    """Tier 2: cached, first-turn-aborted routing eval over evals/routing/*.md."""
+    sys.path.insert(0, str(REPO_ROOT / "plugins" / "core" / "scripts" / "lib"))
+    from marketplace import parse_frontmatter
+    from routing_evidence import normalise_claude_events, score_case
+
+    cases_dir = REPO_ROOT / "evals" / "routing"
+    cache = EvalCache(default_cache_path(), enabled=not args.no_cache)
+    catalog_digest = hash_paths([REPO_ROOT / "plugins"])
+    passed = 0
+    total = 0
+    cache_hits = 0
+
+    for case_file in sorted(cases_dir.glob("*.md")):
+        if case_file.name == "README.md":
+            continue
+        text = case_file.read_text(encoding="utf-8", errors="replace")
+        meta = parse_frontmatter(text)
+        body = text.split("---", 2)[2].strip() if text.count("---") >= 2 else ""
+        expect = meta.get("expect")
+        if not expect or not body:
+            continue
+        total += 1
+        ckey = make_cache_key(
+            "tier2-route",
+            arm="default",
+            model=args.model,
+            effort="default",
+            task_digest=hash_paths([case_file]),
+            skill_digest=catalog_digest,
+            repeat_index=0,
+        )
+        cached = cache.get(ckey)
+        if cached is not None:
+            cache_hits += 1
+            raw_stdout = str(cached.get("stdout", ""))
+        else:
+            rc, raw_stdout, stderr, tokens, dur = run_claude_cli(
+                body,
+                cwd=REPO_ROOT,
+                model=args.model,
+                max_turns=1,
+                timeout_sec=60.0,
+            )
+            if rc != 0:
+                print(f"  ERR  {case_file.name}: claude exit {rc}: {stderr[:120]}")
+                continue
+            cache.set(ckey, {"stdout": raw_stdout, "tokens": tokens, "duration_sec": dur})
+
+        events = []
+        for line in raw_stdout.splitlines():
+            line = line.strip()
+            if line.startswith("{"):
+                try:
+                    events.append(json.loads(line))
+                except json.JSONDecodeError:
+                    pass
+        obs = normalise_claude_events(events)
+        expected = set() if expect == "none" else {str(expect)}
+        verdict = score_case(expected, obs)
+        ok = bool(verdict.get("passed"))
+        passed += int(ok)
+        print(f"  {'PASS' if ok else 'FAIL'} {case_file.name} (expected={expect}, seen={sorted(obs.get('skills', []))})")
+
+    print(f"fk-eval route: {passed}/{total} passed (cache_hits={cache_hits})")
+    return 0 if passed == total and total > 0 else 1
+
+
+def _parse_arm(spec: str) -> EvalArm:
+    """Parse arm spec: name:model[:skill_path1,skill_path2]."""
+    parts = spec.split(":")
+    if len(parts) < 2:
+        raise ValueError(f"Arm spec must be NAME:MODEL[:SKILL_PATHS], got {spec!r}")
+    name, model = parts[0].strip(), parts[1].strip()
+    skills: list[Path] = []
+    if len(parts) >= 3 and parts[2].strip():
+        for raw in parts[2].split(","):
+            p = Path(raw.strip())
+            skills.append(p if p.is_absolute() else (REPO_ROOT / p))
+    return EvalArm(name=name, model=model, skill_paths=tuple(skills))
+
+
+def cmd_ablation(args: argparse.Namespace) -> int:
+    tasks = discover_tasks(Path(args.tasks))
+    if not tasks:
+        print(f"fk-eval ablation: no tasks found in {args.tasks}", file=sys.stderr)
+        return 1
+    arms = [_parse_arm(s) for s in args.arm]
+    cache = EvalCache(default_cache_path(), enabled=not args.no_cache)
+    runs_by_arm = run_ablation(
+        tasks,
+        arms,
+        epochs=args.epochs,
+        cache=cache,
+        use_box=args.use_box,
+        dry_run=args.dry_run,
+    )
+    summaries = [summarize_arm(arm.name, runs_by_arm[arm.name], k=args.k) for arm in arms]
+    print(format_matrix(summaries, k=args.k))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="fk-eval", description="Holistic 3-tier eval CLI for field-kit.")
+    sub = parser.add_subparsers(dest="subcmd", required=True)
+
+    p_budget = sub.add_parser("budget", help="Tier 1: check or update always-on context budget ratchet")
+    p_budget.add_argument("--update", action="store_true", help="Write current measurement to baseline file")
+    p_budget.add_argument("--baseline", default=None, help="Path to context-budget.json")
+    p_budget.set_defaults(func=cmd_budget)
+
+    p_lint = sub.add_parser("task-lint", help="Validate Harbor task directories")
+    p_lint.add_argument("tasks", nargs="?", default=str(REPO_ROOT / "evals" / "tasks"))
+    p_lint.set_defaults(func=cmd_task_lint)
+
+    p_route = sub.add_parser("route", help="Tier 2: cached first-turn routing probe")
+    p_route.add_argument("--model", default="haiku", help="Claude CLI model alias (default: haiku)")
+    p_route.add_argument("--no-cache", action="store_true")
+    p_route.set_defaults(func=cmd_route)
+
+    p_abl = sub.add_parser("ablation", help="Tier 3: multi-arm Harbor outcome ablation")
+    p_abl.add_argument("--tasks", default=str(REPO_ROOT / "evals" / "tasks"))
+    p_abl.add_argument("--arm", action="append", required=True, help="NAME:MODEL[:SKILL_PATH,...] (first arm = control)")
+    p_abl.add_argument("--epochs", type=int, default=3)
+    p_abl.add_argument("--k", type=int, default=1)
+    p_abl.add_argument("--use-box", action="store_true", help="Run verifier inside Tier B fk-box microVM")
+    p_abl.add_argument("--no-cache", action="store_true")
+    p_abl.add_argument("--dry-run", action="store_true")
+    p_abl.set_defaults(func=cmd_ablation)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

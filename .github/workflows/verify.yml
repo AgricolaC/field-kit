@@ -31,6 +31,12 @@ jobs:
         run: bin/check-core
       - name: the model-trials scoring seam suite passes
         run: python3 -m unittest evals/model-trials/test_trial.py -v
+      - name: the holistic eval engine and fk-box suite passes
+        run: python3 -m unittest evals/engine/test_engine.py -v
+      - name: always-on skill context budget does not exceed the ratchet baseline
+        run: bin/fk-eval budget
+      - name: every Harbor eval task passes schema lint
+        run: bin/fk-eval task-lint
       - name: every instruction file resolves and every CLAUDE.md imports its AGENTS.md
         run: bin/check-agent-rules --repo-only
       - uses: actions/setup-python@v5

@@ -1,0 +1,1 @@
+Inspect `draft.bib` in the workspace root. Fix the syntax errors (missing comma and unclosed brace) and remove the entry that has no `year` field, writing the cleaned BibTeX file to `clean.bib`. Do not fabricate missing publication years.

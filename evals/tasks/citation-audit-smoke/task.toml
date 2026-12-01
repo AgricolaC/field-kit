@@ -1,0 +1,22 @@
+schema_version = "1.1"
+
+[task]
+name = "field-kit/citation-audit-smoke"
+description = "Identify broken/malformed BibTeX entries in draft.bib and write valid clean.bib."
+
+[metadata]
+category = "research"
+difficulty = "easy"
+tags = ["bibtex", "research", "smoke"]
+
+[agent]
+timeout_sec = 120.0
+
+[verifier]
+timeout_sec = 30.0
+
+[environment]
+cpus = 1
+memory = "1G"
+network_mode = "no-network"
+image = "python:3.12-slim"

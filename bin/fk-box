@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Launch an ephemeral Tier B Linux microVM/container mounting only the workspace."""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+DEFAULT_IMAGE = "python:3.12-slim"
+
+
+def detect_runtime(requested: str = "auto") -> str:
+    if requested != "auto":
+        return requested
+    if shutil.which("container"):
+        return "container"
+    if shutil.which("docker"):
+        return "docker"
+    raise FileNotFoundError(
+        "No Tier B container runtime found (expected Apple 'container' or 'docker'). "
+        "Install with: brew install container"
+    )
+
+
+def build_command(
+    *,
+    runtime: str,
+    image: str,
+    workspace: Path,
+    command: list[str],
+    no_net: bool = True,
+    read_only: bool = False,
+    cpus: int = 2,
+    memory: str = "2G",
+    workdir: str = "/workspace",
+    mount_ro: list[str] | None = None,
+    mount_rw: list[str] | None = None,
+    env: list[str] | None = None,
+    interactive: bool = False,
+) -> list[str]:
+    real_ws = Path(os.path.realpath(workspace))
+    if not real_ws.exists():
+        raise ValueError(f"Workspace path does not exist: {workspace}")
+
+    args: list[str] = [runtime, "run", "--rm"]
+    if interactive:
+        args.extend(["-i", "-t"])
+
+    if runtime == "container":
+        args.extend(["--cpus", str(cpus), "--memory", memory])
+        if no_net:
+            args.extend(["--network", "none", "--no-dns"])
+        ws_mount = f"type=bind,source={real_ws},target=/workspace" + (",readonly" if read_only else "")
+        args.extend(["--mount", ws_mount])
+        for spec in mount_ro or ():
+            host, guest = _split_mount(spec)
+            args.extend(["--mount", f"type=bind,source={host},target={guest},readonly"])
+        for spec in mount_rw or ():
+            host, guest = _split_mount(spec)
+            args.extend(["--mount", f"type=bind,source={host},target={guest}"])
+    elif runtime == "docker":
+        args.extend(["--cpus", str(cpus), "--memory", memory, "--cap-drop=ALL", "--security-opt=no-new-privileges"])
+        if no_net:
+            args.extend(["--network", "none"])
+        ws_opt = ":ro" if read_only else ""
+        args.extend(["-v", f"{real_ws}:/workspace{ws_opt}"])
+        for spec in mount_ro or ():
+            host, guest = _split_mount(spec)
+            args.extend(["-v", f"{host}:{guest}:ro"])
+        for spec in mount_rw or ():
+            host, guest = _split_mount(spec)
+            args.extend(["-v", f"{host}:{guest}"])
+    else:
+        raise ValueError(f"Unsupported runtime: {runtime}")
+
+    args.extend(["-w", workdir])
+    for item in env or ():
+        args.extend(["-e", item])
+
+    args.append(image)
+    args.extend(command)
+    return args
+
+
+def _split_mount(spec: str) -> tuple[Path, str]:
+    if ":" not in spec:
+        raise ValueError(f"Mount spec must be HOST:GUEST, got {spec!r}")
+    host_raw, guest = spec.rsplit(":", 1)
+    host = Path(os.path.realpath(os.path.expanduser(host_raw)))
+    if not host.exists():
+        raise ValueError(f"Mount host path does not exist: {host_raw}")
+    if not guest.startswith("/"):
+        raise ValueError(f"Mount guest path must be absolute, got {guest!r}")
+    return host, guest
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="fk-box",
+        description="Run a command inside an ephemeral Tier B Linux microVM with zero $HOME mount.",
+    )
+    parser.add_argument("--runtime", choices=("auto", "container", "docker"), default="auto")
+    parser.add_argument("--image", default=DEFAULT_IMAGE, help=f"OCI image (default: {DEFAULT_IMAGE})")
+    parser.add_argument("--workspace", default=".", help="Host workspace directory mounted at /workspace")
+    parser.add_argument("--workdir", default="/workspace", help="Working directory inside the VM")
+    parser.add_argument("--read-only", action="store_true", help="Mount /workspace read-only")
+    net = parser.add_mutually_exclusive_group()
+    net.add_argument("--no-net", dest="no_net", action="store_true", default=True, help="Disable network (default)")
+    net.add_argument("--allow-net", dest="no_net", action="store_false", help="Allow outbound network")
+    parser.add_argument("--cpus", type=int, default=2, help="vCPU limit (default: 2)")
+    parser.add_argument("--memory", default="2G", help="Memory limit (default: 2G)")
+    parser.add_argument("--mount-ro", action="append", default=[], metavar="HOST:GUEST")
+    parser.add_argument("--mount-rw", action="append", default=[], metavar="HOST:GUEST")
+    parser.add_argument("-e", "--env", action="append", default=[], metavar="KEY=VAL")
+    parser.add_argument("-it", "--interactive", action="store_true", help="Attach interactive TTY")
+    parser.add_argument("--print-cmd", action="store_true", help="Print resolved runtime command and exit 0")
+    parser.add_argument("command", nargs=argparse.REMAINDER, help="Command to execute after '--'")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    cmd = list(args.command)
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    if not cmd:
+        print("fk-box: missing command (pass '-- <cmd> [args...]')", file=sys.stderr)
+        return 2
+    try:
+        runtime = detect_runtime(args.runtime)
+        full_cmd = build_command(
+            runtime=runtime,
+            image=args.image,
+            workspace=Path(os.path.expanduser(args.workspace)),
+            command=cmd,
+            no_net=args.no_net,
+            read_only=args.read_only,
+            cpus=args.cpus,
+            memory=args.memory,
+            workdir=args.workdir,
+            mount_ro=args.mount_ro,
+            mount_rw=args.mount_rw,
+            env=args.env,
+            interactive=args.interactive,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"fk-box: {exc}", file=sys.stderr)
+        return 2
+
+    if args.print_cmd:
+        print(" ".join(full_cmd))
+        return 0
+
+    proc = subprocess.run(full_cmd)
+    return proc.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

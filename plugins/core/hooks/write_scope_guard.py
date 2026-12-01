@@ -231,7 +231,32 @@ def extract_search_targets(args: object, cwd: Path) -> list[Path]:
                     pass
             if val.startswith(("~/", "/")) or any(
                 m in val.casefold()
-                for m in (".ssh", ".config/gh", ".git-credentials", ".netrc", "model-trials/keys.json")
+                for m in (
+                    ".ssh",
+                    ".config/gh",
+                    ".git-credentials",
+                    ".netrc",
+                    ".aws",
+                    ".kube",
+                    ".gnupg",
+                    ".npmrc",
+                    ".pypirc",
+                    ".docker/config.json",
+                    "library/keychains",
+                    "library/cookies",
+                    "library/safari",
+                    "library/mail",
+                    "library/messages",
+                    "library/group containers",
+                    "library/containers",
+                    "library/application support/google/chrome",
+                    "library/application support/arc",
+                    "library/application support/firefox",
+                    "library/application support/bravesoftware",
+                    "library/application support/microsoft edge",
+                    "obsidian vault",
+                    "model-trials/keys.json",
+                )
             ):
                 base = targets[0]
                 if val.startswith(("~/", "/")):
@@ -283,7 +308,7 @@ def linked_git_dirs(anchor: Path) -> list[Path]:
     return dirs
 
 
-def check_sensitive(target: Path, *, is_search: bool = False) -> None:
+def check_sensitive(target: Path, *, is_search: bool = False, cwd: Path | None = None) -> None:
     home = home_dir()
     # Always compare sensitive paths case-insensitively on macOS/Windows and for
     # canonical dotfile/key names everywhere to prevent case-variant bypasses.
@@ -295,12 +320,47 @@ def check_sensitive(target: Path, *, is_search: bool = False) -> None:
     ):
         raise Deny(f"Blocked access to sensitive SSH path '{target}'.")
 
-    for name in (".git-credentials", ".netrc"):
+    for name in (".git-credentials", ".netrc", ".npmrc", ".pypirc"):
         cred_real = Path(os.path.realpath(home / name))
         if is_within(target, cred_real, case_insensitive=ci) or (
             is_search and is_within(cred_real, target, case_insensitive=ci)
         ):
             raise Deny(f"Blocked access to sensitive credential file '{target}'.")
+
+    for rel_parts in (
+        (".aws",),
+        (".kube",),
+        (".gnupg",),
+        (".docker", "config.json"),
+        ("Library", "Keychains"),
+        ("Library", "Cookies"),
+        ("Library", "Safari"),
+        ("Library", "Mail"),
+        ("Library", "Messages"),
+        ("Library", "Group Containers"),
+        ("Library", "Containers"),
+        ("Library", "Application Support", "Google", "Chrome"),
+        ("Library", "Application Support", "Arc"),
+        ("Library", "Application Support", "Firefox"),
+        ("Library", "Application Support", "BraveSoftware"),
+        ("Library", "Application Support", "Microsoft Edge"),
+    ):
+        sec_real = Path(os.path.realpath(home.joinpath(*rel_parts)))
+        if is_within(target, sec_real, case_insensitive=ci) or (
+            is_search and is_within(sec_real, target, case_insensitive=ci)
+        ):
+            raise Deny(f"Blocked access to sensitive credential/personal path '{target}'.")
+
+    for vault_parent in ("Documents", "Vaults"):
+        vault_real = Path(os.path.realpath(home / vault_parent / "Obsidian Vault"))
+        cwd_in_vault = cwd is not None and is_within(cwd, vault_real, case_insensitive=ci)
+        if not cwd_in_vault and (
+            is_within(target, vault_real, case_insensitive=ci)
+            or (is_search and is_within(vault_real, target, case_insensitive=ci))
+        ):
+            raise Deny(
+                f"Blocked direct access to Obsidian Vault '{target}' from outside the vault (use field-kit-vault MCP for scoped retrieval)."
+            )
 
     gh_real = Path(os.path.realpath(home / ".config" / "gh"))
     if is_search and is_within(gh_real, target, case_insensitive=ci):
@@ -518,11 +578,11 @@ def evaluate(raw: str) -> None:
     cwd = resolve_cwd(data)
     if is_search:
         for target in extract_search_targets(args, cwd):
-            check_sensitive(target, is_search=True)
+            check_sensitive(target, is_search=True, cwd=cwd)
         return
 
     target = extract_target_path(args, cwd)
-    check_sensitive(target)
+    check_sensitive(target, cwd=cwd)
     if is_edit:
         check_protected_write(target, cwd)
         binding = resolve_binding(data, cwd)

@@ -186,17 +186,45 @@ def detect_worktree_git_dir(repo_root: Path) -> tuple[Path | None, Path | None]:
     return git_dir, common_git_dir
 
 
-def default_deny_read_paths() -> list[Path]:
-    """Return realpath-resolved default sensitive credential paths."""
+SENSITIVE_LIBRARY_SUBPATHS: tuple[tuple[str, ...], ...] = (
+    ("Library", "Keychains"),
+    ("Library", "Cookies"),
+    ("Library", "Safari"),
+    ("Library", "Mail"),
+    ("Library", "Messages"),
+    ("Library", "Group Containers"),
+    ("Library", "Containers"),
+    ("Library", "Application Support", "Google", "Chrome"),
+    ("Library", "Application Support", "Arc"),
+    ("Library", "Application Support", "Firefox"),
+    ("Library", "Application Support", "BraveSoftware"),
+    ("Library", "Application Support", "Microsoft Edge"),
+)
+
+
+def default_deny_read_paths(*, repo_root: Path | None = None) -> list[Path]:
+    """Return realpath-resolved default sensitive credential, Library, and cross-vault paths."""
     home = Path.home()
+    real_repo = _real_path(repo_root) if repo_root is not None else None
     candidates = [
         home / ".config" / "gh",
         home / ".ssh",
         home / ".git-credentials",
         home / ".netrc",
+        home / ".aws",
+        home / ".kube",
+        home / ".gnupg",
+        home / ".npmrc",
+        home / ".pypirc",
+        home / ".docker" / "config.json",
+        *(home.joinpath(*parts) for parts in SENSITIVE_LIBRARY_SUBPATHS),
         home / "Documents" / "Obsidian Vault" / ".understory" / "experiments" / "model-trials" / "keys.json",
         home / "Vaults" / "Obsidian Vault" / ".understory" / "experiments" / "model-trials" / "keys.json",
     ]
+    for vault_parent in ("Documents", "Vaults"):
+        vault_real = _real_path(home / vault_parent / "Obsidian Vault")
+        if real_repo is None or not real_repo.is_relative_to(vault_real):
+            candidates.append(vault_real)
     return _dedupe_paths([_real_path(p) for p in candidates])
 
 
@@ -330,7 +358,7 @@ def compile_sbpl(
     # (prevents `mv keys.json k && cat k` when the parent directory is writable).
     read_denies: list[Path] = []
     if include_defaults:
-        read_denies.extend(default_deny_read_paths())
+        read_denies.extend(default_deny_read_paths(repo_root=repo_root))
     read_denies.extend(_real_path(p) for p in deny_read)
     deduped_read_denies = _dedupe_paths(read_denies)
 

@@ -141,8 +141,10 @@ def print_template(template: dict, detailed: bool = True) -> None:
     print(f"\n{template['full_name']}")
     print(f"  ID: {template['id']}")
     print(f"  Category: {template['category']}")
-    print(f"  File: {path}")
-    print(f"  Exists: {'yes' if path.is_file() else 'NO'}")
+    if path.is_file():
+        print(f"  File: {path}")
+    else:
+        print("  Bundled scaffold: pruned at git tag pre-trim-2026-12 (fetch official package from source URL)")
     if not detailed:
         return
 

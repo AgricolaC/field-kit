@@ -1,0 +1,117 @@
+{
+  "auto_invocable_count": 27,
+  "auto_invocable_meta_tokens": 847,
+  "global_rules_tokens": 525,
+  "schema": "field-kit.context-budget/1",
+  "skills": {
+    "core:brainstorming": {
+      "body_lines": 65,
+      "meta_tokens": 25
+    },
+    "core:delegate": {
+      "body_lines": 99,
+      "meta_tokens": 31
+    },
+    "core:flow": {
+      "body_lines": 74,
+      "meta_tokens": 23
+    },
+    "core:grilling": {
+      "body_lines": 98,
+      "meta_tokens": 29
+    },
+    "core:to-questionnaire": {
+      "body_lines": 54,
+      "meta_tokens": 35
+    },
+    "core:wait-what": {
+      "body_lines": 54,
+      "meta_tokens": 25
+    },
+    "core:writing-plans": {
+      "body_lines": 89,
+      "meta_tokens": 24
+    },
+    "craft:bug-fix": {
+      "body_lines": 58,
+      "meta_tokens": 22
+    },
+    "craft:code-archaeology": {
+      "body_lines": 85,
+      "meta_tokens": 35
+    },
+    "craft:code-review": {
+      "body_lines": 116,
+      "meta_tokens": 24
+    },
+    "craft:codebase-design": {
+      "body_lines": 111,
+      "meta_tokens": 25
+    },
+    "craft:how": {
+      "body_lines": 64,
+      "meta_tokens": 22
+    },
+    "craft:prototype": {
+      "body_lines": 75,
+      "meta_tokens": 23
+    },
+    "craft:research": {
+      "body_lines": 97,
+      "meta_tokens": 31
+    },
+    "craft:tdd": {
+      "body_lines": 65,
+      "meta_tokens": 21
+    },
+    "craft:unslop": {
+      "body_lines": 78,
+      "meta_tokens": 25
+    },
+    "design:audit": {
+      "body_lines": 67,
+      "meta_tokens": 41
+    },
+    "design:design": {
+      "body_lines": 95,
+      "meta_tokens": 26
+    },
+    "factory:interview": {
+      "body_lines": 102,
+      "meta_tokens": 23
+    },
+    "meta:cannibalize": {
+      "body_lines": 68,
+      "meta_tokens": 26
+    },
+    "meta:plugin-review": {
+      "body_lines": 133,
+      "meta_tokens": 25
+    },
+    "meta:writing-skills": {
+      "body_lines": 51,
+      "meta_tokens": 32
+    },
+    "research:paper-lookup": {
+      "body_lines": 147,
+      "meta_tokens": 39
+    },
+    "research:peer-review": {
+      "body_lines": 83,
+      "meta_tokens": 54
+    },
+    "vault:learn": {
+      "body_lines": 68,
+      "meta_tokens": 73
+    },
+    "vault:life-interview": {
+      "body_lines": 135,
+      "meta_tokens": 38
+    },
+    "web:web": {
+      "body_lines": 38,
+      "meta_tokens": 50
+    }
+  },
+  "total_always_on_tokens": 1372
+}
