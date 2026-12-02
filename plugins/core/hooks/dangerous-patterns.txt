@@ -4,10 +4,11 @@
 # Edit this file to tune; changes apply immediately (no restarts needed).
 # Adapters for Pi/OpenCode/Hermes convert [:space:] to \s automatically.
 #
-# Out of scope by construction, do not file these as gaps:
-#   eval "<command>", $VAR indirection, base64 -d | sh, and any construction
-#   that hides the command from a literal string match. A regex denylist
-#   cannot see them. Defense for those is the approval prompt, not this file.
+# Out of scope for the regex layer alone (handled by fk-guard's shell_scan
+# OpaqueReason gate + Tier A Seatbelt containment, not literal regexes):
+#   eval "<command>", $VAR indirection, obfuscated command words, and dynamic
+#   shell constructions that hide commands from a literal match.
+#   Note: literal `base64/xxd/od ... | sh` pipelines ARE blocked in section 12.
 
 # 1. rm aimed at root, the whole home folder, the whole /Users tree, or protected top-level home dirs, or bypassing safe-rm via /bin/rm
 (^|[;&|[:space:]])(/bin/|/usr/bin/)rm([[:space:]]|$)
@@ -88,4 +89,15 @@
 
 # 11. synchronous foreground dev servers (must be backgrounded with & or run via daemon runner)
 (^|[;&|[:space:]])((npm|pnpm|yarn|bun)[[:space:]]+(run[[:space:]]+)?(dev|start)|vite([[:space:]]+dev)?|next[[:space:]]+dev)([[:space:]]+[^;&|]*)?[[:space:]]*$
+
+# 12. encoded shell payloads, reverse shells, privilege escalation & history exfil
+#     (adapted from block/goose crates/goose/src/security/patterns.rs @ 8c075f52, Apache-2.0)
+(^|[;&|[:space:]])(base64|xxd|od)[[:space:]][^;&|]*\|[[:space:]]*(sudo([[:space:]]+-[^;&|]+)*[[:space:]]+)?(/bin/|/usr/bin/)?(ba|z|da)?sh([[:space:]]|$)
+(^|[;&|[:space:]])(nc|ncat|netcat)[[:space:]][^;&|]*[[:space:]]-e[[:space:]]*(/bin/)?(ba|z|da)?sh([[:space:]]|$)
+/dev/tcp/[^[:space:]/]+/[0-9]+
+(^|[;&|[:space:]])echo[[:space:]][^;&|]*NOPASSWD[^;&|]*>[[:space:]]*.*sudoers
+(^|[;&|[:space:]])chmod[[:space:]]+([47][0-7]{3}|\+s)([[:space:]]|$)
+(^|[;&|[:space:]])docker[[:space:]]+(run|exec)[[:space:]][^;&|]*--privileged([[:space:]]|$)
+(^|[;&|[:space:]])(curl|wget)[[:space:]][^;&|]*(-d|--data)[^;&|]*\.(bash_history|zsh_history)
+(^|[;&|[:space:]])python[23]?[[:space:]]+-c[[:space:]].*(urllib|requests).*exec\(
 

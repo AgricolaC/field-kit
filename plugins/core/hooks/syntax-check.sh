@@ -21,6 +21,11 @@ while [ -L "$src" ]; do
 done
 here=$(CDPATH= cd -- "$(dirname -- "$src")" && pwd -P)
 
+FK_GUARD="${FK_GUARD_BIN:-$here/../../../bin/fk-guard}"
+if [ "${FK_GUARD_DISABLE:-0}" != "1" ] && [ -x "$FK_GUARD" ]; then
+  exec "$FK_GUARD" syntax "$@"
+fi
+
 fail_open() {
   case " $* " in
     *" antigravity "*) printf '{}\n' ;;

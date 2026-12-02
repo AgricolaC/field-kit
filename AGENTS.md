@@ -7,7 +7,7 @@ Edits on the main clone immediately affect later sessions in every harness. Veri
 ## Harnesses
 
 - Active harnesses are **Claude Code** and **Antigravity** (including T3 Code's separate Antigravity homes). Exact global link targets live in `plugins/core/scripts/lib/global_install.py`.
-- **Antigravity** does not register field-kit skills; its agents read them by path.
+- `bin/setup-global` syncs global rules, Antigravity hooks/plugins, `~/.local/bin/fk-run`, and enabled non-deferred skills into `~/.gemini/config/skills/` (pruning stale/broken field-kit links) while verifying `bin/fk-guard` freshness (`bin/build-fk-guard`).
 - `bin/setup-global` and `bin/check-agent-rules` always resolve symlinks against the **main clone**, even when run from a git worktree. Branch edits to `rules/` or `harness/` take effect globally only after merge; run `bin/setup-global` after merging changes there.
 
 ## Guards

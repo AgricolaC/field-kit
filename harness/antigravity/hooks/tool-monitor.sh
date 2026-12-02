@@ -1,0 +1,1 @@
+../../../plugins/core/hooks/tool-monitor.sh

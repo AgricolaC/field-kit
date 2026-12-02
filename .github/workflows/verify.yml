@@ -7,6 +7,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: guards/fk-guard
+      - name: build and unit-test compiled Rust fk-guard binary
+        run: |
+          cargo test --manifest-path guards/fk-guard/Cargo.toml
+          bin/build-fk-guard
       - name: every marketplace entry resolves to a real plugin
         run: bin/check-manifests
       - name: new skills and plugins enter through the shelf
@@ -21,6 +28,8 @@ jobs:
         run: plugins/core/hooks/test-write-scope-guard.sh
       - name: the PostToolUse syntax check catches broken Python, JSON, TOML, and shell edits
         run: plugins/core/hooks/test-syntax-check.sh
+      - name: adversarial red-team security suite passes (obfuscation, egress, symlinks, doom-loop, stop-check)
+        run: plugins/core/hooks/test-redteam.sh
       - name: every routing eval names a real, auto-invocable skill
         run: bin/check-evals
       - name: no deferred skill is orphaned
@@ -43,6 +52,10 @@ jobs:
         run: bin/fk-eval task-lint
       - name: every instruction file resolves and every CLAUDE.md imports its AGENTS.md
         run: bin/check-agent-rules --repo-only
+      - name: prose hygiene and NOTICE license compliance pass
+        run: |
+          bin/check-prose
+          bin/check-notice
   stamp:
     runs-on: ubuntu-latest
     steps:
@@ -69,6 +82,14 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: guards/fk-guard
+      - name: build and test fk-guard on macOS arm64 (Seatbelt overwrite + red-team)
+        run: |
+          cargo test --manifest-path guards/fk-guard/Cargo.toml
+          bin/build-fk-guard
+          plugins/core/hooks/test-redteam.sh
       - name: macOS Seatbelt SBPL compiler and live sandbox-exec escape probes pass
         run: python3 -m unittest plugins/core/scripts/lib/test_sandbox_sbpl.py -v
       - name: cross-harness file-ops guard passes on macOS APFS (case-insensitive)

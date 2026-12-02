@@ -77,3 +77,18 @@ _Avoid_: Assuming a host `claude -p` invocation is vanilla without inspecting it
 
 **Context-budget ratchet**: The committed token-count baseline (`evals/context-budget.json`) for always-on auto-invocable skill metadata that CI forbids exceeding without an explicit baseline update.
 _Avoid_: Arbitrary hardcoded token limits invented without measuring the current catalog.
+
+**`fk-guard`**: The minimal-dependency compiled Rust binary (`guards/fk-guard` -> `bin/fk-guard`) consolidating `cmd`, `file-ops`, `subagent`, `syntax`, `tool-monitor`, and `stop-check` hooks across Antigravity and Claude Code, appending trace telemetry to `$FIELD_KIT_STATE/trace-events.jsonl` for lazy SQLite folding by `bin/fk-trace`.
+_Avoid_: Porting cold-path Python/network tooling (`paper-lookup`, `fk-eval`, `setup-global`) into Rust or adding C/async runtime dependencies (`tokio`, `rusqlite`) to the hook hot path.
+
+**Seatbelt `overwrite`**: Antigravity-native Tier A kernel containment where `fk-guard cmd` compiles an SBPL profile in-process and returns a `PreToolUse` `overwrite` rewriting `CommandLine` to execute under `/usr/bin/sandbox-exec`, enforcing credential, sensitive `~/Library`, Obsidian Vault, and `field-kit` state isolation on every shell call.
+_Avoid_: Treating regex denylists alone as an OS security boundary, or enabling `overwrite` without verified shell-quoting and dev-toolchain spike tests.
+
+**Opaque shell & egress gates**: Fail-closed command analysis inside `fk-guard cmd` (cannibalized from OpenCode `shell/scan.ts` + Goose `egress_inspector.rs`) that routes dynamic/obfuscated shell (`eval`, `$(...)`, backticks) and unknown outbound transfers (`curl -d`, `scp`, `s3://`) to `force_ask`/`ask`, while keeping destructive commands and credential exfil hard-denied.
+_Avoid_: Silently allowing `eval` or outbound exfiltration because it missed a flat regex, or hard-blocking legitimate `$(...)` without a human prompt.
+
+**Doom-loop breaker (`tool-monitor`)**: Per-conversation repetition guard (cannibalized from Goose `tool_monitor.rs`) in `fk-guard` that triggers `force_ask` (`REP-001`) after 3 consecutive identical `(tool, args)` calls to stop runaway retry loops.
+_Avoid_: Unbounded identical tool retries burning context and quota.
+
+**Stop verification hook (`stop-check`)**: Antigravity `Stop` hook (cannibalized from Goose `agents/retry.rs`) that runs a repo- or plan-declared verification command with a bounded timeout and 8 KB stderr tail cap before allowing turn completion, guarded by `continuationActive` and zero-cost no-op when no check is declared.
+_Avoid_: Unbounded continuation loops or running slow checks when no verification contract exists.

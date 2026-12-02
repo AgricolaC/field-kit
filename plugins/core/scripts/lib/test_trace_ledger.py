@@ -371,6 +371,7 @@ class GateLedgerContractTest(unittest.TestCase):
         self.assertEqual(snapshot(state_err, "approvals"), snapshot(state_ok, "approvals"))
         self.assertEqual(snapshot(state_err, "counts"), snapshot(state_ok, "counts"))
 
+        trace_store.fold_pending_events(state_err)
         err_log = (state_err / "trace-errors.log").read_text().splitlines()
         self.assertEqual(len(err_log), 1)
 
@@ -440,6 +441,7 @@ class GateLedgerContractTest(unittest.TestCase):
         counts = json.loads(count_files[0].read_text())
         self.assertEqual(counts["ingest"], 6)
 
+        trace_store.fold_pending_events(self.state)
         err_lines = (self.state / "trace-errors.log").read_text().splitlines()
         self.assertEqual(len(err_lines), 1)
 
@@ -498,6 +500,7 @@ class GateLedgerContractTest(unittest.TestCase):
         self.assertEqual(res_spawn.returncode, 0, res_spawn.stderr)
         self.assertEqual(res_spawn.stdout.strip(), "{}")
 
+        trace_store.fold_pending_events(self.state)
         with sqlite3.connect(trace_store.store_path(self.state)) as conn:
             rows = conn.execute("SELECT tool, null_reason FROM spawns WHERE plan_id = 'mcp1'").fetchall()
         self.assertEqual(

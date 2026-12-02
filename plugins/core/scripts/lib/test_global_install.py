@@ -122,6 +122,63 @@ class GlobalInstallTest(unittest.TestCase):
         os.utime(session, (old, old))
         self.assertEqual(gi.codex_idle_days(self.home), 40)
 
+    def test_antigravity_skill_sync_prunes_broken_and_retires_legacy_json(self):
+        # Create minimal marketplace with one active skill, one deferred skill, and one shelf skill
+        (self.root / ".claude-plugin").mkdir(parents=True, exist_ok=True)
+        (self.root / ".claude-plugin" / "marketplace.json").write_text(
+            '{"name":"field-kit","plugins":[{"name":"core","source":"./plugins/core"},{"name":"shelf","source":"./plugins/shelf"}]}\n'
+        )
+        flow = self.root / "plugins" / "core" / "skills" / "flow"
+        flow.mkdir(parents=True, exist_ok=True)
+        (flow / "SKILL.md").write_text("---\nname: flow\ndescription: route\n---\n")
+        deferred = self.root / "plugins" / "core" / "skills" / "deferred-one"
+        deferred.mkdir(parents=True, exist_ok=True)
+        (deferred / "SKILL.md").write_text(
+            "---\nname: deferred-one\ndescription: opt\ndisable-model-invocation: true\n---\n"
+        )
+        shelf = self.root / "plugins" / "shelf" / "skills" / "exp"
+        shelf.mkdir(parents=True, exist_ok=True)
+        (shelf / "SKILL.md").write_text("---\nname: exp\ndescription: shelf\n---\n")
+
+        skills_dir = self.home / ".gemini" / "config" / "skills"
+        skills_dir.mkdir(parents=True, exist_ok=True)
+        # Broken field-kit symlink + foreign symlink + legacy field-kit-plugins.json
+        (skills_dir / "old-trimmed").symlink_to(self.root / "plugins" / "research" / "skills" / "old-trimmed")
+        foreign = self.home / "ext-skill"
+        foreign.mkdir()
+        (skills_dir / "foreign-skill").symlink_to(foreign)
+        legacy_json = self.home / ".gemini" / "config" / "field-kit-plugins.json"
+        legacy_json.write_text("{}\n")
+        # Even if Claude disables core@field-kit, Antigravity still syncs non-shelf plugins (ADR-0040 Q6).
+        claude_settings = self.home / ".claude" / "settings.json"
+        claude_settings.parent.mkdir(parents=True, exist_ok=True)
+        claude_settings.write_text('{"enabledPlugins": {"core@field-kit": false}}\n')
+
+        report = gi.install(self.root, self.home)
+        self.assertEqual(report.problems, [])
+        self.assertTrue((skills_dir / "flow").is_symlink())
+        self.assertFalse((skills_dir / "deferred-one").exists())
+        self.assertFalse((skills_dir / "exp").exists())
+        self.assertFalse((skills_dir / "old-trimmed").is_symlink())
+        self.assertTrue((skills_dir / "foreign-skill").is_symlink())
+        self.assertFalse(legacy_json.exists())
+        self.assertEqual(gi.check(self.root, self.home).problems, [])
+
+    def test_fk_guard_freshness_warning(self):
+        src = self.root / "guards" / "fk-guard" / "src"
+        src.mkdir(parents=True)
+        (self.root / "guards" / "fk-guard" / "Cargo.toml").write_text('[package]\nname="fk-guard"\n')
+        (src / "main.rs").write_text("fn main() {}\n")
+        report = gi.check(self.root, self.home)
+        self.assertTrue(any("fk-guard" in p for p in report.problems))
+        binary = self.root / "bin" / "fk-guard"
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        binary.write_text("#!/bin/sh\n")
+        binary.chmod(0o755)
+        now = time.time() + 10
+        os.utime(binary, (now, now))
+        self.assertIsNone(gi._fk_guard_problem(self.root))
+
 
 if __name__ == "__main__":
     unittest.main()

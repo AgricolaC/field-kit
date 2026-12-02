@@ -32,6 +32,8 @@ from pathlib import Path
 CODEX_IDLE_DAYS = 30
 PLUGIN_SOURCE = Path("harness") / "antigravity"
 PLUGIN_TARGET = Path(".gemini") / "config" / "plugins" / "field-kit"
+AGY_SKILLS_DIR = Path(".gemini") / "config" / "skills"
+STALE_AGY_PLUGINS_JSON = Path(".gemini") / "config" / "field-kit-plugins.json"
 T3_ANTIGRAVITY_HOMES = Path(".t3") / "userdata" / "providers" / "antigravity"
 
 
@@ -74,6 +76,57 @@ def plugin_dirs(home: Path) -> list[Path]:
     return dirs
 
 
+def _antigravity_skill_links(root: Path, home: Path) -> list[Link]:
+    """Non-deferred skills from all non-shelf plugins linked into ~/.gemini/config/skills.
+
+    Independent of Claude Code's ~/.claude/settings.json so disabling a plugin
+    in Claude Code never prunes skills from Antigravity (ADR-0040 Q6).
+    """
+    manifest = root / ".claude-plugin" / "marketplace.json"
+    if not manifest.is_file():
+        return []
+    lib_dir = str(Path(__file__).resolve().parent)
+    if lib_dir not in sys.path:
+        sys.path.insert(0, lib_dir)
+    import marketplace
+
+    mp = marketplace.Marketplace.discover(root=root, home=home)
+    skills_target = home / AGY_SKILLS_DIR
+    specs: list[Link] = []
+    seen_names: set[str] = set()
+    for plugin in mp.plugins():
+        if plugin.name == "shelf":
+            continue
+        for skill in plugin.skills:
+            if skill.deferred or skill.name in seen_names:
+                continue
+            seen_names.add(skill.name)
+            specs.append(Link(skills_target / skill.name, skill.path.parent))
+    return specs
+
+
+def _fk_guard_problem(root: Path) -> str | None:
+    """Warn if guards/fk-guard exists in the clone but bin/fk-guard is missing or stale."""
+    cargo_toml = root / "guards" / "fk-guard" / "Cargo.toml"
+    if not cargo_toml.is_file():
+        return None
+    binary = root / "bin" / "fk-guard"
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        return f"{binary}: missing compiled fk-guard binary; run bin/build-fk-guard"
+    bin_mtime = binary.stat().st_mtime
+    sources = [cargo_toml]
+    cargo_lock = root / "guards" / "fk-guard" / "Cargo.lock"
+    if cargo_lock.is_file():
+        sources.append(cargo_lock)
+    src_dir = root / "guards" / "fk-guard" / "src"
+    if src_dir.is_dir():
+        sources.extend(src_dir.rglob("*.rs"))
+    newest = max(p.stat().st_mtime for p in sources)
+    if newest > bin_mtime:
+        return f"{binary}: older than guards/fk-guard/src; run bin/build-fk-guard"
+    return None
+
+
 def links(root: Path, home: Path) -> list[Link]:
     specs = [Link(home / ".claude" / "CLAUDE.md", root / "rules" / "global.md")]
     fk_run = root / "bin" / "fk-run"
@@ -84,6 +137,7 @@ def links(root: Path, home: Path) -> list[Link]:
         files = [p for p in sorted(source_dir.rglob("*")) if p.is_symlink() or not p.is_dir()]
         for plugin_dir in plugin_dirs(home):
             specs.extend(Link(plugin_dir / p.relative_to(source_dir), p) for p in files)
+    specs.extend(_antigravity_skill_links(root, home))
     return specs
 
 
@@ -103,13 +157,20 @@ def _state(link: Link, root: Path) -> str:
 
 
 def _stale_extras(root: Path, home: Path, wanted: set[Path]) -> list[Path]:
-    """Links in a plugin directory that point into the clone at a file
-    that no longer exists there."""
+    """Links in plugin or Antigravity skills directories that point into the
+    clone at a file/skill that no longer exists or is no longer active."""
     extras = []
     for plugin_dir in plugin_dirs(home):
         if not plugin_dir.is_dir():
             continue
         for path in plugin_dir.rglob("*"):
+            if path in wanted or not path.is_symlink():
+                continue
+            if _ours(os.readlink(path), root):
+                extras.append(path)
+    skills_dir = home / AGY_SKILLS_DIR
+    if skills_dir.is_dir():
+        for path in sorted(skills_dir.iterdir()):
             if path in wanted or not path.is_symlink():
                 continue
             if _ours(os.readlink(path), root):
@@ -133,6 +194,12 @@ def check(root: Path, home: Path) -> Report:
             report.problems.append(f"{link.target}: exists but is not a field-kit link; move it aside by hand")
     for extra in _stale_extras(root, home, {link.target for link in specs}):
         report.problems.append(f"{extra}: stale link; run bin/setup-global")
+    stale_json = home / STALE_AGY_PLUGINS_JSON
+    if stale_json.is_file():
+        report.problems.append(f"{stale_json}: retired legacy config; run bin/setup-global to remove")
+    guard_problem = _fk_guard_problem(root)
+    if guard_problem:
+        report.problems.append(guard_problem)
     return report
 
 
@@ -177,6 +244,13 @@ def install(root: Path, home: Path) -> Report:
     for extra in _stale_extras(root, home, {link.target for link in specs}):
         extra.unlink()
         report.actions.append(f"removed stale {extra}")
+    stale_json = home / STALE_AGY_PLUGINS_JSON
+    if stale_json.is_file():
+        stale_json.unlink()
+        report.actions.append(f"removed retired {stale_json}")
+    guard_problem = _fk_guard_problem(root)
+    if guard_problem:
+        report.problems.append(guard_problem)
     return report
 
 

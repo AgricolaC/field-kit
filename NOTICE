@@ -84,6 +84,19 @@ Harbor (harbor-framework/harbor)
   `task.toml` schema, stale-reward purge, and fail-closed finite numeric reward
   parsing adapted into `evals/engine/harbor_task.py` (ADR-0036).
 
+block/goose
+  Copyright (c) Block, Inc. and Goose contributors
+  Source:   https://github.com/block/goose
+  Commit:   8c075f52d5142f95a274ff8e737705682dd3a7dc (2026-12-01)
+  License:  Apache-2.0 — https://www.apache.org/licenses/LICENSE-2.0
+
+  High-ROI security and verification mechanisms adapted into `guards/fk-guard/`
+  and `plugins/core/hooks/dangerous-patterns.txt` (ADR-0040):
+  - `guards/fk-guard/src/egress.rs` (from `crates/goose/src/security/egress_inspector.rs`)
+  - `guards/fk-guard/src/tool_monitor.rs` (from `crates/goose/src/tool_monitor.rs`)
+  - `guards/fk-guard/src/stop_check.rs` (from `crates/goose/src/agents/retry.rs`)
+  - `plugins/core/hooks/dangerous-patterns.txt` section 12 (from `crates/goose/src/security/patterns.rs`)
+
 ================================================================================
 MIT License
 ================================================================================
@@ -218,6 +231,16 @@ Promptfoo (promptfoo/promptfoo)
 
   Repeat-scoped disk cache key semantics, 14-day TTL, and error exclusion
   adapted into `evals/engine/cache.py` (ADR-0036).
+
+anomalyco/opencode
+  Copyright (c) 2025 opencode
+  Source:   https://github.com/anomalyco/opencode
+  Commit:   a389dc2635c324d79a757ce8dbbe6134b4aa051c (2026-12-01)
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Quote-aware POSIX shell command splitting and fail-closed `OpaqueReason`
+  classification adapted from `packages/core/src/shell/scan.ts` into
+  `guards/fk-guard/src/shell_scan.rs` (ADR-0040).
 
 ================================================================================
 SIL Open Font License 1.1

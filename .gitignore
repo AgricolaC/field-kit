@@ -57,6 +57,10 @@ node_modules/
 .claude/worktrees/
 evals/routing/drafts/
 
+# Compiled Rust fk-guard build outputs (rebuilt locally by bin/build-fk-guard)
+guards/fk-guard/target/
+bin/fk-guard
+
 # The vault template ships its machine-layer rules; never ignore them.
 !plugins/vault/template/assets/.understory/
 

@@ -16,7 +16,30 @@ REPO_ROOT = LIB_DIR.parents[3]
 FK_SANDBOX = REPO_ROOT / "bin" / "fk-sandbox"
 SETUP_CLAUDE_SANDBOX = REPO_ROOT / "bin" / "setup-claude-sandbox"
 SANDBOX_TEMPLATE = REPO_ROOT / "harness" / "claude" / "sandbox-settings.json"
-HAS_SANDBOX_EXEC = os.path.isfile("/usr/bin/sandbox-exec") and os.access("/usr/bin/sandbox-exec", os.X_OK)
+def _can_apply_sandbox() -> bool:
+    if not (os.path.isfile("/usr/bin/sandbox-exec") and os.access("/usr/bin/sandbox-exec", os.X_OK)):
+        return False
+    try:
+        proc = subprocess.run(
+            ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true"],
+            capture_output=True,
+        )
+        if proc.returncode == 0:
+            return True
+        if os.environ.get("CI") == "true":
+            raise RuntimeError(
+                f"CI=true requires live /usr/bin/sandbox-exec tests, but sandbox_apply failed: {proc.stderr.decode(errors='replace').strip()}"
+            )
+        print(
+            "WARNING: skipping TestLiveSandboxExec live probes (nested sandbox_apply refused by macOS Seatbelt)",
+            file=sys.stderr,
+        )
+        return False
+    except OSError:
+        return False
+
+
+HAS_SANDBOX_EXEC = _can_apply_sandbox()
 
 if str(LIB_DIR) not in sys.path:
     sys.path.insert(0, str(LIB_DIR))

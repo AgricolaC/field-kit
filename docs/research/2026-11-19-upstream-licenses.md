@@ -260,3 +260,28 @@ files:
   - `plugins/craft/references/opening-a-pr.md`
   - `plugins/shelf/skills/pr-ops/`
 source: https://raw.githubusercontent.com/t3dotgg/tstack/11e37a74d0a6868c121cd0910ab2b3bd9873b92a/LICENSE
+
+## block/goose
+
+repo: https://github.com/block/goose
+license: Apache-2.0
+read_at: 8c075f52d5142f95a274ff8e737705682dd3a7dc (read 2026-12-02)
+copyright: "Copyright (c) Block, Inc. and Goose contributors"
+requires: "Retain copyright notice, license text, and NOTICE attribution; note modifications in adapted files."
+files:
+  - `guards/fk-guard/src/egress.rs`
+  - `guards/fk-guard/src/tool_monitor.rs`
+  - `guards/fk-guard/src/stop_check.rs`
+  - `plugins/core/hooks/dangerous-patterns.txt`
+source: https://raw.githubusercontent.com/block/goose/8c075f52d5142f95a274ff8e737705682dd3a7dc/LICENSE
+
+## anomalyco/opencode
+
+repo: https://github.com/anomalyco/opencode
+license: MIT
+read_at: a389dc2635c324d79a757ce8dbbe6134b4aa051c (read 2026-12-02)
+copyright: "Copyright (c) 2025 opencode"
+requires: "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software."
+files:
+  - `guards/fk-guard/src/shell_scan.rs`
+source: https://raw.githubusercontent.com/anomalyco/opencode/a389dc2635c324d79a757ce8dbbe6134b4aa051c/LICENSE

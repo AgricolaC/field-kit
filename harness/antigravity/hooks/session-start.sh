@@ -1,0 +1,1 @@
+../../../plugins/core/hooks/session-start.sh

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import json
 import sqlite3
 import time
@@ -432,8 +433,69 @@ def _aggregate(rows: list[sqlite3.Row]) -> dict:
     }
 
 
+def events_path(state: Path) -> Path:
+    return state / "trace-events.jsonl"
+
+
+def fold_pending_events(state: Path) -> int:
+    """Fold pending JSONL trace events emitted by fk-guard into trace.sqlite."""
+    ev_path = events_path(state)
+    if not ev_path.is_file():
+        return 0
+    state.mkdir(parents=True, exist_ok=True)
+    lock_path = state / "trace-events.lock"
+    folded = 0
+    with lock_path.open("a+", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh, fcntl.LOCK_EX)
+        try:
+            if not ev_path.is_file():
+                return 0
+            lines = ev_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            if not lines:
+                ev_path.unlink(missing_ok=True)
+                return 0
+            remaining: list[str] = []
+            corrupt: list[str] = []
+            for idx, line in enumerate(lines, start=1):
+                if not line.strip():
+                    continue
+                try:
+                    event = json.loads(line)
+                    if not isinstance(event, dict):
+                        raise ValueError("event is not a JSON object")
+                except (ValueError, json.JSONDecodeError) as exc:
+                    log_error(state, f"fold_pending_events line {idx} corrupt JSON quarantined: {exc}")
+                    corrupt.append(line)
+                    continue
+                try:
+                    record_spawns(
+                        state,
+                        harness=str(event.get("harness") or "claude"),
+                        tool=str(event.get("tool") or ""),
+                        raw=str(event.get("raw") or ""),
+                        entries=list(event.get("entries") or []),
+                    )
+                    folded += 1
+                except StoreVersionError:
+                    raise
+                except Exception as exc:
+                    log_error(state, f"fold_pending_events line {idx} failed: {exc}")
+                    remaining.append(line)
+            if corrupt:
+                with (state / "trace-events.bad.jsonl").open("a", encoding="utf-8") as bad_fh:
+                    bad_fh.write("\n".join(corrupt) + "\n")
+            if remaining:
+                ev_path.write_text("\n".join(remaining) + "\n", encoding="utf-8")
+            else:
+                ev_path.unlink(missing_ok=True)
+        finally:
+            fcntl.flock(lock_fh, fcntl.LOCK_UN)
+    return folded
+
+
 def read_plan(state: Path, plan_id: str) -> dict:
     """Return aggregated per-role and total ledger metrics for plan_id."""
+    fold_pending_events(state)
     errors = _count_errors(state)
     path = store_path(state)
     if not path.exists():

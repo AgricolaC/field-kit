@@ -22,6 +22,11 @@ while [ -L "$src" ]; do
 done
 here=$(CDPATH= cd -- "$(dirname -- "$src")" && pwd -P)
 
+FK_GUARD="${FK_GUARD_BIN:-$here/../../../bin/fk-guard}"
+if [ "${FK_GUARD_DISABLE:-0}" != "1" ] && [ -x "$FK_GUARD" ]; then
+  exec "$FK_GUARD" file-ops "$@"
+fi
+
 fallback() {
   local reason="The file-ops guard cannot run ($1), so file operations are blocked (fail closed)."
   shift

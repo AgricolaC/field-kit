@@ -1,0 +1,22 @@
+#!/bin/bash
+# Build the compiled Rust fk-guard binary into bin/fk-guard (ADR-0040).
+set -euo pipefail
+
+export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)"
+MANIFEST="$ROOT/guards/fk-guard/Cargo.toml"
+OUT="$ROOT/bin/fk-guard"
+
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "build-fk-guard: cargo not found on PATH (install with 'brew install rust' or rustup)." >&2
+  exit 1
+fi
+
+cargo build --release --manifest-path "$MANIFEST"
+BIN="$ROOT/guards/fk-guard/target/release/fk-guard"
+TMP="$OUT.tmp.$$"
+cp "$BIN" "$TMP"
+chmod +x "$TMP"
+mv -f "$TMP" "$OUT"
+"$OUT" doctor

@@ -32,6 +32,13 @@ here=$(CDPATH= cd -- "$(dirname -- "$src")" && pwd -P)
 PATTERNS_FILE="${AGENT_GUARD_PATTERNS:-$here/dangerous-patterns.txt}"
 MODE="${1:-exitcode}"
 
+# Fast path: compiled Rust fk-guard binary (ADR-0040). Stamped repos without
+# bin/fk-guard fall through to the standalone bash implementation below.
+FK_GUARD="${FK_GUARD_BIN:-$here/../../../bin/fk-guard}"
+if [ "${FK_GUARD_DISABLE:-0}" != "1" ] && [ -x "$FK_GUARD" ]; then
+  AGENT_GUARD_PATTERNS="$PATTERNS_FILE" exec "$FK_GUARD" cmd "$MODE"
+fi
+
 allow() {
   if [ "$MODE" = "cursor" ]; then
     printf '{"permission":"allow"}\n'

@@ -85,26 +85,30 @@ def _upstream(rest):
 
 
 def provenance_lines(root):
-    """Return (path relative to root, line, upstream) for each provenance line under plugins/."""
+    """Return (path relative to root, line, upstream) for each provenance line under plugins/ and guards/."""
     found = []
-    base = root / "plugins"
-    if not base.is_dir():
-        return found
-    for path in sorted(base.rglob("*")):
-        if not path.is_file():
+    for subdir in ("plugins", "guards"):
+        base = root / subdir
+        if not base.is_dir():
             continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            continue
-        lines = text.splitlines()
-        for number, line in enumerate(lines, 1):
-            match = PROVENANCE_RE.search(line)
-            if match:
-                rest = match.group(1)
-                if not rest.strip() and number < len(lines):
-                    rest = lines[number]  # the name wrapped onto the next line
-                found.append((path.relative_to(root), number, _upstream(rest)))
+        for path in sorted(base.rglob("*")):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(root)
+            if "target" in rel.parts or "__pycache__" in rel.parts:
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            lines = text.splitlines()
+            for number, line in enumerate(lines, 1):
+                match = PROVENANCE_RE.search(line)
+                if match:
+                    rest = match.group(1)
+                    if not rest.strip() and number < len(lines):
+                        rest = lines[number]  # the name wrapped onto the next line
+                    found.append((rel, number, _upstream(rest)))
     return found
 
 
