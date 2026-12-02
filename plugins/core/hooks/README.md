@@ -1,7 +1,9 @@
-# Agent Command Guard (`deny-dangerous.sh`)
+# Agent Hooks & Compiled `fk-guard` Binary
 
-Catastrophic command guardrail blocking destructive shell commands across AI agent harnesses.
-The single denylist of POSIX ERE patterns lives in `dangerous-patterns.txt`.
+Catastrophic command, file-ops, sub-agent, syntax, doom-loop, and stop-verification guardrails across AI agent harnesses (ADR-0040).
+When `bin/fk-guard` is built (`bin/build-fk-guard` from `guards/fk-guard/`), every hook shim in this directory execs the compiled Rust binary (~2 to 7 ms direct). Without `bin/fk-guard` (for example in stamped repos), `deny-dangerous.sh`, `guard-file-ops.sh`, `ask-subagent.sh`, and `syntax-check.sh` fall back to standalone Bash/Python scripts; `Seatbelt overwrite`, `shell_scan`, `egress`, `tool-monitor` (`REP-001`), `stop-check`, and `session-start` require `bin/fk-guard`.
+
+The single denylist of POSIX ERE patterns lives in `dangerous-patterns.txt`. Run `plugins/core/hooks/test-redteam.sh` alongside the four parity suites after any guard edit.
 
 ## Pattern Authoring Rules
 

