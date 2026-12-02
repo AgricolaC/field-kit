@@ -2,7 +2,7 @@
 
 Open-access primary sources ingested for this skill. Staged text lives under
 `.scratch/ingest/<stem>/staged.md` (untracked scratch; re-create with
-`bin/extract-media <source>`).
+`fk-run bin extract-media <source>`).
 
 ## Ingested with usable digital text
 

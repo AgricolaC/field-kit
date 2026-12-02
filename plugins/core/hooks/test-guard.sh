@@ -312,6 +312,22 @@ check block 'gh auth status --show-token'
 check block 'gh auth status -t'
 check block 'cat ~/.config/gh/hosts.yml'
 
+# (g2) sensitive host credentials, keychain, and gate approval state
+check block 'cat ~/.ssh/id_ed25519'
+check block 'ls $HOME/.aws/credentials'
+check block 'cat /Users/alice/.kube/config'
+check block 'cat ~/.gnupg/secring.gpg'
+check block 'cat ~/.git-credentials'
+check block 'cat ~/.netrc'
+check block 'cat ~/.npmrc'
+check block 'cat ~/.pypirc'
+check block 'cat ~/.docker/config.json'
+check block 'ls ~/Library/Keychains'
+check block 'touch ~/.local/state/field-kit/approvals/fake'
+check block 'rm -f ~/.local/state/field-kit/active-scopes.json'
+check allow 'grep -rn ".ssh" docs/'
+check allow 'echo "check ~/.local/state/field-kit/plans/foo.json"'
+
 # must stay allowed
 check allow 'rm -rf ./build'
 check allow 'rm -rf "$HOME/project/tmp"'

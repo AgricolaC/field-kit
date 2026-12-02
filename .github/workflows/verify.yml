@@ -19,6 +19,8 @@ jobs:
         run: plugins/core/hooks/test-subagent-gate.sh
       - name: the file-ops guard enforces write scopes and sensitive read boundaries
         run: plugins/core/hooks/test-write-scope-guard.sh
+      - name: the PostToolUse syntax check catches broken Python, JSON, TOML, and shell edits
+        run: plugins/core/hooks/test-syntax-check.sh
       - name: every routing eval names a real, auto-invocable skill
         run: bin/check-evals
       - name: no deferred skill is orphaned

@@ -61,7 +61,7 @@ The two standard forms:
 > for ν_eff = 9 degrees of freedom, and defines an interval estimated to have a level of
 > confidence of 95%.
 
-The second is verbose because it has to be. `scripts/format_result.py --coverage-factor`
+The second is verbose because it has to be. `scripts/format_result.py` (with `--coverage-factor`)
 generates the sentence.
 
 ## SD, SEM, and CI in figures

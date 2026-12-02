@@ -5,14 +5,14 @@ It is intended for locally authored project code, not downloaded HTML of unknown
 
 ## Commands
 
-Resolve commands against the field-kit checkout when working in another repository.
+Run via `fk-run bin film` from any repository.
 
 ```bash
-bin/film doctor
-bin/film setup
-bin/film init /absolute/path/to/new-film
-bin/film look /absolute/path/to/new-film
-bin/film render /absolute/path/to/new-film --out /absolute/path/to/video.mp4
+fk-run bin film doctor
+fk-run bin film setup
+fk-run bin film init /absolute/path/to/new-film
+fk-run bin film look /absolute/path/to/new-film
+fk-run bin film render /absolute/path/to/new-film --out /absolute/path/to/video.mp4
 ```
 
 `doctor` prints JSON and exits 1 for missing prerequisites. It never installs them.

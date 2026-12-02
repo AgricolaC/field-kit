@@ -46,6 +46,6 @@ Untrusted input (books, repos, web pages) is sanitized first: [`references/sourc
 2. Change only what the evidence calls for. Compression and deepening techniques: [`references/editing-and-refactoring.md`](references/editing-and-refactoring.md).
 3. Verify:
    ```bash
-   bin/check-manifests && bin/check-provenance && bin/check-agent-rules && bin/check-prose
+   fk-run bin check-manifests && fk-run bin check-provenance && fk-run bin check-agent-rules && fk-run bin check-prose
    ```
    Add `bin/check-evals` when the description changed.

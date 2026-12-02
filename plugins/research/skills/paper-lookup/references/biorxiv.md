@@ -151,7 +151,7 @@ Stepping a `/details/` walk by 100 therefore skips records 30-99 of every hundre
 successful. Step by the `count` the response actually reported, and stop when
 `cursor + count >= total` or `collection` comes back empty.
 
-`scripts/paginate.py --api biorxiv` implements this walk with the right step and reconciles the
+`fk-run research skills/paper-lookup/scripts/paginate.py --api biorxiv` implements this walk with the right step and reconciles the
 retrieved total against `total` and `count_new_papers`.
 
 ## Rate Limits

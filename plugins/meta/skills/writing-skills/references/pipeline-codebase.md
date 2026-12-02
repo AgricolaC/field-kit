@@ -24,6 +24,6 @@ Run [`meta:cannibalize`](../../cannibalize/SKILL.md) to isolate the repository i
 1. Test the extracted script under `scripts/tests/` (or `plugins/core/scripts/lib/` for core scripts) with offline fixtures covering happy paths and failure boundaries.
 2. Run the repo skill gates:
    ```bash
-   bin/check-manifests && bin/check-provenance && bin/check-agent-rules && bin/check-prose
+   fk-run bin check-manifests && fk-run bin check-provenance && fk-run bin check-agent-rules && fk-run bin check-prose
    ```
 3. If you added or changed a routing case under `evals/routing/`, run `bin/check-evals`.

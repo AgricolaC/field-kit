@@ -7,7 +7,7 @@ Compiles canonical 6-slot Art Direction Briefs into target multimodal production
 ## 1. Execution Protocol
 
 ```bash
-plugins/studio/scripts/compile-brief <brief.md> --output dist/deck.md
+fk-run studio scripts/compile-brief <brief.md> --output dist/deck.md
 ```
 
 ### Compiler Arguments (verified against `compile-brief`)

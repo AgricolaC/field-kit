@@ -220,7 +220,7 @@ cross-reference.
 Verified walk (`AUTH:"Doudna J" AND PUB_YEAR:2013 AND SRC:"MED"`, `pageSize=5`): pages of 5, 5, 5, 4,
 then a 5th request returning 0 results with the cursor unchanged. Retrieved 19, `hitCount` 19.
 
-`scripts/paginate.py --api europepmc` implements this, including the repeated-cursor stop condition.
+`fk-run research skills/paper-lookup/scripts/paginate.py --api europepmc` implements this, including the repeated-cursor stop condition.
 
 Deep `page` offsets degrade and are capped; `cursorMark` is the supported path for anything past a
 few pages.

@@ -63,7 +63,7 @@ Q(532, "nm").to("eV", "sp")      # 2.3305300457368467 electron_volt
 
 Because E = hc/λ, a constant wavelength uncertainty becomes an energy uncertainty that
 scales as 1/λ². Propagate through the relation, do not scale the uncertainty by the
-value's conversion factor. `scripts/convert_units.py --uncertainty` does this with the
+value's conversion factor. `scripts/convert_units.py` (with `--uncertainty`) does this with the
 conversion's local derivative.
 
 The `sp` context assumes vacuum unless given a refractive index: `n=1.33` for water

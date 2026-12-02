@@ -115,7 +115,7 @@ hazard: `cursor` is an absolute record offset, out-of-step values return HTTP 20
 `references/biorxiv.md` for the full behavior, including why `total` and `count_new_papers` differ
 and which endpoints expose no counts at all.
 
-`scripts/paginate.py --api medrxiv` implements the walk with the correct step.
+`fk-run research skills/paper-lookup/scripts/paginate.py --api medrxiv` implements the walk with the correct step.
 
 ## Rate Limits
 

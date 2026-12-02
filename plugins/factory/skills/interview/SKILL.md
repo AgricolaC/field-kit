@@ -21,7 +21,7 @@ The test is affirmation, not authorship. "I picked the second one" is a source.
 
 ## Order
 
-1. **Stamp first.** `bin/field-kit new <directory>`. It refuses a non-empty target, so failure is instant and cheap. It writes no `AGENTS.md`, deliberately.
+1. **Stamp first.** `fk-run bin field-kit new <directory>`. It refuses a non-empty target, so failure is instant and cheap. It writes no `AGENTS.md`, deliberately.
 2. **Reach for shape before questions.** When they cannot answer Round 1 in a
    sentence, the project is unshaped: run `core:brainstorming` and return here
    with an answer. When a Round 2 or branch answer turns on a fact outside the

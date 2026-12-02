@@ -15,14 +15,14 @@ provenance:
 Use for motion graphics, launch clips, animated explanations, charts and compositions of supplied local media.
 The capability gap is executable composition/export: studio's existing brief compiler produces production prompts, not videos.
 
-Resolve `bin/film` against the field-kit root; keep the film in the current project's own directory.
+Run via `fk-run bin film`; keep the film in the current project's own directory.
 
 ```bash
-bin/film doctor
-bin/film setup                 # explicit pinned browser setup, only if missing
-bin/film init /absolute/path/to/new-film
-bin/film look /absolute/path/to/new-film
-bin/film render /absolute/path/to/new-film --out /absolute/path/to/result.mp4
+fk-run bin film doctor
+fk-run bin film setup                 # explicit pinned browser setup, only if missing
+fk-run bin film init /absolute/path/to/new-film
+fk-run bin film look /absolute/path/to/new-film
+fk-run bin film render /absolute/path/to/new-film --out /absolute/path/to/result.mp4
 ```
 
 Read [the format and command contract](references/format.md) before authoring.

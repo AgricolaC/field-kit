@@ -75,7 +75,7 @@ Stop treating generation as a slot machine. After every generation:
 
 1. **Inspect at Dual Scale** ([`references/dual-scale-eval.md`](references/dual-scale-eval.md)):
    ```bash
-   plugins/studio/scripts/inspect-image <path_to_image> --output-dir <review_dir>
+   fk-run studio scripts/inspect-image <path_to_image> --output-dir <review_dir>
    ```
    - **Macro (256px thumbnail + 3-value luminance map):** Single dominant focal point, silhouette readability, negative space.
    - **Micro (100% 1:1 crops):** Material differentiation, dark resting shadows, zero rim-light halos, restrained microcontrast.
@@ -89,5 +89,5 @@ Stop treating generation as a slot machine. After every generation:
 Validate against `brief_linter.py` and compile keyframes, motion vectors, Foley cues, and ambient beds (see [`references/image-pipeline.md`](references/image-pipeline.md) and [`references/sound-pipeline.md`](references/sound-pipeline.md)):
 
 ```bash
-plugins/studio/scripts/compile-brief brief.md --output decks/scene_01.md
+fk-run studio scripts/compile-brief brief.md --output decks/scene_01.md
 ```

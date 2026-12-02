@@ -51,7 +51,7 @@ The plan document (`docs/plans/<slug>.md`, see `core:writing-plans`) carries one
 # ---------------------------------------------------------------
 -->
 
-Then run `scripts/plan-file docs/plans/<slug>.md`. It validates the block with the gate's own rules, writes the gate's copy, and prints one `[plan:<slug>/<role>]` tag per role. Editing the plan later changes its hash, so the gate asks again.
+Then run `fk-run core skills/delegate/scripts/plan-file docs/plans/<slug>.md`. It validates the block with the gate's own rules, writes the gate's copy, and prints one `[plan:<slug>/<role>]` tag per role. Editing the plan later changes its hash, so the gate asks again.
 
 ## 3. Brief and spawn
 
@@ -59,20 +59,20 @@ Pick the matching brief in [brief-template.md](brief-template.md): execution bri
 
 For judgment roles, pass the unedited user goal and raw artifacts (diff, specs, ADRs, plan). Do not write a narrowed review rubric or list of suspected flaws; when the coordinator is a lighter model than the sub-agent, pre-filtering what to inspect traps the stronger model inside the coordinator's blind spots.
 
-Workers and you post findings, questions and handoffs to the plan's board: `scripts/board docs/plans/<slug>.md <role> <message>`. Read it before each checkpoint.
+Workers and you post findings, questions and handoffs to the plan's board: `fk-run core skills/delegate/scripts/board docs/plans/<slug>.md <role> <message>`. Read it before each checkpoint.
 
 ## 4. Run it
 
 **In place, one task after another** (tasks that share files or build on each other):
-1. `scripts/task-brief <plan.md> <N>` extracts task N into `.sdd/<slug>/`.
+1. `fk-run core skills/delegate/scripts/task-brief <plan.md> <N>` extracts task N into `.sdd/<slug>/`.
 2. Record `BASE=$(git rev-parse HEAD)`, spawn the implementer.
-3. `scripts/review-package <plan.md> "$BASE" "$(git rev-parse HEAD)"` packages the diff; spawn a fresh task reviewer on it.
+3. `fk-run core skills/delegate/scripts/review-package <plan.md> "$BASE" "$(git rev-parse HEAD)"` packages the diff; spawn a fresh task reviewer on it.
 4. Send findings back to the same implementer, not a new one: it keeps its context. Re-review only the fix diff. After two failed rounds, stop and bring it to the user.
 
 **In parallel worktrees** (tasks with separate write scopes):
-1. One worktree per task: `bin/worktree-new <branch>`. Workers commit on their own branch.
-2. Integrate each finished branch with `scripts/integrate-task <branch> --base <base-ref>`. On a conflict it stops and leaves both sides intact; read `git log --merge -p <file>` for both intents before resolving.
-3. Clean up with `bin/finish-branch`.
+1. One worktree per task: `fk-run bin worktree-new <branch>`. Workers commit on their own branch.
+2. Integrate each finished branch with `fk-run core skills/delegate/scripts/integrate-task <branch> --base <base-ref>`. On a conflict it stops and leaves both sides intact; read `git log --merge -p <file>` for both intents before resolving.
+3. Clean up with `fk-run bin finish-branch`.
 
 ### Resume or respawn
 
@@ -96,4 +96,4 @@ Authorize every reviewer to inspect surrounding code and challenge the brief, pl
 
 ## 6. Verify and close
 
-A worker's "done" is a claim. Before you report anything as done: read the diff, rerun each role's Done command yourself, and compare the output to the deliverable. Then close the plan with `scripts/plan-file docs/plans/<slug>.md --close`, so its approval stops covering spawns.
+A worker's "done" is a claim. Before you report anything as done: read the diff, rerun each role's Done command yourself, and compare the output to the deliverable. Then close the plan with `fk-run core skills/delegate/scripts/plan-file docs/plans/<slug>.md --close`, so its approval stops covering spawns.

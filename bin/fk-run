@@ -8,7 +8,8 @@ and plain terminals.
 
 Usage:
   fk-run <plugin> <relpath> [args...]
-  fk-run --print-cmd <plugin> <relpath> [args...]
+  fk-run bin <script> [args...]
+  fk-run --print-cmd <plugin|bin> <relpath> [args...]
 """
 from __future__ import annotations
 
@@ -45,17 +46,20 @@ def resolve_target(
 
     active_env = env if env is not None else os.environ
     bases: list[Path] = []
-
-    cpr = active_env.get("CLAUDE_PLUGIN_ROOT", "").strip()
-    if cpr:
-        cpr_path = Path(os.path.realpath(cpr))
-        if cpr_path.is_dir():
-            bases.append(cpr_path)
-
     repo = root if root is not None else clone_root()
-    plugin_base = Path(os.path.realpath(repo / "plugins" / plugin))
-    if plugin_base not in bases:
-        bases.append(plugin_base)
+
+    if plugin == "bin":
+        bases.append(Path(os.path.realpath(repo / "bin")))
+    else:
+        cpr = active_env.get("CLAUDE_PLUGIN_ROOT", "").strip()
+        if cpr:
+            cpr_path = Path(os.path.realpath(cpr))
+            if cpr_path.is_dir():
+                bases.append(cpr_path)
+
+        plugin_base = Path(os.path.realpath(repo / "plugins" / plugin))
+        if plugin_base not in bases:
+            bases.append(plugin_base)
 
     for base in bases:
         candidate = Path(os.path.realpath(base / relpath))
@@ -81,6 +85,9 @@ def build_exec_argv(target: Path, script_args: list[str]) -> list[str]:
         return [node, str(target), *script_args]
     if os.access(target, os.X_OK):
         return [str(target), *script_args]
+    if suffix == ".sh":
+        bash = shutil.which("bash") or "/bin/bash"
+        return [bash, str(target), *script_args]
     raise PermissionError(f"fk-run: target is not executable and has no known runner: {target}")
 
 

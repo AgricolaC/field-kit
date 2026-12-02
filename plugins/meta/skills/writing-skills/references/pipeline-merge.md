@@ -88,8 +88,8 @@ rm -rf plugins/<plugin>/skills/<old-slug-b>
 ### Stage 5: Deterministic CI & Link Verification
 Run repository gates to ensure zero broken links, clean manifests, and valid provenance:
 ```bash
-bin/check-manifests
-bin/check-provenance
-bin/check-agent-rules
+fk-run bin check-manifests
+fk-run bin check-provenance
+fk-run bin check-agent-rules
 ```
 Confirm all tests pass and zero orphaned links remain.

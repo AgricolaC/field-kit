@@ -41,7 +41,7 @@ Inspect the image at **100% 1:1 pixel crop** across four diagnostic zones:
 To execute this evaluation deterministically without manual cropping:
 
 ```bash
-plugins/studio/scripts/inspect-image <path_to_image> --output <review_dir>
+fk-run studio scripts/inspect-image <path_to_image> --output <review_dir>
 ```
 
 This CLI extracts:

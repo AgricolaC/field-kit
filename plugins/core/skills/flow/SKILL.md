@@ -20,13 +20,13 @@ usable. Refresh discovery when configuration changes, coverage appears
 incomplete, or a needed capability is missing. Reuse discovery already done in
 this session when it is still current.
 
-Run the plugin-relative commands below.
+Run the portable inventory commands below.
 
 ```bash
-plugins/core/skills/flow/scripts/inventory                 # plugins, enabled state, skill names
-plugins/core/skills/flow/scripts/inventory --full          # every skill with its description
-plugins/core/skills/flow/scripts/inventory --plugin NAME   # one plugin in full
-plugins/core/skills/flow/scripts/inventory --cost          # source-text estimates
+fk-run core skills/flow/scripts/inventory                 # plugins, enabled state, skill names
+fk-run core skills/flow/scripts/inventory --full          # every skill with its description
+fk-run core skills/flow/scripts/inventory --plugin NAME   # one plugin in full
+fk-run core skills/flow/scripts/inventory --cost          # source-text estimates
 ```
 
 Read a full description when discovery metadata is truncated or ambiguous.

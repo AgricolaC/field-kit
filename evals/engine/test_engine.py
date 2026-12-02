@@ -22,6 +22,8 @@ from evals.engine.harbor_task import (
 )
 from evals.engine.runner import (
     EvalArm,
+    build_agent_cmd,
+    build_boxed_agent_cmd,
     build_claude_cmd,
     check_context_budget,
     format_matrix,
@@ -383,6 +385,98 @@ class TestRunnerAndBox(unittest.TestCase):
                 task_digest=hash_paths([task.task_dir]), skill_digest="vanilla", repeat_index=0,
             )
             self.assertIsNone(cache.get(ckey))
+
+    def test_boxed_agent_cmd_isolates_home_mounts_ro_plugins_and_requires_api_key(self):
+        plugin = REPO_ROOT / "plugins" / "craft"
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp) / "ws"
+            ws.mkdir()
+            # Missing API key fails closed (host OAuth is never mounted into fk-box)
+            with self.assertRaises(ValueError):
+                build_boxed_agent_cmd(
+                    driver="claude",
+                    prompt="fix bug",
+                    workspace=ws,
+                    model="haiku",
+                    plugin_dirs=[plugin],
+                    env={},
+                )
+
+            cmd = build_boxed_agent_cmd(
+                driver="claude",
+                prompt="fix bug",
+                workspace=ws,
+                model="haiku",
+                effort="low",
+                plugin_dirs=[plugin],
+                image="fk-box-agent:latest",
+                env={"ANTHROPIC_API_KEY": "sk-ant-test"},
+            )
+            joined = " ".join(cmd)
+            self.assertIn("fk-box", cmd[0])
+            self.assertIn("--allow-net", cmd)
+            self.assertIn("--image", cmd)
+            self.assertIn("fk-box-agent:latest", cmd)
+            self.assertIn(f"{os.path.realpath(plugin)}:/field-kit/plugins/craft", joined)
+            self.assertIn(":/usr/local/bin/fk-run", joined)
+            self.assertIn("FIELD_KIT_ROOT=/field-kit", cmd)
+            self.assertIn("ANTHROPIC_API_KEY=sk-ant-test", cmd)
+            # Inner claude invocation uses guest plugin path and --bare
+            sep = cmd.index("--")
+            inner = cmd[sep + 1:]
+            self.assertEqual(inner[0], "claude")
+            self.assertIn("--bare", inner)
+            self.assertIn("--plugin-dir", inner)
+            self.assertIn("/field-kit/plugins/craft", inner)
+            # Zero host paths leak into the guest command, and $HOME itself is never mounted
+            self.assertNotIn(str(Path.home()), " ".join(inner))
+            self.assertNotIn(f"{Path.home()}:", joined)
+            self.assertNotIn(".ssh", joined)
+            self.assertNotIn(".claude", joined)
+
+    def test_multi_driver_commands_tokens_and_use_box_propagation(self):
+        from unittest.mock import patch
+
+        plugin = REPO_ROOT / "plugins" / "craft"
+        gcmd = build_agent_cmd("gemini", "solve task", model="gemini-2.5-pro", plugin_dirs=[plugin])
+        self.assertEqual(gcmd[0], "gemini")
+        self.assertIn("--yolo", gcmd)
+        self.assertIn("SKILL.md", gcmd[2])
+
+        ccmd = build_agent_cmd("codex", "solve task", model="o4-mini", effort="high")
+        self.assertEqual(ccmd[:3], ["codex", "exec", "--json"])
+        self.assertIn("model_reasoning_effort=high", ccmd)
+
+        toks, txt = parse_stream_json_tokens(
+            '{"response":"done","usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":15}}\n'
+        )
+        self.assertEqual(toks, 55)
+        self.assertEqual(txt, "done")
+
+        # Verify fk-eval _parse_arm handles NAME:[DRIVER/]MODEL[:PLUGINS][@EFFORT]
+        fk_eval_path = REPO_ROOT / "bin" / "fk-eval"
+        loader = importlib.machinery.SourceFileLoader("fk_eval_mod", str(fk_eval_path))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        assert spec is not None
+        fk_eval = importlib.util.module_from_spec(spec)
+        loader.exec_module(fk_eval)
+        arm = fk_eval._parse_arm("gem-craft:gemini/gemini-2.5-pro:plugins/craft@high")
+        self.assertEqual(arm.driver, "gemini")
+        self.assertEqual(arm.model, "gemini-2.5-pro")
+        self.assertEqual(arm.effort, "high")
+        self.assertEqual(len(arm.plugin_dirs), 1)
+
+        # Verify run_ablation(use_box=True) propagates use_box to BOTH agent and verifier
+        task = load_task(REPO_ROOT / "evals" / "tasks" / "citation-audit-smoke")
+        vanilla = EvalArm(name="vanilla", model="haiku", driver="claude")
+        clean_out = '{"type":"system","subtype":"init","plugins":[],"skills":[],"slash_commands":[]}\n{"type":"result","result":"ok"}\n'
+        with patch("evals.engine.runner.run_claude_cli", return_value=(0, clean_out, "", 50, 0.5)) as mock_agent, \
+             patch("evals.engine.runner.verify_workspace", return_value=({"reward": 1.0}, "ok")) as mock_ver:
+            runs = run_ablation([task], [vanilla], epochs=1, use_box=True, agent_image="custom-agent:1")
+        self.assertEqual(runs["vanilla"][0].score, 1.0)
+        self.assertTrue(mock_agent.call_args.kwargs["use_box"])
+        self.assertEqual(mock_agent.call_args.kwargs["box_image"], "custom-agent:1")
+        self.assertTrue(mock_ver.call_args.kwargs["use_box"])
 
 
 if __name__ == "__main__":

@@ -19,5 +19,5 @@ field-kit will not cut `research` or `science-sim` references blindly before mea
 
 ## Consequences
 
-- **Kill criterion (eval engine):** If `evals/engine/` exceeds ~800 LOC or breaks across two consecutive harness CLI updates, replace only `runner.py` with `uvx inspect-ai` while keeping Harbor task dirs, scorers, and stats untouched.
-- **Kill criterion (plugin trimming):** Any `research` or `science-sim` skill/reference that fails to improve Haiku or frontier `pass@k` (or adds cost with zero quality gain) across `>=3` epochs gets pruned in the post-eval pass.
+- **Replacement criterion (eval engine):** Replace `runner.py` with `uvx inspect-ai` only if upstream harness CLI drift causes recurring breakage or the engine's structural maintenance burden outweighs the zero-dependency benefit, keeping Harbor task dirs, scorers, and stats untouched (no arbitrary scalar LOC cutoff; see `learnings.md` Hazard 2).
+- **Trimming criterion (plugins):** Any `research` or `science-sim` skill/reference that fails to improve Haiku or frontier `pass@k` (or adds cost with zero quality gain) across repeated epochs gets pruned in the post-eval pass.

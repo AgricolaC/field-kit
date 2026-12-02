@@ -67,6 +67,12 @@
 (^|[;&|[:space:]])gh[[:space:]]+auth[[:space:]]+status[^;&|]*[[:space:]](--show-token|-t)([[:space:]]|$)
 ["']?(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]"']+)/\.config/gh/hosts\.ya?ml
 
+# 9b. sensitive host credentials, keychains, and gate approval/scope state
+["']?(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]"']+)/(\.ssh|\.aws|\.kube|\.gnupg)(/|["';&|[:space:]]|$)
+["']?(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]"']+)/(\.git-credentials|\.netrc|\.npmrc|\.pypirc|\.docker/config\.json)(["';&|[:space:]]|$)
+["']?(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]"']+)/Library/Keychains(/|["';&|[:space:]]|$)
+["']?(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]"']+)/\.local/state/field-kit/(approvals|counts|active-scopes\.json)(/|["';&|[:space:]]|$)
+
 # 10. password managers & OS keychain (agents must never touch these)
 # Distinctive CLIs: blocked outright. "op"/"pass" are common words, so they
 # only block with their real subcommands / arguments at command position.

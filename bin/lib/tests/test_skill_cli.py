@@ -610,6 +610,40 @@ class TestCheckSkillCliExecutable(unittest.TestCase):
         self.assertEqual(findings[0].kind, "error")
         self.assertIn("--config", findings[0].message)
 
+    def test_catches_non_py_relative_invocations_and_validates_fk_run_bin(self) -> None:
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        (bin_dir / "lint-tool").write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
+        skill = _write_skill(
+            self.tmp,
+            "poly",
+            (
+                "```bash\n"
+                "plugins/core/skills/poly/scripts/run-it --flag\n"
+                "node plugins/core/skills/poly/scripts/measure.mjs https://example.com\n"
+                "bin/lint-tool path/to/file.md\n"
+                "fk-run bin lint-tool path/to/file.md\n"
+                "fk-run bin nonexistent-tool\n"
+                "```\n"
+                "Inline: `scripts/helper.sh arg1` and prose mention `scripts/helper.sh`.\n"
+            ),
+            {
+                "run-it": "#!/bin/sh\necho ok\n",
+                "measure.mjs": "console.log('ok');\n",
+                "helper.sh": "#!/bin/sh\necho ok\n",
+            },
+            plugin="core",
+        )
+        findings = check_skill(skill, require_plugin_root=True)
+        errors = [f for f in findings if f.kind == "error"]
+        msgs = [f.message for f in errors]
+        self.assertEqual(len(errors), 5, msgs)
+        self.assertTrue(any("fk-run core skills/poly/scripts/run-it" in m for m in msgs), msgs)
+        self.assertTrue(any("fk-run core skills/poly/scripts/measure.mjs" in m for m in msgs), msgs)
+        self.assertTrue(any("fk-run bin lint-tool" in m for m in msgs), msgs)
+        self.assertTrue(any("fk-run core skills/poly/scripts/helper.sh" in m for m in msgs), msgs)
+        self.assertTrue(any("nonexistent-tool" in m for m in msgs), msgs)
+
 
 if __name__ == "__main__":
     unittest.main()

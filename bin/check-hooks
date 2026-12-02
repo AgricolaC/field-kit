@@ -13,15 +13,19 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-REQUIRED_GUARDS = ("deny-dangerous.sh", "ask-subagent.sh", "guard-file-ops.sh")
+REQUIRED_GUARDS = ("deny-dangerous.sh", "ask-subagent.sh", "guard-file-ops.sh", "syntax-check.sh")
 T3_SPAWN_TOOLS = ("delegate_task", "t3_thread_launch", "create_threads")
+CLAUDE_EDIT_TOOLS = ("Write", "Edit", "NotebookEdit")
 CLAUDE_FILE_OPS_TOOLS = ("Write", "Edit", "NotebookEdit", "Read", "Grep", "Glob")
-AGY_FILE_OPS_TOOLS = (
+AGY_EDIT_TOOLS = (
     "write_file",
     "edit_file",
     "write_to_file",
     "replace_file_content",
     "multi_replace_file_content",
+)
+AGY_FILE_OPS_TOOLS = (
+    *AGY_EDIT_TOOLS,
     "read_file",
     "view_file",
     "client_view_file",
@@ -107,6 +111,27 @@ def check_file_ops_parity(claude: dict, antigravity: dict) -> int:
     return bad
 
 
+def check_syntax_check_parity(claude: dict, antigravity: dict) -> int:
+    """Both harnesses must wire syntax-check.sh on PostToolUse for edit tools."""
+    bad = 0
+    claude_matchers = matchers_for_script(
+        claude.get("hooks", {}).get("PostToolUse", []), "syntax-check.sh"
+    )
+    for tool in CLAUDE_EDIT_TOOLS:
+        if not any(re.fullmatch(m, tool) for m in claude_matchers):
+            bad += fail(f"Claude Code PostToolUse syntax-check misses {tool}")
+
+    agy_entries = []
+    for group in antigravity.values():
+        if isinstance(group, dict):
+            agy_entries.extend(group.get("PostToolUse", []))
+    agy_matchers = matchers_for_script(agy_entries, "syntax-check.sh")
+    for tool in AGY_EDIT_TOOLS:
+        if not any(re.fullmatch(m, tool) for m in agy_matchers):
+            bad += fail(f"Antigravity PostToolUse syntax-check misses {tool}")
+    return bad
+
+
 def main():
     bad = 0
     found = 0
@@ -160,6 +185,7 @@ def main():
                 bad += fail(f"{harness} does not run {guard}; AGENTS.md promises it in every harness")
     bad += check_subagent_parity(claude, antigravity)
     bad += check_file_ops_parity(claude, antigravity)
+    bad += check_syntax_check_parity(claude, antigravity)
 
     if bad:
         return 1

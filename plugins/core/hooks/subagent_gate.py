@@ -148,15 +148,22 @@ def spawn_entries(tool: str, args) -> list:
             raise Ask(f"Tool '{tool}' ({mcp_tool}) has no Arguments object, so it needs the user. " + how_to())
         tool, args = mcp_tool, inner
     if INVOKE_SUBAGENT in tool.lower():
-        entries = _get(args, "subagents") if isinstance(args, dict) else None
-        if isinstance(entries, str):
-            try:
-                entries = json.loads(entries)
-            except json.JSONDecodeError:
-                entries = None
-        if not isinstance(entries, list) or not entries or not all(isinstance(e, dict) for e in entries):
-            raise Ask(f"Tool '{tool}' has no readable list of sub-agents, so it needs the user.")
-        return entries
+        if not isinstance(args, dict):
+            raise Ask(f"Tool '{tool}' has no readable arguments object, so it needs the user.")
+        has_list_key = any(isinstance(k, str) and k.lower() == "subagents" for k in args)
+        if has_list_key:
+            entries = _get(args, "subagents")
+            if isinstance(entries, str):
+                try:
+                    entries = json.loads(entries)
+                except json.JSONDecodeError:
+                    entries = None
+            if not isinstance(entries, list) or not entries or not all(isinstance(e, dict) for e in entries):
+                raise Ask(f"Tool '{tool}' has no readable list of sub-agents, so it needs the user.")
+            return entries
+        if any(_get(args, k) is not None for k in ("prompt", "role", "typename", "model", "workspace")):
+            return [args]
+        raise Ask(f"Tool '{tool}' has no readable sub-agent payload, so it needs the user.")
     if _t3_spawn_name(tool) == "create_threads":
         entries = _get(args, "threads") if isinstance(args, dict) else None
         if isinstance(entries, str):

@@ -27,7 +27,7 @@ Reproduce the defect yourself before modifying any code:
 When a bug resists immediate deterministic reproduction or exhibits flaky, multi-component, or deep-stack symptoms, escalate immediately to the deep diagnostic playbooks:
 - **Flaky timing or race conditions:** Consult [`references/condition-based-waiting.md`](references/condition-based-waiting.md) to replace arbitrary sleeps and timeouts with deterministic condition polling.
 - **Deep call-stack origins:** Consult [`references/root-cause-tracing.md`](references/root-cause-tracing.md) to trace backward through the call chain to the original trigger rather than patching at the symptom point.
-- **Test pollution & leaky suite state:** Run `scripts/find-polluter.sh <pollution_target> <test_pattern>` to isolate the test creating lingering state via automated bisection.
+- **Test pollution & leaky suite state:** Run `fk-run craft skills/bug-fix/scripts/find-polluter.sh <pollution_target> <test_pattern>` to isolate the test creating lingering state via automated bisection.
 - **Multi-layer data leaks:** Consult [`references/defense-in-depth.md`](references/defense-in-depth.md) to structure validation across entry points, business logic, and environment guards.
 
 ### 2. Trace the Root Cause

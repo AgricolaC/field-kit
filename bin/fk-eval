@@ -153,22 +153,29 @@ def _resolve_plugin_dir(raw: str) -> Path:
 
 
 def _parse_arm(spec: str) -> EvalArm:
-    """Parse arm spec: NAME:MODEL[:PLUGIN_DIRS][@EFFORT]."""
+    """Parse arm spec: NAME:[DRIVER/]MODEL[:PLUGIN_DIRS][@EFFORT]."""
     effort = "medium"
     if "@" in spec:
         spec, effort = spec.rsplit("@", 1)
         effort = effort.strip() or "medium"
     parts = spec.split(":")
     if len(parts) < 2:
-        raise ValueError(f"Arm spec must be NAME:MODEL[:PLUGIN_DIRS][@EFFORT], got {spec!r}")
-    name, model = parts[0].strip(), parts[1].strip()
+        raise ValueError(f"Arm spec must be NAME:[DRIVER/]MODEL[:PLUGIN_DIRS][@EFFORT], got {spec!r}")
+    name, raw_model = parts[0].strip(), parts[1].strip()
+    driver = "claude"
+    model = raw_model
+    if "/" in raw_model:
+        cand_driver, cand_model = raw_model.split("/", 1)
+        if cand_driver.strip() in ("claude", "gemini", "codex"):
+            driver = cand_driver.strip()
+            model = cand_model.strip()
     plugin_dirs: list[Path] = []
     if len(parts) >= 3 and parts[2].strip():
         for raw in parts[2].split(","):
             resolved = _resolve_plugin_dir(raw)
             if resolved not in plugin_dirs:
                 plugin_dirs.append(resolved)
-    return EvalArm(name=name, model=model, effort=effort, plugin_dirs=tuple(plugin_dirs))
+    return EvalArm(name=name, model=model, effort=effort, plugin_dirs=tuple(plugin_dirs), driver=driver)
 
 
 def cmd_ablation(args: argparse.Namespace) -> int:
@@ -184,6 +191,7 @@ def cmd_ablation(args: argparse.Namespace) -> int:
         epochs=args.epochs,
         cache=cache,
         use_box=args.use_box,
+        agent_image=args.agent_image,
         dry_run=args.dry_run,
         auth_mode=args.auth_mode,
     )
@@ -212,11 +220,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_abl = sub.add_parser("ablation", help="Tier 3: multi-arm Harbor outcome ablation")
     p_abl.add_argument("--tasks", default=str(REPO_ROOT / "evals" / "tasks"))
-    p_abl.add_argument("--arm", action="append", required=True, help="NAME:MODEL[:PLUGIN_DIR,...][@EFFORT] (first arm = control)")
+    p_abl.add_argument("--arm", action="append", required=True, help="NAME:[DRIVER/]MODEL[:PLUGIN_DIR,...][@EFFORT] (first arm = control)")
     p_abl.add_argument("--epochs", type=int, default=3)
     p_abl.add_argument("--k", type=int, default=1)
     p_abl.add_argument("--auth-mode", choices=("auto", "bare", "oauth"), default="auto", help="Claude CLI isolation mode")
-    p_abl.add_argument("--use-box", action="store_true", help="Run verifier inside Tier B fk-box microVM")
+    p_abl.add_argument("--use-box", action="store_true", help="Run both agent (isolated workspace, RO plugins, API key only) and verifier (--no-net) inside Tier B fk-box microVMs")
+    p_abl.add_argument("--agent-image", default=None, help="OCI image for boxed agent execution (default: $FK_BOX_AGENT_IMAGE or task.image)")
     p_abl.add_argument("--no-cache", action="store_true")
     p_abl.add_argument("--dry-run", action="store_true")
     p_abl.set_defaults(func=cmd_ablation)

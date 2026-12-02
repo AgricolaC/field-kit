@@ -14,7 +14,7 @@ field-kit will immediately archive and remove provably stale or off-scope bloat 
 
 - `deny-dangerous.sh` collapses its per-line `grep` loop into a single compiled check; `guard-file-ops.sh` and `ask-subagent.sh` invoke `python3 -S` to cut startup overhead.
 - `evals/tasks/` expands from 1 smoke task to 5 to 6 deterministic Harbor tasks seeded cheaply from existing repo fixtures (`evals/edge-peripherals/`, `citation-audit-smoke`, and surviving plugin scripts), with zero LLM token spend required to verify task schemas and verifiers.
-- **Kill criteria:**
-  - *Archived sim skills:* If an archived simulation skill is needed twice within 60 days, re-introduce it only as a thin live-docs hub (like `web:web`), never as a static API snapshot.
-  - *Eval engine:* Unchanged from [ADR-0036](0036-cannibalized-holistic-eval-engine-and-eval-gated-trim.md) (`> 800` LOC or breaks across two Claude CLI updates → swap `runner.py` to `uvx inspect-ai`).
-  - *Hook latency:* Switch to a compiled `fk-guard` binary only if measured p95 hook latency still exceeds `50ms` after the in-place fast-path optimization.
+- **Engineering criteria:**
+  - *Archived sim skills:* Re-introduce an archived simulation skill only when live sessions repeatedly need it, and only as a thin live-docs hub (like `web:web`), never as a static API snapshot.
+  - *Eval engine:* Unchanged from [ADR-0036](0036-cannibalized-holistic-eval-engine-and-eval-gated-trim.md) (swap `runner.py` to `uvx inspect-ai` only on recurring harness CLI drift or structural maintenance drag, not an arbitrary LOC count; Tier B `--use-box` isolates both the agent turn and the `--no-net` verifier).
+  - *Hook runtime:* Consolidate `deny-dangerous`, `guard-file-ops`, and `ask-subagent` into a compiled `fk-guard` binary to remove shell/Python startup overhead and unify cross-harness parsing (planned in `docs/plans/2026-12-02-fk-guard-compiled-binary.md`).

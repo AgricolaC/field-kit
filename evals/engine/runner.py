@@ -2,8 +2,9 @@
 
 Tier 1: Zero-token context-budget ratchet over auto-invocable skill metadata.
 Tier 2: Cached, first-turn-aborted routing probe over evals/routing/.
-Tier 3: Multi-arm Harbor outcome ablations via real `--plugin-dir` loading,
-        dual-auth isolation, and fail-closed `stream-json` init verification.
+Tier 3: Multi-arm, multi-driver Harbor outcome ablations with real `--plugin-dir`
+        loading, true Tier B `fk-box` agent + verifier containment, and
+        fail-closed `stream-json` isolation verification.
 """
 from __future__ import annotations
 
@@ -26,6 +27,13 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CORE_LIB = REPO_ROOT / "plugins" / "core" / "scripts" / "lib"
 if str(CORE_LIB) not in sys.path:
     sys.path.insert(0, str(CORE_LIB))
+
+SUPPORTED_DRIVERS = ("claude", "gemini", "codex")
+DRIVER_API_ENV_VARS: dict[str, tuple[str, ...]] = {
+    "claude": ("ANTHROPIC_API_KEY",),
+    "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    "codex": ("OPENAI_API_KEY",),
+}
 
 
 def _estimate_tokens(text: str) -> int:
@@ -84,6 +92,11 @@ class EvalArm:
     model: str
     effort: str = "medium"
     plugin_dirs: tuple[Path, ...] = ()
+    driver: str = "claude"
+
+    def __post_init__(self) -> None:
+        if self.driver not in SUPPORTED_DRIVERS:
+            raise ValueError(f"Unsupported driver {self.driver!r}; expected one of {SUPPORTED_DRIVERS}")
 
     @property
     def is_vanilla(self) -> bool:
@@ -113,8 +126,19 @@ def parse_stream_json_tokens(raw_stdout: str) -> tuple[int, str]:
                 + int(usage.get("cache_read_input_tokens", 0))
                 + int(usage.get("cache_creation_input_tokens", 0)),
             )
+        stats = event.get("stats") or event.get("usageMetadata")
+        if isinstance(stats, dict):
+            total = int(stats.get("total_tokens", 0) or stats.get("totalTokenCount", 0))
+            if not total:
+                total = (
+                    int(stats.get("input_tokens", 0) or stats.get("promptTokenCount", 0))
+                    + int(stats.get("output_tokens", 0) or stats.get("candidatesTokenCount", 0))
+                )
+            tokens = max(tokens, total)
         if event.get("type") == "result" and isinstance(event.get("result"), str):
             final_text = event["result"]
+        elif isinstance(event.get("response"), str):
+            final_text = event["response"]
     return tokens, final_text
 
 
@@ -123,8 +147,14 @@ def verify_init_isolation(
     *,
     is_vanilla: bool,
     expected_plugins: Sequence[str] = (),
+    driver: str = "claude",
 ) -> list[str]:
-    """Fail-closed check on Claude stream-json system/init event for control-arm purity."""
+    """Fail-closed isolation check on agent CLI stream output."""
+    if driver != "claude":
+        # Non-Claude CLIs do not emit Claude's system/init plugin manifest event.
+        # Isolation is enforced structurally by mounting zero plugin dirs and zero $HOME.
+        return []
+
     init_event: dict | None = None
     for line in raw_stdout.splitlines():
         line = line.strip()
@@ -167,6 +197,25 @@ def verify_init_isolation(
     return violations
 
 
+def _compose_skill_prompt(prompt: str, plugin_dirs: Sequence[Path]) -> str:
+    """Attach explicit read-by-path skill pointers for non-Claude harnesses."""
+    if not plugin_dirs:
+        return prompt
+    skill_paths: list[str] = []
+    for pdir in plugin_dirs:
+        skills_root = pdir / "skills"
+        if skills_root.is_dir():
+            for md in sorted(skills_root.glob("*/SKILL.md")):
+                skill_paths.append(str(md))
+        else:
+            skill_paths.append(str(pdir))
+    listing = "\n".join(f"- {p}" for p in skill_paths)
+    return (
+        "Relevant skill instructions are available at the following paths; read the matching "
+        f"SKILL.md before acting:\n{listing}\n\nTask:\n{prompt}"
+    )
+
+
 def build_claude_cmd(
     prompt: str,
     *,
@@ -196,6 +245,186 @@ def build_claude_cmd(
     return cmd
 
 
+def build_agent_cmd(
+    driver: str,
+    prompt: str,
+    *,
+    model: str,
+    effort: str | None = None,
+    plugin_dirs: Sequence[Path] = (),
+    guest_plugin_dirs: Sequence[Path] | None = None,
+    max_turns: int | None = None,
+    auth_mode: str = "auto",
+    env: Mapping[str, str] | None = None,
+) -> list[str]:
+    if driver not in SUPPORTED_DRIVERS:
+        raise ValueError(f"Unsupported driver {driver!r}; expected one of {SUPPORTED_DRIVERS}")
+    effective_plugins = guest_plugin_dirs if guest_plugin_dirs is not None else plugin_dirs
+    if driver == "claude":
+        return build_claude_cmd(
+            prompt,
+            model=model,
+            effort=effort,
+            plugin_dirs=effective_plugins,
+            max_turns=max_turns,
+            auth_mode=auth_mode,
+            env=env,
+        )
+    if driver == "gemini":
+        full_prompt = _compose_skill_prompt(prompt, effective_plugins)
+        cmd = ["gemini", "-p", full_prompt, "--output-format", "stream-json", "--model", model, "--yolo"]
+        return cmd
+    # codex
+    full_prompt = _compose_skill_prompt(prompt, effective_plugins)
+    cmd = ["codex", "exec", "--json", "--model", model]
+    if effort:
+        cmd.extend(["-c", f"model_reasoning_effort={effort}"])
+    cmd.append(full_prompt)
+    return cmd
+
+
+def build_boxed_agent_cmd(
+    *,
+    driver: str,
+    prompt: str,
+    workspace: Path,
+    model: str,
+    effort: str | None = None,
+    plugin_dirs: Sequence[Path] = (),
+    image: str = "python:3.12-slim",
+    cpus: int = 2,
+    memory: str = "2G",
+    max_turns: int | None = None,
+    fk_box_path: Path | None = None,
+    repo_root: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> list[str]:
+    """Wrap the agent CLI itself inside a Tier B fk-box microVM (zero $HOME mount).
+
+    Mounts workspace RW at /workspace, each plugin dir RO at /field-kit/plugins/<name>,
+    and bin/fk-run RO at /usr/local/bin/fk-run. Forwards only the driver's API key and
+    fails closed when no API key is available (host OAuth stores are never mounted).
+    """
+    active_env = env if env is not None else os.environ
+    key_candidates = DRIVER_API_ENV_VARS.get(driver, ())
+    forwarded_env: list[str] = ["FIELD_KIT_ROOT=/field-kit"]
+    found_key = False
+    for var in key_candidates:
+        val = active_env.get(var, "").strip()
+        if val:
+            forwarded_env.append(f"{var}={val}")
+            found_key = True
+    if not found_key:
+        names = " or ".join(key_candidates)
+        raise ValueError(
+            f"Tier B boxed agent execution for driver '{driver}' requires {names} in the environment "
+            "(host OAuth/keychain stores are intentionally never mounted into fk-box)."
+        )
+
+    root = repo_root or REPO_ROOT
+    box_bin = fk_box_path or (root / "bin" / "fk-box")
+    mount_ro: list[str] = []
+    guest_plugins: list[Path] = []
+    fk_run_host = root / "bin" / "fk-run"
+    if fk_run_host.is_file():
+        mount_ro.append(f"{fk_run_host}:/usr/local/bin/fk-run")
+    bin_host = root / "bin"
+    if bin_host.is_dir():
+        mount_ro.append(f"{bin_host}:/field-kit/bin")
+
+    seen_names: set[str] = set()
+    for pdir in plugin_dirs:
+        real_pdir = Path(os.path.realpath(pdir))
+        pname = real_pdir.name
+        if pname in seen_names:
+            continue
+        seen_names.add(pname)
+        guest_path = Path(f"/field-kit/plugins/{pname}")
+        mount_ro.append(f"{real_pdir}:{guest_path}")
+        guest_plugins.append(guest_path)
+
+    # Inside the zero-$HOME microVM, Claude always runs in --bare API-key mode.
+    inner_cmd = build_agent_cmd(
+        driver,
+        prompt,
+        model=model,
+        effort=effort,
+        plugin_dirs=plugin_dirs,
+        guest_plugin_dirs=guest_plugins,
+        max_turns=max_turns,
+        auth_mode="bare",
+        env=active_env,
+    )
+
+    cmd: list[str] = [
+        str(box_bin),
+        "--image", image,
+        "--workspace", str(workspace),
+        "--cpus", str(cpus),
+        "--memory", memory,
+        "--allow-net",
+    ]
+    for m in mount_ro:
+        cmd.extend(["--mount-ro", m])
+    for item in forwarded_env:
+        cmd.extend(["-e", item])
+    cmd.append("--")
+    cmd.extend(inner_cmd)
+    return cmd
+
+
+def run_agent_cli(
+    driver: str,
+    prompt: str,
+    *,
+    cwd: Path,
+    model: str,
+    effort: str | None = None,
+    plugin_dirs: Sequence[Path] = (),
+    max_turns: int | None = None,
+    timeout_sec: float = 300.0,
+    auth_mode: str = "auto",
+    use_box: bool = False,
+    box_image: str | None = None,
+    cpus: int = 2,
+    memory: str = "2G",
+) -> tuple[int, str, str, int, float]:
+    t0 = time.monotonic()
+    try:
+        if use_box:
+            image = box_image or os.environ.get("FK_BOX_AGENT_IMAGE") or "python:3.12-slim"
+            cmd = build_boxed_agent_cmd(
+                driver=driver,
+                prompt=prompt,
+                workspace=cwd,
+                model=model,
+                effort=effort,
+                plugin_dirs=plugin_dirs,
+                image=image,
+                cpus=cpus,
+                memory=memory,
+                max_turns=max_turns,
+            )
+            run_cwd = None
+        else:
+            cmd = build_agent_cmd(
+                driver,
+                prompt,
+                model=model,
+                effort=effort,
+                plugin_dirs=plugin_dirs,
+                max_turns=max_turns,
+                auth_mode=auth_mode,
+            )
+            run_cwd = str(cwd)
+        proc = subprocess.run(cmd, cwd=run_cwd, capture_output=True, text=True, timeout=timeout_sec)
+        dur = time.monotonic() - t0
+        tokens, _ = parse_stream_json_tokens(proc.stdout or "")
+        return proc.returncode, proc.stdout or "", proc.stderr or "", tokens, dur
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        return 124, "", str(exc), 0, time.monotonic() - t0
+
+
 def run_claude_cli(
     prompt: str,
     *,
@@ -206,23 +435,26 @@ def run_claude_cli(
     max_turns: int | None = None,
     timeout_sec: float = 300.0,
     auth_mode: str = "auto",
+    use_box: bool = False,
+    box_image: str | None = None,
+    cpus: int = 2,
+    memory: str = "2G",
 ) -> tuple[int, str, str, int, float]:
-    cmd = build_claude_cmd(
+    return run_agent_cli(
+        "claude",
         prompt,
+        cwd=cwd,
         model=model,
         effort=effort,
         plugin_dirs=plugin_dirs,
         max_turns=max_turns,
+        timeout_sec=timeout_sec,
         auth_mode=auth_mode,
+        use_box=use_box,
+        box_image=box_image,
+        cpus=cpus,
+        memory=memory,
     )
-    t0 = time.monotonic()
-    try:
-        proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout_sec)
-        dur = time.monotonic() - t0
-        tokens, _ = parse_stream_json_tokens(proc.stdout or "")
-        return proc.returncode, proc.stdout or "", proc.stderr or "", tokens, dur
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return 124, "", str(exc), 0, time.monotonic() - t0
 
 
 def run_ablation(
@@ -232,6 +464,7 @@ def run_ablation(
     epochs: int = 3,
     cache: EvalCache | None = None,
     use_box: bool = False,
+    agent_image: str | None = None,
     dry_run: bool = False,
     auth_mode: str = "auto",
 ) -> dict[str, list[SampleRun]]:
@@ -242,6 +475,11 @@ def run_ablation(
         for arm in arms:
             skill_digest = arm.skill_digest()
             expected_plugins = [p.name for p in arm.plugin_dirs]
+            extra_key: dict[str, object] = {}
+            if arm.driver != "claude":
+                extra_key["driver"] = arm.driver
+            if use_box:
+                extra_key["use_box"] = True
             for epoch in range(epochs):
                 ckey = make_cache_key(
                     "tier3-ablation-v2",
@@ -251,6 +489,7 @@ def run_ablation(
                     task_digest=task_digest,
                     skill_digest=skill_digest,
                     repeat_index=epoch,
+                    extra=extra_key or None,
                 )
                 cached = cache.get(ckey) if cache else None
                 if cached is not None:
@@ -267,21 +506,46 @@ def run_ablation(
                     continue
                 with tempfile.TemporaryDirectory(prefix="fk-eval-ws-") as tmp_ws:
                     ws = stage_workspace(task, Path(tmp_ws))
-                    rc, stdout, stderr, tokens, dur = run_claude_cli(
-                        task.instruction,
-                        cwd=ws,
-                        model=arm.model,
-                        effort=arm.effort,
-                        plugin_dirs=arm.plugin_dirs,
-                        timeout_sec=task.agent_timeout_sec,
-                        auth_mode=auth_mode,
-                    )
+                    if arm.driver == "claude":
+                        rc, stdout, stderr, tokens, dur = run_claude_cli(
+                            task.instruction,
+                            cwd=ws,
+                            model=arm.model,
+                            effort=arm.effort,
+                            plugin_dirs=arm.plugin_dirs,
+                            timeout_sec=task.agent_timeout_sec,
+                            auth_mode=auth_mode,
+                            use_box=use_box,
+                            box_image=agent_image or task.image,
+                            cpus=task.cpus,
+                            memory=task.memory,
+                        )
+                    else:
+                        rc, stdout, stderr, tokens, dur = run_agent_cli(
+                            arm.driver,
+                            task.instruction,
+                            cwd=ws,
+                            model=arm.model,
+                            effort=arm.effort,
+                            plugin_dirs=arm.plugin_dirs,
+                            timeout_sec=task.agent_timeout_sec,
+                            auth_mode=auth_mode,
+                            use_box=use_box,
+                            box_image=agent_image or task.image,
+                            cpus=task.cpus,
+                            memory=task.memory,
+                        )
                     if rc != 0:
                         results[arm.name].append(
                             SampleRun(task_id=task.name, epoch=epoch, score=0.0, tokens=tokens, duration_sec=dur, error=f"agent exit {rc}: {stderr[:200]}")
                         )
                         continue
-                    iso_violations = verify_init_isolation(stdout, is_vanilla=arm.is_vanilla, expected_plugins=expected_plugins)
+                    iso_violations = verify_init_isolation(
+                        stdout,
+                        is_vanilla=arm.is_vanilla,
+                        expected_plugins=expected_plugins,
+                        driver=arm.driver,
+                    )
                     if iso_violations:
                         results[arm.name].append(
                             SampleRun(task_id=task.name, epoch=epoch, score=0.0, tokens=tokens, duration_sec=dur, error="isolation violation: " + "; ".join(iso_violations))

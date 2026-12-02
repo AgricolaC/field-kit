@@ -424,7 +424,7 @@ This citation reference lens (`references/citations.md`) pairs with the main `li
 1. Run `literature-review` Phases 1–3 for comprehensive multi-database search and screening
 2. Use `references/citations.md` (`scripts/extract_metadata.py`, `scripts/validate_citations.py`) to extract and validate all citations
 3. Complete `literature-review` Phases 4–5 to grade and synthesize findings thematically
-4. Run `scripts/validate_citations.py --check-dois` and `scripts/verify_citations.py` to verify final bibliography accuracy
+4. Run `fk-run research skills/literature-review/scripts/validate_citations.py refs.bib --check-dois` and `fk-run research skills/literature-review/scripts/verify_citations.py refs.bib` to verify final bibliography accuracy
 
 ```bash
 # After completing literature review

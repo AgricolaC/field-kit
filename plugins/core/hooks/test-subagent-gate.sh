@@ -148,6 +148,16 @@ agy_post "$INV_ONE" >/dev/null
 agy_pre "invoke_subagent approved allowed" "$INV_ONE" allow
 agy_pre "invoke_subagent two roles, encoded list, allowed" "$INV_TWO" allow
 agy_pre "invoke_subagent explicit inherit vs flash role force-asks" '{"toolCall":{"name":"invoke_subagent","args":{"Subagents":[{"Prompt":"[plan:inv/ingest]","Model":"inherit"}]}}}' force_ask
+
+# Flat single-object invoke_subagent schema (Antigravity native shape)
+INV_FLAT_FLASH='{"toolCall":{"name":"invoke_subagent","args":{"TypeName":"research","Role":"Source Ingester","Prompt":"ingest [plan:inv/ingest]","Model":"flash"}}}'
+INV_FLAT_INHERIT='{"toolCall":{"name":"invoke_subagent","args":{"TypeName":"research","Role":"Source Mapper","Prompt":"map [plan:inv/map]","Model":"inherit"}}}'
+INV_FLAT_WRONG='{"toolCall":{"name":"invoke_subagent","args":{"TypeName":"research","Role":"Source Ingester","Prompt":"ingest [plan:inv/ingest]","Model":"pro"}}}'
+INV_FLAT_EMPTY='{"toolCall":{"name":"invoke_subagent","args":{}}}'
+agy_pre "invoke_subagent flat object approved allowed" "$INV_FLAT_FLASH" allow
+agy_pre "invoke_subagent flat object inherit allowed" "$INV_FLAT_INHERIT" allow
+agy_pre "invoke_subagent flat object wrong model force-asks" "$INV_FLAT_WRONG" force_ask "planned on flash"
+agy_pre "invoke_subagent flat empty object force-asks" "$INV_FLAT_EMPTY" force_ask
 agy_pre "define_subagent force-asks" '{"toolCall":{"name":"define_subagent","args":{"Name":"x"}}}' force_ask
 agy_pre "manage_subagents force-asks" '{"toolCall":{"name":"manage_subagents","args":{"Action":"kill"}}}' force_ask
 agy_pre "run_workflow force-asks" '{"toolCall":{"name":"run_workflow","args":{"Workflow":"x"}}}' force_ask

@@ -1189,6 +1189,211 @@ def portability_finding(cmd: Command, py_path: Path | None, plugin_dir: Path | N
     )
 
 
+_SHELL_FENCE_LANGS = frozenset({"", "bash", "sh", "zsh", "shell"})
+_NON_PY_LAUNCHERS = frozenset({"bash", "sh", "zsh", "node"})
+_REL_INVOCATION_PREFIXES = ("plugins/", "scripts/", "bin/")
+_SEGMENT_SEPS = frozenset({"&&", "||", ";", "|"})
+
+
+def _split_shell_segments(snippet: str) -> list[list[str]]:
+    stripped = snippet.strip()
+    if not stripped or stripped.startswith("#"):
+        return []
+    if stripped.startswith("$ "):
+        stripped = stripped[2:].lstrip()
+    try:
+        tokens = shlex.split(stripped, comments=True)
+    except ValueError:
+        tokens = stripped.split()
+    segments: list[list[str]] = []
+    cur: list[str] = []
+    for tok in tokens:
+        if tok in _SEGMENT_SEPS:
+            if cur:
+                segments.append(cur)
+                cur = []
+        else:
+            cur.append(tok)
+    if cur:
+        segments.append(cur)
+    return segments
+
+
+def _resolve_repo_tool(
+    token: str,
+    *,
+    skill_dir: Path,
+    plugin_dir: Path | None,
+    repo_root: Path | None,
+) -> tuple[str, str] | None:
+    """If `token` resolves to a real file in repo bin/ or plugins/<p>/, return (target, rel)."""
+    if not token or token.endswith("/") or "$" in token or "<" in token or ">" in token:
+        return None
+    if not token.startswith(_REL_INVOCATION_PREFIXES):
+        return None
+    if repo_root is None:
+        return None
+    real_repo = repo_root.resolve()
+    bases: list[Path] = []
+    if token.startswith("scripts/"):
+        bases.append(skill_dir)
+        if plugin_dir is not None:
+            bases.append(plugin_dir)
+    else:
+        bases.append(real_repo)
+
+    for base in bases:
+        candidate = (base / token).resolve()
+        try:
+            rel_repo = candidate.relative_to(real_repo)
+        except ValueError:
+            continue
+        if not candidate.is_file():
+            continue
+        parts = rel_repo.parts
+        if len(parts) >= 2 and parts[0] == "bin":
+            return "bin", Path(*parts[1:]).as_posix()
+        if len(parts) >= 3 and parts[0] == "plugins":
+            return parts[1], Path(*parts[2:]).as_posix()
+    return None
+
+
+def _check_fk_run_segment(
+    md_path: Path,
+    line_no: int,
+    seg: list[str],
+    *,
+    repo_root: Path | None,
+) -> Finding | None:
+    if len(seg) < 3 or not FK_RUN_TOKEN_RE.match(seg[0]):
+        return None
+    idx = 1
+    if seg[idx] in ("--print-cmd", "--path"):
+        idx += 1
+    if idx + 1 >= len(seg) or repo_root is None:
+        return None
+    target_ns, rel = seg[idx], seg[idx + 1]
+    if "<" in target_ns or ">" in target_ns or "<" in rel or ">" in rel or "$" in rel or "..." in rel or "…" in rel:
+        return None
+    # Python scripts are already resolved and AST-checked by check_skill.
+    if rel.endswith(".py") and target_ns != "bin":
+        return None
+    real_repo = repo_root.resolve()
+    base = (real_repo / "bin") if target_ns == "bin" else (real_repo / "plugins" / target_ns)
+    candidate = (base / rel).resolve()
+    try:
+        candidate.relative_to(base.resolve())
+    except ValueError:
+        return Finding(md_path, line_no, rel, "error", f"fk-run path escapes root '{target_ns}': {rel}")
+    if not candidate.exists():
+        return Finding(
+            md_path,
+            line_no,
+            rel,
+            "error",
+            f"fk-run target does not resolve in '{target_ns}': {rel}",
+        )
+    return None
+
+
+def non_portable_invocations(
+    md_path: Path,
+    *,
+    skill_dir: Path,
+    plugin_dir: Path | None,
+    repo_root: Path | None,
+) -> list[Finding]:
+    """Catch non-portable relative script/bin invocations beyond python .py commands (ADR-0038)."""
+    findings: list[Finding] = []
+    lines = md_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    in_fence_char = ""
+    in_fence_len = 0
+    fence_lang = ""
+    buf_lines: list[str] = []
+    buf_start = 0
+
+    def inspect(snippet: str, line_no: int, *, in_fence: bool) -> None:
+        for seg in _split_shell_segments(snippet):
+            if not seg:
+                continue
+            fk_err = _check_fk_run_segment(md_path, line_no, seg, repo_root=repo_root)
+            if fk_err is not None:
+                findings.append(fk_err)
+                continue
+            if FK_RUN_TOKEN_RE.match(seg[0]) or PYTHON_TOKEN_RE.match(seg[0]):
+                continue
+            launcher = ""
+            cmd_idx = 0
+            if seg[0] in _NON_PY_LAUNCHERS and len(seg) >= 2:
+                launcher = seg[0]
+                cmd_idx = 1
+            tok = seg[cmd_idx]
+            # In prose inline spans (outside shell fences), ignore bare filename references
+            # with no launcher and no arguments (e.g. `scripts/paginate.py` in a table).
+            if not in_fence and not launcher and len(seg) == 1:
+                continue
+            resolved = _resolve_repo_tool(
+                tok,
+                skill_dir=skill_dir,
+                plugin_dir=plugin_dir,
+                repo_root=repo_root,
+            )
+            if resolved is not None:
+                ns, rel = resolved
+                findings.append(
+                    Finding(
+                        md_path,
+                        line_no,
+                        tok,
+                        "error",
+                        f'non-portable relative command; call via "fk-run {ns} {rel}"',
+                    )
+                )
+
+    def flush() -> None:
+        nonlocal buf_lines, buf_start
+        if buf_lines:
+            inspect(" ".join(buf_lines), buf_start, in_fence=True)
+            buf_lines = []
+            buf_start = 0
+
+    for line_no, line in enumerate(lines, 1):
+        if in_fence_char:
+            if re.match(rf"^\s*{re.escape(in_fence_char)}{{{in_fence_len},}}\s*$", line):
+                flush()
+                in_fence_char = ""
+                in_fence_len = 0
+                fence_lang = ""
+                continue
+            if fence_lang not in _SHELL_FENCE_LANGS:
+                continue
+            if not buf_lines:
+                stripped = line.lstrip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                buf_start = line_no
+            if _ends_with_continuation(line):
+                buf_lines.append(line.rstrip()[:-1])
+            else:
+                buf_lines.append(line)
+                flush()
+            continue
+
+        open_match = FENCE_OPEN_RE.match(line)
+        if open_match:
+            marker = open_match.group(1)
+            in_fence_char = marker[0]
+            in_fence_len = len(marker)
+            fence_lang = open_match.group(2).strip().lower()
+            continue
+
+        for span_match in CODE_SPAN_RE.finditer(line):
+            inspect(span_match.group(2), line_no, in_fence=False)
+
+    flush()
+    return findings
+
+
 def check_skill(
     skill_dir: Path,
     *,
@@ -1206,6 +1411,15 @@ def check_skill(
     cache = spec_cache if spec_cache is not None else {}
     findings: list[Finding] = []
     for md_path in skill_markdown_files(skill_dir):
+        if require_plugin_root:
+            findings.extend(
+                non_portable_invocations(
+                    md_path,
+                    skill_dir=skill_dir,
+                    plugin_dir=plugin_dir,
+                    repo_root=repo_root,
+                )
+            )
         for cmd in doc_commands(md_path):
             if cmd.tokenize_error is not None:
                 findings.extend(

@@ -9,7 +9,7 @@ Edit text to remove AI patterns. Plain, specific and direct beats polished.
 
 ## Process
 
-1. Run `bin/check-prose PATH` on Markdown. It fails on em or en dashes, curly quotes and emoji in headings, and warns on the words in item 7. Fix every error; judge each warning.
+1. Run `fk-run bin check-prose PATH` on Markdown. It fails on em or en dashes, curly quotes and emoji in headings, and warns on the words in item 7. Fix every error; judge each warning.
 2. Scan for the patterns below that a script cannot judge.
 3. Rewrite. Preserve meaning and match the intended tone.
 4. Self-audit: "What makes this obviously AI generated?" Fix what remains.

@@ -56,7 +56,11 @@
         "~/Library/Application Support/BraveSoftware",
         "~/Library/Application Support/Microsoft Edge",
         "~/Vaults/Obsidian Vault/.understory/experiments/model-trials/keys.json",
-        "~/Documents/Obsidian Vault/.understory/experiments/model-trials/keys.json"
+        "~/Documents/Obsidian Vault/.understory/experiments/model-trials/keys.json",
+        "~/.local/state/field-kit/approvals",
+        "~/.local/state/field-kit/counts",
+        "~/.local/state/field-kit/active-scopes.json",
+        "~/.local/state/field-kit/trace.sqlite"
       ]
     },
     "credentials": {

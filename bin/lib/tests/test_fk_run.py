@@ -102,6 +102,33 @@ class TestFkRun(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.strip(), "HELLO:a:b")
 
+    def test_resolves_and_executes_repo_bin_and_shell_scripts(self) -> None:
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        tool = bin_dir / "greet"
+        tool.write_text("#!/bin/sh\necho BIN:$1\n", encoding="utf-8")
+        tool.chmod(0o755)
+        target = fk_run.resolve_target("bin", "greet", root=self.root, env={"CLAUDE_PLUGIN_ROOT": "/nonexistent"})
+        self.assertEqual(target, Path(os.path.realpath(tool)))
+
+        proc = subprocess.run(
+            [str(FK_RUN_PATH), "bin", "greet", "world"],
+            env={**os.environ, "FIELD_KIT_ROOT": str(self.root), "CLAUDE_PLUGIN_ROOT": ""},
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.strip(), "BIN:world")
+
+        sh_script = self.root / "plugins" / "demo" / "skills" / "hello" / "scripts" / "say.sh"
+        sh_script.write_text("echo SH:$1\n", encoding="utf-8")
+        argv = fk_run.build_exec_argv(sh_script, ["ok"])
+        self.assertIn("bash", argv[0])
+        self.assertEqual(argv[1:], [str(sh_script), "ok"])
+
+        with self.assertRaises(ValueError):
+            fk_run.resolve_target("bin", "../plugins/demo/skills/hello/scripts/echo_arg.py", root=self.root, env={})
+
 
 if __name__ == "__main__":
     unittest.main()

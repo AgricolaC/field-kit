@@ -49,11 +49,11 @@ Determine extraction mode based on source media availability:
 ### Stage 2: Mechanical Extraction via `bin/extract-media`
 Execute the zero-token media extraction ladder:
 ```bash
-bin/extract-media path/to/book.pdf --output-dir .scratch/ingest
+fk-run bin extract-media path/to/book.pdf --output-dir .scratch/ingest
 ```
 For technical PDFs with mathematical tables and algorithms, pass `--mode technical`:
 ```bash
-bin/extract-media path/to/paper.pdf --mode technical --output-dir .scratch/ingest
+fk-run bin extract-media path/to/paper.pdf --mode technical --output-dir .scratch/ingest
 ```
 This produces:
 - `.scratch/ingest/<stem>/staged.md`: Sanitized Markdown with semantic page anchors.
@@ -105,7 +105,7 @@ The body of `SKILL.md` MUST include an author byline:
 2. Ensure `disable-model-invocation: true` is present so it spends 0 tokens at session startup.
 3. Verify integrity:
    ```bash
-   bin/check-provenance
+   fk-run bin check-provenance
    ```
 4. Update `plugins/shelf/reading-list.md` to record the newly queued or synthesized status.
 5. Promotion: Only when a live session actively requires the skill, move it to an active plugin (`plugins/<plugin>/skills/<slug>/`) via `git mv` and remove `disable-model-invocation: true`.

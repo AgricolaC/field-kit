@@ -82,14 +82,14 @@ Load on demand when the task calls for specialized craft:
 Headless validation tools in `scripts/`:
 ```bash
 # Verify interactive states (hover, focus-visible, active)
-node plugins/design/skills/design/scripts/check-states.mjs <url>
+fk-run design skills/design/scripts/check-states.mjs <url>
 
 # Measure typography scales against 49px / 4.0 ratio ceiling
-node plugins/design/skills/design/scripts/measure-type.mjs --urls <url>
+fk-run design skills/design/scripts/measure-type.mjs --urls <url>
 
 # Measure transition durations and easing curves
-node plugins/design/skills/design/scripts/measure-motion.mjs --urls <url>
+fk-run design skills/design/scripts/measure-motion.mjs --urls <url>
 
 # Capture motion contact sheets
-node plugins/design/skills/design/scripts/capture-motion.mjs --urls <url> --out /tmp/motion
+fk-run design skills/design/scripts/capture-motion.mjs --urls <url> --out /tmp/motion
 ```
