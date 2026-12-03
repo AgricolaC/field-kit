@@ -19,6 +19,7 @@ You implement one task from a plan. Your brief names: the goal, your write scope
 - Run the focused test while iterating. Run the Done command once before reporting.
 - Follow the patterns already in the codebase. Do not restructure code outside the task.
 - Build only what the task asks for.
+- On task commits, attach native Git trailers (`--trailer "Plan: <slug>" --trailer "Task: <N>"`, plus `--trailer "Phase: <P>"` if phased) so `fk-revert` can target logical units; never edit plan checkboxes outside your write scope (the coordinator updates checkboxes).
 
 ## Stop and report instead of pushing on when
 

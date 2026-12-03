@@ -97,6 +97,17 @@ block/goose
   - `guards/fk-guard/src/stop_check.rs` (from `crates/goose/src/agents/retry.rs`)
   - `plugins/core/hooks/dangerous-patterns.txt` section 12 (from `crates/goose/src/security/patterns.rs`)
 
+gemini-cli-extensions/conductor
+  Copyright 2026 Google LLC / Conductor contributors (Moisés Gana Obregón)
+  Source:   https://github.com/gemini-cli-extensions/conductor
+  Commit:   6e8f9a860bcdd6a2c423473c12e745200688c633 (2026-09-01)
+  License:  Apache-2.0 — https://www.apache.org/licenses/LICENSE-2.0
+
+  Logical-unit git revert and tri-state checkbox reset (`[ ]` / `[~]` / `[x]`)
+  adapted from `skills/conductor-revert/SKILL.md` into `bin/fk-revert`,
+  `plugins/core/skills/writing-plans/SKILL.md`, and
+  `plugins/core/agents/implementer.md` (ADR-0041).
+
 ================================================================================
 MIT License
 ================================================================================
@@ -241,6 +252,69 @@ anomalyco/opencode
   Quote-aware POSIX shell command splitting and fail-closed `OpaqueReason`
   classification adapted from `packages/core/src/shell/scan.ts` into
   `guards/fk-guard/src/shell_scan.rs` (ADR-0040).
+
+open-gsd/gsd-core
+  Copyright (c) 2026 Open GSD
+  Source:   https://github.com/open-gsd/gsd-core
+  Commit:   11ffcb53b888a85f49fd2a40339076ae911f77c3 (2026-12-02)
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Goal-backward `must_haves` (`artifacts`, `key_links`) verification and
+  static `Done`-runner path resolvability adapted from `src/verify.cts` and
+  `gsd-core/references/verify-command-path-resolvability.md` into
+  `plugins/core/skills/delegate/scripts/plan_verify.py` (ADR-0041).
+
+github/spec-kit
+  Copyright GitHub, Inc.
+  Source:   https://github.com/github/spec-kit
+  Commit:   451edb8cbf4cb12cb2971b4de9a0c316ff1d22c9 (2026-12-02)
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Bounded `[NEEDS CLARIFICATION]` zero-marker gate and cross-artifact
+  `analyze` consistency checks adapted from
+  `templates/commands/{clarify,analyze}.md` into
+  `plugins/core/skills/delegate/scripts/plan_verify.py` (ADR-0041).
+
+Fission-AI/OpenSpec
+  Copyright (c) 2025 FISSION AI INC
+  Source:   https://github.com/Fission-AI/OpenSpec
+  Commit:   7413e4142d8e1639f03dd718f654b771cc2b874d (2026-12-03)
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  ADDED/MODIFIED/REMOVED/RENAMED delta spec parser, scenario loss-prevention
+  guard, and atomic archive reducer adapted from
+  `src/core/parsers/requirement-blocks.ts`, `src/core/parsers/spec-structure.ts`,
+  and `src/core/specs-apply.ts` into
+  `plugins/core/skills/writing-plans/scripts/delta-spec` (ADR-0041).
+
+obra/superpowers
+  Copyright (c) 2025 Jesse Vincent
+  Source:   https://github.com/obra/superpowers
+  Commit:   22f0b463e7a5e579904dd6211a520321035526f7 (2026-11-03)
+  License:  MIT — https://opensource.org/licenses/MIT
+
+  Two-stage review split (Spec Compliance -> Code Quality) and adversarial
+  skill pressure-testing adapted from `skills/subagent-driven-development/`
+  and `skills/writing-skills/references/bulletproofing.md` into
+  `plugins/craft/skills/code-review/SKILL.md` and
+  `plugins/meta/skills/writing-skills/SKILL.md` (ADR-0041).
+
+================================================================================
+MIT No Attribution (MIT-0)
+================================================================================
+
+awslabs/aidlc-workflows
+  Copyright Amazon.com, Inc. or its affiliates.
+  Source:   https://github.com/awslabs/aidlc-workflows
+  Commit:   3fb90249cd072a51a4a7d3d96a53be5155459311 (2026-12-02)
+  License:  MIT-0 — https://opensource.org/license/mit-0
+
+  Fingerprint-cached brownfield snapshot (`codekb-snapshot`) and Adaptive
+  Depth rubric (`Minimal` / `Standard` / `Comprehensive`) adapted from
+  `core/tools/aidlc-utility.ts` and `core/aidlc-common/stages/inception/reverse-engineering.md`
+  into `plugins/craft/skills/how/scripts/codekb`,
+  `plugins/core/skills/flow/SKILL.md`, and `[Answer]:` tag persistence in
+  `plugins/core/skills/to-questionnaire/SKILL.md` (ADR-0041).
 
 ================================================================================
 SIL Open Font License 1.1

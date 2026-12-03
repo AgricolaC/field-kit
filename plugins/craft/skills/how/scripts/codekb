@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""Deterministic, fingerprint-cached brownfield repository snapshot (codekb).
+
+# ---------------------------------------------------------------
+# VENDORED: adapted from upstream; re-derive rather than patching blindly.
+#   Source:    https://github.com/awslabs/aidlc-workflows
+#   Path:      core/tools/aidlc-utility.ts (codekb-snapshot),
+#              core/aidlc-common/stages/inception/reverse-engineering.md
+#   Commit:    3fb90249cd072a51a4a7d3d96a53be5155459311  (2026-12-02)
+#   Author:    Keehyun Jang (Amazon.com, Inc.)
+#   License:   MIT-0 (MIT No Attribution)
+#   Adapted:   plugins/craft/skills/how/scripts/codekb:
+#              fingerprint-cached brownfield structural snapshot + SHA-stamped
+#              staleness detection in stdlib Python under $XDG_CACHE_HOME/field-kit/codekb/.
+#   Deviation: Replaces TypeScript/Bun + 9-file LLM dump + aidlc-state.md with a
+#              zero-LLM Tier 1 snapshot (snapshot.json + ~50-line tree-map.md)
+#              and optional commit-SHA-stamped Tier 2 arch-notes.md stored outside
+#              Seatbelt-denied $FIELD_KIT_STATE.
+# ---------------------------------------------------------------
+
+Usage:
+  codekb [--repo PATH] [--json] [--refresh]
+  codekb [--repo PATH] --read-notes
+  codekb [--repo PATH] --write-notes [FILE]
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+MANIFEST_NAMES = (
+    "Cargo.toml",
+    "pyproject.toml",
+    "package.json",
+    "go.mod",
+    "Gemfile",
+    "pom.xml",
+    "build.gradle",
+    "Makefile",
+    "justfile",
+)
+
+EXT_LANG = {
+    ".py": "Python",
+    ".rs": "Rust",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".js": "JavaScript",
+    ".jsx": "JavaScript",
+    ".go": "Go",
+    ".sh": "Shell",
+    ".bash": "Shell",
+    ".zsh": "Shell",
+    ".md": "Markdown",
+    ".json": "JSON",
+    ".toml": "TOML",
+    ".yml": "YAML",
+    ".yaml": "YAML",
+    ".sql": "SQL",
+}
+
+SKIP_DIRS = frozenset({
+    ".git", "node_modules", "target", ".venv", "venv", "__pycache__",
+    ".scratch", ".worktrees", "dist", "build", ".next",
+})
+
+ENTRYPOINT_HINTS = (
+    "bin/", "src/main.rs", "src/lib.rs", "src/index.ts", "src/index.js",
+    "main.py", "app.py", "manage.py", "cmd/",
+)
+
+
+def cache_base_dir() -> Path:
+    env = os.environ.get("FIELD_KIT_CACHE", "").strip()
+    if env:
+        return Path(env).expanduser()
+    xdg = os.environ.get("XDG_CACHE_HOME", "").strip()
+    base = Path(xdg).expanduser() if xdg else (Path.home() / ".cache")
+    return base / "field-kit"
+
+
+def _git(repo: Path, *args: str) -> str | None:
+    res = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode == 0:
+        return res.stdout.strip()
+    return None
+
+
+def resolve_repo_root(path: Path) -> Path:
+    top = _git(path, "rev-parse", "--show-toplevel")
+    return Path(top).resolve() if top else path.resolve()
+
+
+def _iter_repo_files(repo_root: Path, max_files: int = 5000) -> list[str]:
+    tracked = _git(repo_root, "ls-files")
+    if tracked is not None:
+        files = [line for line in tracked.splitlines() if line]
+        return files[:max_files]
+    files: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        rel_dir = Path(dirpath).relative_to(repo_root)
+        for fname in sorted(filenames):
+            rel = str(rel_dir / fname) if str(rel_dir) != "." else fname
+            files.append(rel)
+            if len(files) >= max_files:
+                return files
+    return files
+
+
+def _find_manifests(repo_root: Path, files: list[str]) -> list[str]:
+    manifest_set = set(MANIFEST_NAMES)
+    found: list[str] = []
+    for rel in files:
+        parts = Path(rel).parts
+        if len(parts) <= 3 and parts[-1] in manifest_set and rel not in found:
+            found.append(rel)
+    for name in MANIFEST_NAMES:
+        if (repo_root / name).is_file() and name not in found:
+            found.append(name)
+    return sorted(found, key=lambda p: (len(Path(p).parts), p))
+
+
+def compute_fingerprint(repo_root: Path, files: list[str] | None = None) -> tuple[str, str]:
+    """Return (head_sha_or_unknown, fingerprint_hex)."""
+    head = _git(repo_root, "rev-parse", "--verify", "-q", "HEAD") or "unknown"
+    h = hashlib.sha256()
+    h.update(head.encode())
+
+    status = _git(repo_root, "status", "--porcelain", "--untracked-files=normal")
+    if status is not None:
+        h.update(status.encode())
+    else:
+        for entry in sorted(repo_root.iterdir(), key=lambda p: p.name):
+            if entry.name in SKIP_DIRS:
+                continue
+            h.update(entry.name.encode())
+
+    scan_files = files if files is not None else _iter_repo_files(repo_root)
+    for rel in _find_manifests(repo_root, scan_files):
+        p = repo_root / rel
+        if p.is_file():
+            h.update(rel.encode())
+            h.update(p.read_bytes())
+
+    workflows_dir = repo_root / ".github" / "workflows"
+    if workflows_dir.is_dir():
+        for wf in sorted(workflows_dir.glob("*.y*ml")):
+            h.update(wf.name.encode())
+            h.update(wf.read_bytes())
+
+    return head, h.hexdigest()[:16]
+
+
+def _extract_workflow_runs(wf_text: str) -> list[str]:
+    cmds: list[str] = []
+    lines = wf_text.splitlines()
+    i = 0
+    while i < len(lines):
+        m = re.match(r"^(\s*)(?:-\s*)?run:\s*(.*)$", lines[i])
+        if not m:
+            i += 1
+            continue
+        indent = len(m.group(1))
+        val = m.group(2).strip()
+        if val in ("|", "|-", "|+", ">", ">-", ">+"):
+            i += 1
+            block_lines: list[str] = []
+            while i < len(lines):
+                raw_line = lines[i]
+                if raw_line.strip() == "":
+                    i += 1
+                    continue
+                cur_indent = len(raw_line) - len(raw_line.lstrip(" "))
+                if cur_indent <= indent:
+                    break
+                stripped = raw_line.strip()
+                if not stripped.startswith("#") and stripped not in ("set -euo pipefail", "set -e"):
+                    block_lines.append(stripped)
+                i += 1
+            for bl in block_lines:
+                cmds.append(bl)
+            continue
+        cleaned = val.strip("\"'")
+        if cleaned:
+            cmds.append(cleaned)
+        i += 1
+    return cmds
+
+
+def _detect_verify_commands(repo_root: Path, manifests: list[str]) -> list[str]:
+    cmds: list[str] = []
+    for mrel in manifests:
+        mpath = repo_root / mrel
+        name = Path(mrel).name
+        if name == "Cargo.toml":
+            cmd = "cargo test" if mrel == "Cargo.toml" else f"cargo test --manifest-path {mrel}"
+            if cmd not in cmds:
+                cmds.append(cmd)
+        elif name == "pyproject.toml" and "pytest" not in cmds:
+            cmds.append("pytest")
+        elif name == "go.mod" and "go test ./..." not in cmds:
+            cmds.append("go test ./...")
+        elif name == "package.json" and mpath.is_file():
+            try:
+                scripts = json.loads(mpath.read_text(errors="replace")).get("scripts", {})
+                if isinstance(scripts, dict):
+                    for key in ("test", "lint", "typecheck", "build"):
+                        if key in scripts:
+                            cmd = f"npm run {key}" if mrel == "package.json" else f"npm --prefix {Path(mrel).parent} run {key}"
+                            if cmd not in cmds:
+                                cmds.append(cmd)
+            except json.JSONDecodeError:
+                pass
+        elif name == "Makefile" and mrel == "Makefile" and mpath.is_file():
+            for m in re.finditer(r"^([A-Za-z0-9_-]+)\s*:", mpath.read_text(errors="replace"), re.MULTILINE):
+                target = m.group(1)
+                if target in ("test", "check", "lint", "verify") and f"make {target}" not in cmds:
+                    cmds.append(f"make {target}")
+
+    workflows_dir = repo_root / ".github" / "workflows"
+    if workflows_dir.is_dir():
+        for wf in sorted(workflows_dir.glob("*.y*ml")):
+            for cmd in _extract_workflow_runs(wf.read_text(errors="replace")):
+                if cmd not in cmds:
+                    cmds.append(cmd)
+    return cmds[:12]
+
+
+def build_snapshot(repo_root: Path) -> tuple[dict, str]:
+    files = _iter_repo_files(repo_root)
+    head, fingerprint = compute_fingerprint(repo_root, files=files)
+
+    lang_counts: Counter[str] = Counter()
+    top_dirs: Counter[str] = Counter()
+    for rel in files:
+        parts = Path(rel).parts
+        if len(parts) > 1:
+            top_dirs[parts[0] + "/"] += 1
+        else:
+            top_dirs["(root)"] += 1
+        ext = Path(rel).suffix.lower()
+        lang = EXT_LANG.get(ext)
+        if lang:
+            lang_counts[lang] += 1
+
+    manifests = _find_manifests(repo_root, files)
+    entrypoints = [
+        rel for rel in files
+        if any(rel == hint or rel.startswith(hint) for hint in ENTRYPOINT_HINTS)
+    ][:12]
+    verify_cmds = _detect_verify_commands(repo_root, manifests)
+
+    snapshot = {
+        "repo_root": str(repo_root),
+        "head": head,
+        "fingerprint": fingerprint,
+        "file_count": len(files),
+        "languages": dict(lang_counts.most_common(6)),
+        "manifests": manifests,
+        "top_dirs": dict(top_dirs.most_common(10)),
+        "entrypoints": entrypoints,
+        "verify_commands": verify_cmds,
+    }
+
+    lines = [
+        f"# CodeKB Tree Map: {repo_root.name}",
+        "",
+        f"- **Root:** `{repo_root}`",
+        f"- **HEAD:** `{head[:12] if head != 'unknown' else head}` | **Fingerprint:** `{fingerprint}` | **Files:** {len(files)}",
+        f"- **Languages:** {', '.join(f'{k} ({v})' for k, v in lang_counts.most_common(6)) or 'none'}",
+        f"- **Manifests:** {', '.join(f'`{m}`' for m in manifests) or 'none'}",
+        "",
+        "## Top Directories",
+    ]
+    for d, count in top_dirs.most_common(10):
+        lines.append(f"- `{d}` ({count} files)")
+    if entrypoints:
+        lines.extend(["", "## Entrypoints"])
+        for ep in entrypoints[:8]:
+            lines.append(f"- `{ep}`")
+    if verify_cmds:
+        lines.extend(["", "## Verify / Test Commands"])
+        for cmd in verify_cmds[:6]:
+            lines.append(f"- `{cmd}`")
+
+    return snapshot, "\n".join(lines[:50]) + "\n"
+
+
+def cache_dir_for(repo_root: Path) -> Path:
+    repo_sha16 = hashlib.sha256(str(repo_root).encode()).hexdigest()[:16]
+    return cache_base_dir() / "codekb" / repo_sha16
+
+
+def load_or_refresh(repo_root: Path, refresh: bool = False) -> tuple[dict, str, bool]:
+    cdir = cache_dir_for(repo_root)
+    snap_path = cdir / "snapshot.json"
+    map_path = cdir / "tree-map.md"
+    files = _iter_repo_files(repo_root)
+    _, current_fp = compute_fingerprint(repo_root, files=files)
+
+    if not refresh and snap_path.is_file() and map_path.is_file():
+        try:
+            cached = json.loads(snap_path.read_text())
+            if cached.get("fingerprint") == current_fp:
+                return cached, map_path.read_text(), True
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    snapshot, tree_map = build_snapshot(repo_root)
+    try:
+        cdir.mkdir(parents=True, exist_ok=True)
+        snap_path.write_text(json.dumps(snapshot, indent=2) + "\n")
+        map_path.write_text(tree_map)
+    except OSError as exc:
+        print(f"codekb: warning: could not write cache {cdir}: {exc}", file=sys.stderr)
+    return snapshot, tree_map, False
+
+
+def write_arch_notes(repo_root: Path, text: str) -> Path:
+    cdir = cache_dir_for(repo_root)
+    cdir.mkdir(parents=True, exist_ok=True)
+    head = _git(repo_root, "rev-parse", "--verify", "-q", "HEAD") or "unknown"
+    all_lines = text.strip().splitlines()
+    if len(all_lines) > 148:
+        print(f"codekb: warning: arch-notes truncated from {len(all_lines)} to 148 lines", file=sys.stderr)
+    body_lines = all_lines[:148]
+    notes_path = cdir / "arch-notes.md"
+    notes_path.write_text(f"<!-- codekb-head: {head} -->\n" + "\n".join(body_lines) + "\n")
+    return notes_path
+
+
+def read_arch_notes(repo_root: Path) -> str | None:
+    notes_path = cache_dir_for(repo_root) / "arch-notes.md"
+    if not notes_path.is_file():
+        return None
+    raw = notes_path.read_text()
+    m = re.match(r"^<!--\s*codekb-head:\s*([0-9a-fA-F]+|unknown)\s*-->\n?", raw)
+    if not m:
+        return "[stale: missing HEAD stamp]\n\n" + raw
+    stamped = m.group(1)
+    body = raw[m.end():]
+    head = _git(repo_root, "rev-parse", "--verify", "-q", "HEAD") or "unknown"
+    if stamped == "unknown" and head != "unknown":
+        return "[stale: stamped before git HEAD existed]\n\n" + body
+    if stamped != head and stamped != "unknown" and head != "unknown":
+        behind = _git(repo_root, "rev-list", "--count", f"{stamped}..HEAD")
+        if behind and behind.isdigit() and int(behind) > 0:
+            label = f"{behind} commits behind HEAD"
+        else:
+            label = f"HEAD moved from {stamped[:12]} to {head[:12]}"
+        return f"[stale: {label}]\n\n" + body
+    return body
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--repo", type=Path, default=Path.cwd())
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--read-notes", action="store_true")
+    parser.add_argument("--write-notes", nargs="?", const="-", default=None)
+    args = parser.parse_args()
+
+    repo_root = resolve_repo_root(args.repo)
+
+    if args.write_notes is not None:
+        try:
+            text = sys.stdin.read() if args.write_notes == "-" else Path(args.write_notes).read_text()
+            out = write_arch_notes(repo_root, text)
+        except OSError as exc:
+            print(f"codekb: failed to write arch-notes: {exc}", file=sys.stderr)
+            return 1
+        print(f"codekb: wrote {out}")
+        return 0
+
+    if args.read_notes:
+        notes = read_arch_notes(repo_root)
+        if notes is None:
+            print("codekb: no arch-notes.md cached", file=sys.stderr)
+            return 1
+        print(notes, end="" if notes.endswith("\n") else "\n")
+        return 0
+
+    snapshot, tree_map, cache_hit = load_or_refresh(repo_root, refresh=args.refresh)
+    if args.json:
+        payload = dict(snapshot)
+        payload["cache_hit"] = cache_hit
+        payload["cache_dir"] = str(cache_dir_for(repo_root))
+        print(json.dumps(payload, indent=2))
+    else:
+        print(tree_map, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

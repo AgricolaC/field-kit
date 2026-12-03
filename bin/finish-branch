@@ -5,6 +5,12 @@ import argparse
 import os
 import subprocess
 import sys
+from pathlib import Path
+
+PLAN_FILE_SCRIPT = (
+    Path(__file__).resolve().parents[1]
+    / "plugins" / "core" / "skills" / "delegate" / "scripts" / "plan-file"
+)
 
 def run_git(args, cwd=None, check=True):
     cmd = ["git"] + args
@@ -54,12 +60,79 @@ def get_base_branch():
             return candidate
     return "main"
 
+
+def find_branch_plans(repo_root, base_branch, explicit_plan=None):
+    """Discover plan Markdown files touched or referenced by commits on base..HEAD."""
+    if explicit_plan:
+        p = Path(explicit_plan)
+        return [p if p.is_absolute() else (Path(repo_root) / p)]
+
+    slugs = []
+    log_res = run_git(
+        ["-C", repo_root, "log", f"{base_branch}..HEAD", "--format=%(trailers:key=Plan,valueonly=true)"],
+        check=False,
+    )
+    if log_res.returncode == 0:
+        for line in log_res.stdout.splitlines():
+            slug = line.strip()
+            if slug and slug not in slugs:
+                slugs.append(slug)
+
+    diff_res = run_git(
+        ["-C", repo_root, "diff", "--name-only", f"{base_branch}..HEAD", "--", "docs/plans/*.md"],
+        check=False,
+    )
+    if diff_res.returncode == 0:
+        for line in diff_res.stdout.splitlines():
+            name = Path(line.strip()).name
+            if name.endswith(".md"):
+                slug = name[:-3]
+                if slug not in slugs:
+                    slugs.append(slug)
+
+    plans = []
+    for slug in slugs:
+        candidate = Path(repo_root) / "docs" / "plans" / f"{slug}.md"
+        if candidate.is_file() and "```json plan" in candidate.read_text(errors="replace"):
+            plans.append(candidate)
+    return plans
+
+
+def close_branch_plans(repo_root, base_branch, explicit_plan=None, plan_file_script=PLAN_FILE_SCRIPT):
+    """Run plan-file --close on active branch plans; return False if any fails."""
+    plans = find_branch_plans(repo_root, base_branch, explicit_plan=explicit_plan)
+    if not plans:
+        return True
+    if not Path(plan_file_script).is_file():
+        print(f"finish-branch: plan-file script not found at {plan_file_script}", file=sys.stderr)
+        return False
+
+    for plan_path in plans:
+        print(f"\nClosing plan: {plan_path}...")
+        res = subprocess.run(
+            [sys.executable, str(plan_file_script), str(plan_path), "--close"],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+        )
+        if res.stdout:
+            print(res.stdout, end="")
+        if res.returncode != 0:
+            if res.stderr:
+                print(res.stderr, end="", file=sys.stderr)
+            print(f"❌ Plan closeout failed for {plan_path}. Fix gaps before completing branch.", file=sys.stderr)
+            return False
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description="Deterministic branch completion and worktree cleanup.")
     parser.add_argument("--action", choices=["merge", "pr", "keep", "discard"], help="Direct action to execute")
     parser.add_argument("--base", help="Target base branch for merge (default: auto-detected main/master)")
     parser.add_argument("--skip-tests", action="store_true", help="Skip running test suite before integration")
     parser.add_argument("--test-cmd", help="Custom test command to run")
+    parser.add_argument("--plan", help="Explicit plan Markdown path to close via plan-file --close")
+    parser.add_argument("--skip-plan-close", action="store_true", help="Skip automatic plan-file --close")
     args = parser.parse_args()
 
     env = detect_env()
@@ -122,6 +195,11 @@ def main():
             print("✅ Verification passed.")
         else:
             print("\n⚠️  WARNING: No test runner detected. NO verification was run before branch completion!", file=sys.stderr)
+
+    # 2b. Automatic plan closeout (must_haves + delta-spec archive)
+    if not args.skip_plan_close and action in ["merge", "pr"]:
+        if not close_branch_plans(env["worktree_path"], base_branch, explicit_plan=args.plan):
+            sys.exit(1)
 
     # 3. Execution
     common_parent = os.path.normpath(os.path.join(env["git_common"], ".."))

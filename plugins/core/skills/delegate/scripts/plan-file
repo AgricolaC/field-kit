@@ -6,19 +6,56 @@ The plan document (docs/plans/<slug>.md) holds one fenced block opened with
 writes it to $STATE/plans/<slug>.json, so the document stays the single
 source and the gate reads exactly what the user approved.
 
-Usage: plan-file PLAN.md            validate and write; print the spawn tags
-       plan-file PLAN.md --close    mark the plan done; its approval stops covering spawns
+Usage: plan-file PLAN.md                                validate and write; print the spawn tags
+       plan-file PLAN.md --close                        verify must_haves and mark the plan done
+       plan-file PLAN.md --close --force-close --reason "..."  override must_haves and log to board.md
 """
 import argparse
 import json
 import re
+import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "hooks"))
+SCRIPT_DIR = Path(__file__).resolve().parent
+DELTA_SPEC = SCRIPT_DIR.parents[1] / "writing-plans" / "scripts" / "delta-spec"
+sys.path.insert(0, str(SCRIPT_DIR))
+sys.path.insert(0, str(SCRIPT_DIR.parents[2] / "hooks"))
+import plan_verify  # noqa: E402
 import subagent_gate as gate  # noqa: E402
 
 OPEN = re.compile(r"^```json\s+plan\s*$")
+
+
+def _repo_root(plan_path: Path) -> Path:
+    res = subprocess.run(
+        ["git", "-C", str(plan_path.resolve().parent), "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode == 0 and res.stdout.strip():
+        return Path(res.stdout.strip())
+    return Path.cwd()
+
+
+def _log_force_close(plan_path: Path, repo_root: Path, slug: str, reason: str) -> None:
+    board_script = SCRIPT_DIR / "board"
+    res = subprocess.run(
+        [str(board_script), str(plan_path), "coordinator", f"force-close: {reason}"],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode == 0:
+        return
+    # Fallback for non-git temp directories in unit tests.
+    sdd_dir = repo_root / ".sdd" / slug
+    sdd_dir.mkdir(parents=True, exist_ok=True)
+    (repo_root / ".sdd" / ".gitignore").write_text("*\n")
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with (sdd_dir / "board.md").open("a") as fh:
+        fh.write(f"- {stamp} [coordinator] force-close: {reason}\n")
 
 
 def extract(text: str):
@@ -38,10 +75,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("plan", type=Path)
     parser.add_argument("--close", action="store_true")
+    parser.add_argument("--force-close", action="store_true")
+    parser.add_argument("--reason", default="")
     args = parser.parse_args()
 
+    if args.force_close and not args.close:
+        print("plan-file: --force-close requires --close", file=sys.stderr)
+        return 1
+    if args.force_close and not args.reason.strip():
+        print("plan-file: --force-close requires a non-empty --reason", file=sys.stderr)
+        return 1
+
     slug = args.plan.name.removesuffix(".md")
-    block = extract(args.plan.read_text())
+    md_text = args.plan.read_text()
+    block = extract(md_text)
     if block is None:
         print(f"plan-file: {args.plan} has no ```json plan block", file=sys.stderr)
         return 1
@@ -63,13 +110,71 @@ def main() -> int:
             print(f"plan-file: {problem}", file=sys.stderr)
         return 1
 
-    out = gate.state_dir() / "plans" / f"{slug}.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(plan, indent=2) + "\n")
+    repo_root = _repo_root(args.plan)
+    changes_root = repo_root / "docs" / "specs" / "changes"
+    short_slug = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", slug)
+    delta_slug = slug if (changes_root / slug).is_dir() else (short_slug if (changes_root / short_slug).is_dir() else None)
+    has_delta = delta_slug is not None
+    waived_gaps: list[dict] = []
     if args.close:
+        gaps = plan_verify.verify_must_haves(plan, repo_root)
+        if gaps and not args.force_close:
+            print("plan-file: must_haves verification failed (--gaps):", file=sys.stderr)
+            for g in gaps:
+                print(f"  [{g['kind']}] {g['target']}: {g['detail']}", file=sys.stderr)
+            return 1
+        waived_gaps = gaps
+        if has_delta and DELTA_SPEC.is_file():
+            res = subprocess.run(
+                [sys.executable, str(DELTA_SPEC), "archive", delta_slug, "--root", str(repo_root)],
+                capture_output=True, text=True,
+            )
+            if res.returncode != 0:
+                if res.stderr:
+                    print(res.stderr, end="", file=sys.stderr)
+                return res.returncode
+            if res.stdout:
+                print(res.stdout, end="")
+    else:
+        lint_errors, lint_warnings, waves = plan_verify.lint_plan(md_text, plan, args.plan, repo_root)
+        for warning in lint_warnings:
+            print(f"plan-file: warning: {warning}", file=sys.stderr)
+        if lint_errors:
+            for err in lint_errors:
+                print(f"plan-file: {err}", file=sys.stderr)
+            return 1
+        if has_delta and DELTA_SPEC.is_file():
+            res = subprocess.run(
+                [sys.executable, str(DELTA_SPEC), "validate", delta_slug, "--root", str(repo_root)],
+                capture_output=True, text=True,
+            )
+            if res.returncode != 0:
+                if res.stderr:
+                    print(res.stderr, end="", file=sys.stderr)
+                return res.returncode
+
+    out = gate.state_dir() / "plans" / f"{slug}.json"
+    if args.close:
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(plan, indent=2) + "\n")
+        except PermissionError:
+            print(
+                f"plan-file: warning: could not write {out} (read-only state dir); "
+                "must_haves and delta-spec closeout completed",
+                file=sys.stderr,
+            )
+        if args.force_close and waived_gaps:
+            summary = "; ".join(f"[{g['kind']}] {g['target']}" for g in waived_gaps[:5])
+            _log_force_close(args.plan, repo_root, slug, f"{args.reason.strip()} (waived: {summary})")
         print(f"plan-file: closed {out}")
         return 0
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(plan, indent=2) + "\n")
     print(f"plan-file: wrote {out}")
+    if waves:
+        for idx, wave in enumerate(waves, start=1):
+            print(f"  wave {idx}: Tasks {', '.join(str(t) for t in wave)}")
     for role in plan["roles"]:
         print(f"  [plan:{slug}/{role['name']}]  {role.get('agent', 'general')} on {role['model']}"
               f"{'/' + role['effort'] if role.get('effort') else ''}, max {role.get('max', 1)}")

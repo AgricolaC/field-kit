@@ -1,0 +1,531 @@
+#!/usr/bin/env python3
+"""Opt-in brownfield delta-spec validator and atomic archive reducer.
+
+# ---------------------------------------------------------------
+# VENDORED: adapted from upstream; re-derive rather than patching blindly.
+#   Source:    https://github.com/Fission-AI/OpenSpec
+#   Path:      src/core/parsers/requirement-blocks.ts,
+#              src/core/parsers/spec-structure.ts, src/core/specs-apply.ts
+#   Commit:    7413e4142d8e1639f03dd718f654b771cc2b874d  (2026-12-03)
+#   Author:    OpenSpec contributors (Tabish Bidiwale)
+#   License:   MIT
+#   Adapted:   plugins/core/skills/writing-plans/scripts/delta-spec:
+#              ADDED/MODIFIED/REMOVED/RENAMED delta parser, multiplicity-aware
+#              scenario loss-prevention guard, and atomic archive reducer in
+#              stdlib Python for opt-in docs/specs/domains/ repos.
+#   Deviation: Replaces TypeScript/Node CLI and mandatory openspec/ folder with
+#              an opt-in docs/specs/domains/ + docs/specs/changes/<slug>/
+#              workflow wired to plan-file (leaving docs/specs/*.md design RFCs untouched).
+# ---------------------------------------------------------------
+
+Usage:
+  delta-spec validate <slug> [--root PATH]
+  delta-spec archive <slug> [--root PATH] [--date YYYY-MM-DD]
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shutil
+import sys
+from collections import Counter
+from datetime import date
+from pathlib import Path
+
+REQ_SECTION_RE = re.compile(r"^##\s+Requirements(?:\s+#+)?\s*$", re.IGNORECASE)
+DELTA_SECTION_RE = re.compile(
+    r"^##\s+(ADDED|MODIFIED|REMOVED|RENAMED)\s+Requirements(?:\s+#+)?\s*$",
+    re.IGNORECASE,
+)
+UNKNOWN_DELTA_SECTION_RE = re.compile(r"^##\s+\S+\s+Requirements(?:\s+#+)?\s*$", re.IGNORECASE)
+TOP_SECTION_RE = re.compile(r"^##\s+")
+REQ_HEADER_RE = re.compile(r"^###\s*Requirement:\s*(.+?)\s*$", re.IGNORECASE)
+SCENARIO_HEADER_RE = re.compile(r"^####\s*Scenario:\s*(.+?)\s*$", re.IGNORECASE)
+RENAME_FROM_RE = re.compile(r"^(?:-\s*)?FROM:\s*###\s*Requirement:\s*(.+?)\s*$", re.IGNORECASE)
+RENAME_TO_RE = re.compile(r"^(?:-\s*)?TO:\s*###\s*Requirement:\s*(.+?)\s*$", re.IGNORECASE)
+REMOVAL_NOTE_RE = re.compile(r"(?:^|\n)\s*(?:-\s*)?(?:Reason|Migration)\s*:", re.IGNORECASE)
+SCENARIO_DROP_NOTE_RE = re.compile(r"^\s*(?:-\s*)?(?:Removed\s+scenario|REMOVED)\s*:\s*(.+)$", re.IGNORECASE)
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def normalize_title(title: str) -> str:
+    cleaned = re.sub(r"[ \t]+#+[ \t]*$", "", title).strip()
+    return re.sub(r"\s+", " ", cleaned)
+
+
+def _code_fence_mask(lines: list[str]) -> list[bool]:
+    mask: list[bool] = []
+    fence_char: str | None = None
+    fence_len = 0
+    for line in lines:
+        s = line.strip()
+        fm = re.match(r"^(`{3,}|~{3,})", s)
+        if fm:
+            marker = fm.group(1)
+            if fence_char is None:
+                fence_char, fence_len = marker[0], len(marker)
+                mask.append(True)
+                continue
+            if marker[0] == fence_char and len(marker) >= fence_len and s == marker:
+                fence_char = None
+                mask.append(True)
+                continue
+        mask.append(fence_char is not None)
+    return mask
+
+
+def parse_scenarios(block_text: str) -> list[str]:
+    lines = block_text.replace("\r\n", "\n").splitlines()
+    mask = _code_fence_mask(lines)
+    names: list[str] = []
+    for i, line in enumerate(lines):
+        if mask[i]:
+            continue
+        m = SCENARIO_HEADER_RE.match(line)
+        if m:
+            names.append(normalize_title(m.group(1)))
+    return names
+
+
+def extract_requirements_section(content: str) -> dict:
+    lines = content.replace("\r\n", "\n").splitlines()
+    mask = _code_fence_mask(lines)
+    req_idx = next((i for i, l in enumerate(lines) if not mask[i] and REQ_SECTION_RE.match(l)), -1)
+
+    if req_idx == -1:
+        before = content.rstrip()
+        return {
+            "before": (before + "\n\n") if before else "",
+            "header": "## Requirements",
+            "preamble": "",
+            "blocks": [],
+            "after": "\n",
+            "duplicates": [],
+        }
+
+    end_idx = len(lines)
+    for i in range(req_idx + 1, len(lines)):
+        if not mask[i] and TOP_SECTION_RE.match(lines[i]):
+            end_idx = i
+            break
+
+    before = "\n".join(lines[:req_idx])
+    header = lines[req_idx]
+    body_lines = lines[req_idx + 1 : end_idx]
+    body_mask = mask[req_idx + 1 : end_idx]
+    after = "\n".join(lines[end_idx:])
+
+    blocks: list[dict] = []
+    seen: set[str] = set()
+    duplicates: list[str] = []
+    preamble_lines: list[str] = []
+    cursor = 0
+    while cursor < len(body_lines) and (body_mask[cursor] or not REQ_HEADER_RE.match(body_lines[cursor])):
+        preamble_lines.append(body_lines[cursor])
+        cursor += 1
+
+    while cursor < len(body_lines):
+        hdr = body_lines[cursor]
+        m = REQ_HEADER_RE.match(hdr)
+        if body_mask[cursor] or not m:
+            cursor += 1
+            continue
+        name = normalize_title(m.group(1))
+        if name in seen:
+            duplicates.append(name)
+        seen.add(name)
+        cursor += 1
+        chunk = [hdr]
+        while cursor < len(body_lines):
+            if not body_mask[cursor] and (REQ_HEADER_RE.match(body_lines[cursor]) or TOP_SECTION_RE.match(body_lines[cursor])):
+                break
+            chunk.append(body_lines[cursor])
+            cursor += 1
+        blocks.append({"name": name, "header": hdr, "raw": "\n".join(chunk).rstrip()})
+
+    return {
+        "before": (before + "\n") if before else "",
+        "header": header,
+        "preamble": "\n".join(preamble_lines).strip(),
+        "blocks": blocks,
+        "after": ("\n\n" + after) if after else "\n",
+        "duplicates": duplicates,
+    }
+
+
+def parse_delta_spec(content: str) -> dict:
+    lines = content.replace("\r\n", "\n").splitlines()
+    mask = _code_fence_mask(lines)
+    sections: dict = {
+        "ADDED": [], "MODIFIED": [], "REMOVED": [], "RENAMED": [],
+        "parse_errors": [],
+    }
+
+    current_kind: str | None = None
+    section_lines: list[str] = []
+    section_mask: list[bool] = []
+
+    def _flush() -> None:
+        if current_kind is None:
+            return
+        if current_kind == "RENAMED":
+            pending_from: str | None = None
+            for i, sl in enumerate(section_lines):
+                if section_mask[i] or not sl.strip():
+                    continue
+                mf = RENAME_FROM_RE.match(sl.strip())
+                if mf:
+                    if pending_from is not None:
+                        sections["parse_errors"].append(f"RENAMED FROM '{pending_from}' missing matching TO:")
+                    pending_from = normalize_title(mf.group(1))
+                    continue
+                mt = RENAME_TO_RE.match(sl.strip())
+                if mt:
+                    if pending_from is None:
+                        sections["parse_errors"].append(f"RENAMED TO '{normalize_title(mt.group(1))}' missing preceding FROM:")
+                    else:
+                        sections["RENAMED"].append({"from": pending_from, "to": normalize_title(mt.group(1))})
+                        pending_from = None
+                    continue
+                sections["parse_errors"].append(f"unrecognized line in RENAMED Requirements: {sl.strip()}")
+            if pending_from is not None:
+                sections["parse_errors"].append(f"RENAMED FROM '{pending_from}' missing matching TO:")
+            return
+
+        idx = 0
+        while idx < len(section_lines):
+            if section_mask[idx]:
+                idx += 1
+                continue
+            m = REQ_HEADER_RE.match(section_lines[idx])
+            if not m:
+                idx += 1
+                continue
+            name = normalize_title(m.group(1))
+            chunk = [section_lines[idx]]
+            idx += 1
+            while idx < len(section_lines):
+                if not section_mask[idx] and REQ_HEADER_RE.match(section_lines[idx]):
+                    break
+                chunk.append(section_lines[idx])
+                idx += 1
+            sections[current_kind].append({"name": name, "raw": "\n".join(chunk).rstrip()})
+
+    for i, line in enumerate(lines):
+        if not mask[i]:
+            dm = DELTA_SECTION_RE.match(line)
+            if dm:
+                _flush()
+                current_kind = dm.group(1).upper()
+                section_lines = []
+                section_mask = []
+                continue
+            if UNKNOWN_DELTA_SECTION_RE.match(line):
+                sections["parse_errors"].append(f"unrecognized delta section header '{line.strip()}'")
+            if TOP_SECTION_RE.match(line):
+                _flush()
+                current_kind = None
+                continue
+        if current_kind is not None:
+            section_lines.append(line)
+            section_mask.append(mask[i])
+    _flush()
+    return sections
+
+
+def _missing_scenarios(current_raw: str, incoming_raw: str) -> list[str]:
+    curr = parse_scenarios(current_raw)
+    inc = parse_scenarios(incoming_raw)
+    rem = Counter(inc)
+    missing: list[str] = []
+    for name in curr:
+        if rem[name] > 0:
+            rem[name] -= 1
+        else:
+            missing.append(name)
+    if not missing:
+        return []
+
+    inc_lines = incoming_raw.replace("\r\n", "\n").splitlines()
+    inc_mask = _code_fence_mask(inc_lines)
+    explicit_drops: list[str] = []
+    for i, line in enumerate(inc_lines):
+        if inc_mask[i]:
+            continue
+        m = SCENARIO_DROP_NOTE_RE.match(line)
+        if m:
+            explicit_drops.append(normalize_title(m.group(1)))
+
+    return [
+        name for name in missing
+        if not any(
+            d == name or d.startswith(name + " ") or d.startswith(name + "(") or d.startswith(name + ":")
+            for d in explicit_drops
+        )
+    ]
+
+
+def _resolve_change_dir(repo_root: Path, slug: str) -> Path:
+    if not slug or "/" in slug or "\\" in slug or slug in (".", ".."):
+        raise ValueError(f"invalid delta slug '{slug}'")
+    changes_root = (repo_root / "docs" / "specs" / "changes").resolve()
+    candidate = (changes_root / slug).resolve()
+    if candidate.parent != changes_root:
+        raise ValueError(f"delta slug escapes docs/specs/changes/: '{slug}'")
+    return candidate
+
+
+def _domains_dir(specs_dir: Path) -> Path:
+    return specs_dir / "domains"
+
+
+def validate_change(repo_root: Path, slug: str) -> list[str]:
+    errors: list[str] = []
+    specs_dir = repo_root / "docs" / "specs"
+    if not specs_dir.is_dir():
+        return [f"{specs_dir} does not exist"]
+    try:
+        change_dir = _resolve_change_dir(repo_root, slug)
+    except ValueError as exc:
+        return [str(exc)]
+    if not change_dir.is_dir():
+        return [f"delta change directory not found: {change_dir}"]
+
+    delta_files = sorted(change_dir.glob("*.md"))
+    if not delta_files:
+        return [f"no delta spec markdown files found in {change_dir}"]
+
+    domains_dir = _domains_dir(specs_dir)
+    for df in delta_files:
+        delta = parse_delta_spec(df.read_text(errors="replace"))
+        for pe in delta["parse_errors"]:
+            errors.append(f"{df.name}: {pe}")
+
+        total_ops = sum(len(delta[k]) for k in ("ADDED", "MODIFIED", "REMOVED", "RENAMED"))
+        if total_ops == 0:
+            errors.append(f"{df.name}: contains no ADDED/MODIFIED/REMOVED/RENAMED requirements")
+            continue
+
+        canonical_path = domains_dir / df.name
+        canonical_blocks: dict[str, dict] = {}
+        if canonical_path.is_file():
+            parsed = extract_requirements_section(canonical_path.read_text(errors="replace"))
+            for dup in parsed["duplicates"]:
+                errors.append(f"{canonical_path.name}: duplicate canonical requirement '{dup}'")
+            for blk in parsed["blocks"]:
+                canonical_blocks[blk["name"]] = blk
+
+        # Intra-section duplicate checks
+        for section in ("ADDED", "MODIFIED", "REMOVED"):
+            seen: set[str] = set()
+            for r in delta[section]:
+                if r["name"] in seen:
+                    errors.append(f"{df.name}: duplicate {section} requirement '{r['name']}'")
+                seen.add(r["name"])
+
+        seen_from: set[str] = set()
+        seen_to: set[str] = set()
+        for r in delta["RENAMED"]:
+            if r["from"] in seen_from:
+                errors.append(f"{df.name}: duplicate RENAMED FROM '{r['from']}'")
+            if r["to"] in seen_to:
+                errors.append(f"{df.name}: duplicate RENAMED TO '{r['to']}'")
+            seen_from.add(r["from"])
+            seen_to.add(r["to"])
+
+        renamed_from = {r["from"] for r in delta["RENAMED"]}
+        renamed_to = {r["to"] for r in delta["RENAMED"]}
+        removed_names = {r["name"] for r in delta["REMOVED"]}
+        modified_names = {r["name"] for r in delta["MODIFIED"]}
+        added_names = {r["name"] for r in delta["ADDED"]}
+
+        # Cross-section conflict checks
+        for overlap in sorted(removed_names & modified_names):
+            errors.append(f"{df.name}: '{overlap}' cannot appear in both REMOVED and MODIFIED")
+        for overlap in sorted(added_names & modified_names):
+            errors.append(f"{df.name}: '{overlap}' cannot appear in both ADDED and MODIFIED")
+        for r in delta["RENAMED"]:
+            if r["from"] in modified_names and r["from"] != r["to"]:
+                errors.append(
+                    f"{df.name}: '{r['from']}' was RENAMED to '{r['to']}'; MODIFIED must target '{r['to']}'"
+                )
+
+        for r in delta["RENAMED"]:
+            if r["from"] not in canonical_blocks:
+                errors.append(f"{df.name}: RENAMED FROM '{r['from']}' not found in {canonical_path.name}")
+            if r["to"] in canonical_blocks and r["to"] not in removed_names and r["to"] not in renamed_from:
+                errors.append(f"{df.name}: RENAMED TO '{r['to']}' already exists in {canonical_path.name}")
+
+        for r in delta["REMOVED"]:
+            if r["name"] not in canonical_blocks and r["name"] not in renamed_to:
+                errors.append(f"{df.name}: REMOVED '{r['name']}' not found in {canonical_path.name}")
+            if not REMOVAL_NOTE_RE.search(r["raw"]):
+                errors.append(f"{df.name}: REMOVED '{r['name']}' must include Reason: or Migration:")
+
+        for r in delta["ADDED"]:
+            if r["name"] in canonical_blocks and r["name"] not in renamed_from and r["name"] not in removed_names:
+                errors.append(f"{df.name}: ADDED '{r['name']}' already exists in {canonical_path.name}")
+            if r["name"] in renamed_to:
+                errors.append(f"{df.name}: ADDED '{r['name']}' collides with RENAMED TO '{r['name']}'")
+            if not parse_scenarios(r["raw"]):
+                errors.append(f"{df.name}: ADDED '{r['name']}' must include at least one #### Scenario:")
+
+        for r in delta["MODIFIED"]:
+            if not parse_scenarios(r["raw"]):
+                errors.append(f"{df.name}: MODIFIED '{r['name']}' must include at least one #### Scenario:")
+            source_key = r["name"]
+            if source_key not in canonical_blocks:
+                matching_from = [ren["from"] for ren in delta["RENAMED"] if ren["to"] == r["name"]]
+                if matching_from and matching_from[0] in canonical_blocks:
+                    source_key = matching_from[0]
+                else:
+                    errors.append(f"{df.name}: MODIFIED '{r['name']}' not found in {canonical_path.name}")
+                    continue
+            dropped = _missing_scenarios(canonical_blocks[source_key]["raw"], r["raw"])
+            if dropped:
+                errors.append(
+                    f"{df.name}: MODIFIED '{r['name']}' drops canonical scenario(s) {dropped} "
+                    "without an explicit 'Removed scenario: <title>' note"
+                )
+
+    return errors
+
+
+def _apply_delta_to_canonical(canonical_text: str, domain_name: str, delta: dict) -> str:
+    parts = extract_requirements_section(canonical_text)
+    blocks = list(parts["blocks"])
+
+    for ren in delta["RENAMED"]:
+        for blk in blocks:
+            if blk["name"] == ren["from"]:
+                blk["name"] = ren["to"]
+                blk["raw"] = REQ_HEADER_RE.sub(f"### Requirement: {ren['to']}", blk["raw"], count=1)
+                break
+
+    removed_set = {r["name"] for r in delta["REMOVED"]}
+    blocks = [blk for blk in blocks if blk["name"] not in removed_set]
+
+    for mod in delta["MODIFIED"]:
+        for blk in blocks:
+            if blk["name"] == mod["name"]:
+                blk["raw"] = mod["raw"]
+                break
+
+    for add in delta["ADDED"]:
+        blocks.append({"name": add["name"], "raw": add["raw"]})
+
+    chunks: list[str] = []
+    if parts["before"]:
+        chunks.append(parts["before"].rstrip("\n"))
+    elif not canonical_text.strip():
+        chunks.append(f"# {domain_name} Specification")
+    chunks.append(parts["header"])
+    if parts["preamble"]:
+        chunks.append(parts["preamble"])
+    for blk in blocks:
+        chunks.append(blk["raw"].rstrip())
+
+    rendered = "\n\n".join(c for c in chunks if c) + parts["after"]
+    return rendered.rstrip() + "\n"
+
+
+def _validate_archive_date(archive_date: str | None) -> str:
+    if archive_date is None:
+        return date.today().isoformat()
+    if not DATE_RE.match(archive_date):
+        raise ValueError(f"invalid --date '{archive_date}'; expected YYYY-MM-DD")
+    date.fromisoformat(archive_date)
+    return archive_date
+
+
+def archive_change(repo_root: Path, slug: str, archive_date: str | None = None) -> tuple[list[Path], Path, list[str]]:
+    errors = validate_change(repo_root, slug)
+    if errors:
+        return [], Path(), errors
+
+    specs_dir = repo_root / "docs" / "specs"
+    domains_dir = _domains_dir(specs_dir)
+    change_dir = _resolve_change_dir(repo_root, slug)
+    try:
+        stamp = _validate_archive_date(archive_date)
+    except ValueError as exc:
+        return [], Path(), [str(exc)]
+
+    archive_root = (specs_dir / "archive").resolve()
+    archive_dir = (archive_root / f"{stamp}-{slug}").resolve()
+    if archive_dir.parent != archive_root:
+        return [], Path(), [f"archive destination escapes docs/specs/archive/: {archive_dir}"]
+    if archive_dir.exists():
+        return [], Path(), [f"archive destination already exists: {archive_dir}"]
+
+    # Prepare all target writes before mutating disk so multi-file failures roll back cleanly.
+    staged: list[tuple[Path, str | None, str]] = []
+    for df in sorted(change_dir.glob("*.md")):
+        delta = parse_delta_spec(df.read_text(errors="replace"))
+        target = domains_dir / df.name
+        existing = target.read_text(errors="replace") if target.is_file() else None
+        updated = _apply_delta_to_canonical(existing or "", df.stem, delta)
+        staged.append((target, existing, updated))
+
+    written: list[tuple[Path, str | None]] = []
+    try:
+        domains_dir.mkdir(parents=True, exist_ok=True)
+        for target, existing, updated in staged:
+            tmp_path = target.with_suffix(".md.tmp")
+            tmp_path.write_text(updated)
+            os.replace(tmp_path, target)
+            written.append((target, existing))
+
+        archive_root.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(change_dir), str(archive_dir))
+    except OSError as exc:
+        for target, existing in reversed(written):
+            try:
+                if existing is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    target.write_text(existing)
+            except OSError:
+                pass
+        return [], Path(), [f"archive failed and rolled back: {exc}"]
+
+    return [t for t, _, _ in staged], archive_dir, []
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_val = sub.add_parser("validate")
+    p_val.add_argument("slug")
+    p_val.add_argument("--root", type=Path, default=Path.cwd())
+
+    p_arc = sub.add_parser("archive")
+    p_arc.add_argument("slug")
+    p_arc.add_argument("--root", type=Path, default=Path.cwd())
+    p_arc.add_argument("--date", default=None)
+
+    args = parser.parse_args()
+    root = args.root.resolve()
+
+    if args.cmd == "validate":
+        errors = validate_change(root, args.slug)
+        if errors:
+            for e in errors:
+                print(f"delta-spec: {e}", file=sys.stderr)
+            return 1
+        print(f"delta-spec: {args.slug} valid")
+        return 0
+
+    updated, arch_dir, errors = archive_change(root, args.slug, archive_date=args.date)
+    if errors:
+        for e in errors:
+            print(f"delta-spec: {e}", file=sys.stderr)
+        return 1
+    print(f"delta-spec: archived {args.slug} -> {arch_dir} ({len(updated)} spec(s) updated)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

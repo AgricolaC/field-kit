@@ -63,6 +63,16 @@ Revisit the route when the objective changes, assumptions fail, evidence
 conflicts, or consequences increase. Clarify when a consequential choice cannot
 be inferred. Routine implementation choices remain with the agent.
 
+### Adaptive depth
+
+Scale rigor to risk and blast radius without creating state files:
+
+| Depth | When | Route |
+|---|---|---|
+| **Minimal** | Local, reversible, single-file, or docs | Direct execution; no plan, no subagents |
+| **Standard** | Multi-file feature or behavior change | `core:writing-plans` + `plan-file` checks + `core:delegate` pair |
+| **Comprehensive** | High-risk (`guards/`, auth, payments, migrations, cross-harness contracts, irreversible ops) | `core:grilling` + `core:writing-plans` + `core:delegate` council (and `fk-box` if untrusted) |
+
 Use [phase-boundaries.md](phase-boundaries.md) when work changes phase or
 requires a portable handoff. It is guidance for choosing a useful transition,
 not a required ceremony.
@@ -70,3 +80,5 @@ not a required ceremony.
 For more domain routes, see the optional
 [`references/routing-guide.md`](references/routing-guide.md). Keep its guidance
 scoped to tasks where it contributes.
+
+<!-- VENDORED: Adapted from `awslabs/aidlc-workflows` @ 3fb90249cd07 (2026-12-02, MIT-0): Adaptive depth rubric. -->

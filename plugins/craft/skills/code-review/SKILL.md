@@ -9,10 +9,10 @@ trigger: code-review|two-axis-review|review-diff|pr-review
 
 ## Overview
 
-The canonical code review hub provides an adversarial, two-axis evaluation of changes between `HEAD` and a pinned baseline ref:
+The canonical code review hub provides an adversarial, two-stage evaluation of changes between `HEAD` and a pinned baseline ref:
 
-1. **Axis 1 (Standards)**: Conformance to repository standards and the 12 Fowler refactoring code smells.
-2. **Axis 2 (Spec)**: Strict implementation fidelity against the originating issue, PRD, or plan without scope creep.
+1. **Stage 1 (Spec Compliance)**: Strict implementation fidelity against the originating issue, PRD, or plan without scope creep.
+2. **Stage 2 (Code Quality)**: Conformance to repository standards and the 12 Fowler refactoring code smells, evaluated after Stage 1 passes (or via parallel isolated subagents in `core:delegate`, gating merge on Stage 1 first).
 
 Reviewers execute as **isolated parallel subagents** (upon human approval) or directly within the main session. Findings use the Two-Tier Finding Model (`BLOCK` vs `ADVISE`).
 
@@ -22,9 +22,11 @@ Reviewers execute as **isolated parallel subagents** (upon human approval) or di
 
 ```
 Phase 1: DISPATCH   -> Pin commit range, isolate context, propose plan, await human approval
-Phase 2: EVALUATE   -> Parallel Two-Axis evaluation (12 Fowler smells + 100% checkable spec criteria)
+Phase 2: EVALUATE   -> Two-stage review: Pass 1 (Spec Compliance) -> Pass 2 (Code Quality / 12 Fowler smells)
 Phase 3: RECEIVE    -> Technical verification, ban performative agreement, prioritized fixes
 ```
+
+When running sequentially in a single pass, complete **Pass 1 (Spec Compliance)**, verifying every requirement, scenario, and plan deliverable is implemented with no unrequested additions, before evaluating **Pass 2 (Code Quality)** (architecture, naming, diff bloat, and maintainability).
 
 ---
 
@@ -42,7 +44,12 @@ When invoked directly, load [`references/dispatch-manual.md`](references/dispatc
 
 ## Phase 2: Evaluation Engine & Two-Axis Rubric
 
-### Axis 1: Standards Subagent & 12 Fowler Code Smells
+### Stage 1: Specification & Requirements Verification
+- **Missing / Partial Requirements**: Items specified in PRD/plan that are absent in code.
+- **Scope Creep**: Behavior present in diff that was never requested.
+- **Incorrect Implementation**: Code that attempts requirement but violates contract logic.
+
+### Stage 2: Standards & 12 Fowler Code Smells
 1. **Mysterious Name**: Variable, function, or type name does not communicate intent $\to$ *Rename to domain term*.
 2. **Duplicated Code**: Identical logic structures repeated across hunks $\to$ *Extract common abstraction*.
 3. **Feature Envy**: Method inspects another object's internal fields more than its own $\to$ *Move method to data owner*.
@@ -55,12 +62,7 @@ When invoked directly, load [`references/dispatch-manual.md`](references/dispatc
 10. **Message Chains**: Deep property traversals (`a.b().c().d()`) $\to$ *Hide navigation behind cohesive method*.
 11. **Middle Man**: Class or wrapper that only forwards calls $\to$ *Inline and call delegate directly*.
 12. **Refused Bequest**: Subclass overriding or ignoring inherited contracts $\to$ *Replace inheritance with composition*.
-- **Over-Engineering**: Within the standards axis, apply [`references/over-engineering.md`](references/over-engineering.md) to eliminate reinvented stdlib, unneeded dependencies, and speculative abstractions.
-
-### Axis 2: Specification & Requirements Subagent
-- **Missing / Partial Requirements**: Items specified in PRD/plan that are absent in code.
-- **Scope Creep**: Behavior present in diff that was never requested.
-- **Incorrect Implementation**: Code that attempts requirement but violates contract logic.
+- **Over-Engineering**: Within Stage 2, apply [`references/over-engineering.md`](references/over-engineering.md) to eliminate reinvented stdlib, unneeded dependencies, and speculative abstractions.
 
 ### Two-Tier Finding Model
 Reviewer subagents categorize objective findings into two tiers:
@@ -106,7 +108,8 @@ When receiving `[BLOCK]` / `[ADVISE]` findings from a reviewer, the lead enginee
 #   Author:    Theo Browne
 #   License:   MIT
 #   Adapted:   plugins/craft/skills/code-review/SKILL.md: Phase 3 anti-diff-bloat shortstat check, minimal-fix preference, and 2-reply dispute stop per item
-#   Deviation: 18 lines: integrated into Two-Axis Lead Judgment triage with field-kit's existing 2-round diff cap instead of standalone GPT Sol 3-to-5-round loop
+#   Deviation: 18 lines: integrated into Two-Stage Lead Judgment triage with field-kit's existing 2-round diff cap instead of standalone GPT Sol 3-to-5-round loop
+#   Also adapted from `obra/superpowers` @ 22f0b463e7a5 (2026-11-03, MIT): Stage 1 Spec Compliance -> Stage 2 Code Quality split.
 # ---------------------------------------------------------------
 -->
 

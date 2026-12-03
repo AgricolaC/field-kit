@@ -285,3 +285,74 @@ requires: "The above copyright notice and this permission notice shall be includ
 files:
   - `guards/fk-guard/src/shell_scan.rs`
 source: https://raw.githubusercontent.com/anomalyco/opencode/a389dc2635c324d79a757ce8dbbe6134b4aa051c/LICENSE
+
+## open-gsd/gsd-core
+
+repo: https://github.com/open-gsd/gsd-core
+license: MIT
+read_at: 11ffcb53b888a85f49fd2a40339076ae911f77c3 (read 2026-12-03)
+copyright: "Copyright (c) 2026 Open GSD"
+requires: "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software."
+files:
+  - `plugins/core/skills/delegate/scripts/plan_verify.py`
+source: https://raw.githubusercontent.com/open-gsd/gsd-core/11ffcb53b888a85f49fd2a40339076ae911f77c3/LICENSE
+
+## github/spec-kit
+
+repo: https://github.com/github/spec-kit
+license: MIT
+read_at: 451edb8cbf4cb12cb2971b4de9a0c316ff1d22c9 (read 2026-12-03)
+copyright: "Copyright GitHub, Inc."
+requires: "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software."
+files:
+  - `plugins/core/skills/delegate/scripts/plan_verify.py`
+source: https://raw.githubusercontent.com/github/spec-kit/451edb8cbf4cb12cb2971b4de9a0c316ff1d22c9/LICENSE
+
+## awslabs/aidlc-workflows
+
+repo: https://github.com/awslabs/aidlc-workflows
+license: MIT-0
+read_at: 3fb90249cd072a51a4a7d3d96a53be5155459311 (read 2026-12-03)
+copyright: "Copyright Amazon.com, Inc. or its affiliates."
+requires: "No attribution required (MIT No Attribution); documented in NOTICE for provenance."
+files:
+  - `plugins/craft/skills/how/scripts/codekb`
+  - `plugins/core/skills/flow/SKILL.md`
+  - `plugins/core/skills/to-questionnaire/SKILL.md`
+source: https://raw.githubusercontent.com/awslabs/aidlc-workflows/3fb90249cd072a51a4a7d3d96a53be5155459311/LICENSE
+
+## Fission-AI/OpenSpec
+
+repo: https://github.com/Fission-AI/OpenSpec
+license: MIT
+read_at: 7413e4142d8e1639f03dd718f654b771cc2b874d (read 2026-12-03)
+copyright: "Copyright (c) 2025 FISSION AI INC"
+requires: "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software."
+files:
+  - `plugins/core/skills/writing-plans/scripts/delta-spec`
+source: https://raw.githubusercontent.com/Fission-AI/OpenSpec/7413e4142d8e1639f03dd718f654b771cc2b874d/LICENSE
+
+## gemini-cli-extensions/conductor
+
+repo: https://github.com/gemini-cli-extensions/conductor
+license: Apache-2.0
+read_at: 6e8f9a860bcdd6a2c423473c12e745200688c633 (read 2026-12-03)
+copyright: "Copyright 2026 Google LLC / Conductor contributors (Moisés Gana Obregón)"
+requires: "Retain copyright notice, license text, and NOTICE attribution; note modifications in adapted files."
+files:
+  - `bin/fk-revert`
+  - `plugins/core/skills/writing-plans/SKILL.md`
+  - `plugins/core/agents/implementer.md`
+source: https://raw.githubusercontent.com/gemini-cli-extensions/conductor/6e8f9a860bcdd6a2c423473c12e745200688c633/LICENSE
+
+## obra/superpowers
+
+repo: https://github.com/obra/superpowers
+license: MIT
+read_at: 22f0b463e7a5e579904dd6211a520321035526f7 (read 2026-12-03)
+copyright: "Copyright (c) 2025 Jesse Vincent"
+requires: "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software."
+files:
+  - `plugins/craft/skills/code-review/SKILL.md`
+  - `plugins/meta/skills/writing-skills/SKILL.md`
+source: https://raw.githubusercontent.com/obra/superpowers/22f0b463e7a5e579904dd6211a520321035526f7/LICENSE

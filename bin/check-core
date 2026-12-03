@@ -11,10 +11,27 @@ out=$(PYTHONPATH=plugins/core/scripts/lib \
       python3 -m unittest discover -s plugins/core/scripts/lib -p 'test_*.py' 2>&1) || {
   echo "$out" >&2; exit 1; }
 
-ran=$(printf '%s\n' "$out" | sed -n 's/^Ran \([0-9]*\) test.*/\1/p')
-if [ -z "$ran" ] || [ "$ran" -lt 15 ]; then
-  echo "check-core: expected at least 15 tests, collected ${ran:-0}" >&2
+out2=$(PYTHONPATH=plugins/core/skills/delegate/scripts \
+       python3 -m unittest discover -s plugins/core/skills/delegate/scripts -p 'test_*.py' 2>&1) || {
+  echo "$out2" >&2; exit 1; }
+
+out3=$(python3 -m unittest discover -s plugins/craft/skills/how/scripts -p 'test_*.py' 2>&1) || {
+  echo "$out3" >&2; exit 1; }
+
+out4=$(python3 -m unittest discover -s plugins/core/skills/writing-plans/scripts -p 'test_*.py' 2>&1) || {
+  echo "$out4" >&2; exit 1; }
+
+ran1=$(printf '%s\n' "$out" | sed -n 's/^Ran \([0-9]*\) test.*/\1/p')
+ran2=$(printf '%s\n' "$out2" | sed -n 's/^Ran \([0-9]*\) test.*/\1/p')
+ran3=$(printf '%s\n' "$out3" | sed -n 's/^Ran \([0-9]*\) test.*/\1/p')
+ran4=$(printf '%s\n' "$out4" | sed -n 's/^Ran \([0-9]*\) test.*/\1/p')
+ran=$(( ${ran1:-0} + ${ran2:-0} + ${ran3:-0} + ${ran4:-0} ))
+if [ "$ran" -lt 31 ]; then
+  echo "check-core: expected at least 31 tests, collected ${ran:-0}" >&2
   echo "$out" >&2
+  echo "$out2" >&2
+  echo "$out3" >&2
+  echo "$out4" >&2
   exit 1
 fi
 echo "check-core: $ran test(s) pass"

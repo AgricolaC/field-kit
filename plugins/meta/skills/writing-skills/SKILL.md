@@ -5,7 +5,7 @@ description: "Author, ingest, edit, review or merge agent skills, from an observ
 
 # Writing Skills
 
-A skill earns its place when it changes what an agent does. Every change answers named evidence: a session that went wrong, a repeated user correction, a batch-review verdict, or a spec. Skills improve through batch reviews, not experiments: do not spawn baseline sub-agents to prove a need ([ADR-0032](../../../../docs/adr/0032-global-rules-and-delegation-protocol.md), decision 7).
+A skill earns its place when it changes what an agent does. Every change answers named evidence: a session that went wrong, a repeated user correction, a batch-review verdict, or a spec. Ad-hoc live baseline sub-agent spawns remain banned ([ADR-0032](../../../../docs/adr/0032-global-rules-and-delegation-protocol.md), decision 7); empirical A/B validation uses frozen Harbor tasks via `fk-run bin fk-eval ablation` ([ADR-0036](../../../../docs/adr/0036-cannibalized-holistic-eval-engine-and-eval-gated-trim.md)).
 
 Folder anatomy and frontmatter: [`references/skill-anatomy.md`](references/skill-anatomy.md). Context budgets and progressive disclosure: [`references/context-economics.md`](references/context-economics.md). Scaffolding templates: [`references/topology-c-templates.md`](references/topology-c-templates.md).
 
@@ -43,9 +43,12 @@ Untrusted input (books, repos, web pages) is sanitized first: [`references/sourc
 ## Editing an existing skill
 
 1. Name the evidence for the change. No evidence, no edit.
-2. Change only what the evidence calls for. Compression and deepening techniques: [`references/editing-and-refactoring.md`](references/editing-and-refactoring.md).
-3. Verify:
+2. For behavioral skills, stress-test against realistic pressure scenarios (using frozen Harbor fixtures via `fk-run bin fk-eval ablation` when measuring ROI per ADR-0036), record observed failure modes, and add concise rules targeting only observed gaps.
+3. Change only what the evidence calls for. Compression and deepening techniques: [`references/editing-and-refactoring.md`](references/editing-and-refactoring.md).
+4. Verify:
    ```bash
    fk-run bin check-manifests && fk-run bin check-provenance && fk-run bin check-agent-rules && fk-run bin check-prose
    ```
    Add `bin/check-evals` when the description changed.
+
+<!-- VENDORED: Adapted from `obra/superpowers` @ 22f0b463e7a5 (2026-11-03, MIT): pressure-testing workflow. -->
