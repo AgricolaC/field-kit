@@ -85,9 +85,9 @@ def _upstream(rest):
 
 
 def provenance_lines(root):
-    """Return (path relative to root, line, upstream) for each provenance line under plugins/ and guards/."""
+    """Return (path relative to root, line, upstream) for each provenance line under plugins/, guards/, and bin/."""
     found = []
-    for subdir in ("plugins", "guards"):
+    for subdir in ("plugins", "guards", "bin"):
         base = root / subdir
         if not base.is_dir():
             continue
@@ -96,6 +96,8 @@ def provenance_lines(root):
                 continue
             rel = path.relative_to(root)
             if "target" in rel.parts or "__pycache__" in rel.parts:
+                continue
+            if subdir == "bin" and len(rel.parts) > 2:
                 continue
             try:
                 text = path.read_text(encoding="utf-8")

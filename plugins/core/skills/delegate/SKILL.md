@@ -51,7 +51,7 @@ The plan document (`docs/plans/<slug>.md`, see `core:writing-plans`) carries one
 # ---------------------------------------------------------------
 -->
 
-Then run `fk-run core skills/delegate/scripts/plan-file docs/plans/<slug>.md`. It validates the block with the gate's own rules, writes the gate's copy, and prints one `[plan:<slug>/<role>]` tag per role. Editing the plan later changes its hash, so the gate asks again.
+Then run `fk-run core skills/delegate/scripts/plan-file docs/plans/<slug>.md`. It validates the block with the gate's own rules, lints the task DAG (cycles, same-wave write-scope collisions, role-scope coverage, placeholders, and `[NEEDS CLARIFICATION]` markers, plus warn-only `Done`-runner checks), writes the gate's copy, and prints execution waves and `[plan:<slug>/<role>]` tags. Editing the plan later changes its hash, so the gate asks again.
 
 ## 3. Brief and spawn
 
@@ -96,4 +96,4 @@ Authorize every reviewer to inspect surrounding code and challenge the brief, pl
 
 ## 6. Verify and close
 
-A worker's "done" is a claim. Before you report anything as done: read the diff, rerun each role's Done command yourself, and compare the output to the deliverable. Then close the plan with `fk-run core skills/delegate/scripts/plan-file docs/plans/<slug>.md --close`, so its approval stops covering spawns.
+A worker's "done" is a claim. Before you report anything as done: read the diff, rerun each role's Done command yourself, and compare the output to the deliverable. Then close the plan with `fk-run core skills/delegate/scripts/plan-file docs/plans/<slug>.md --close`, which verifies any `must_haves` (`exists`, non-stub substance, `key_links` wiring) before marking the plan done. Use `--force-close --reason "<why>"` only when a gap is intentionally waived; it logs the override to `.sdd/<slug>/board.md`.

@@ -36,16 +36,16 @@ Subagent (core:reviewer):
     ## You Do Not Dispatch Subagents
     Perform all of this review yourself. Never spawn a subagent to review part of the diff.
 
-    ## Two-Axis Evaluation Rubric
+    ## Two-Stage Evaluation Rubric
 
-    ### Axis 1: Standards & 12 Fowler Refactoring Code Smells
-    Evaluate the diff against repository design standards and the 12 Fowler refactoring code smells cataloged in [`SKILL.md`](SKILL.md).
-
-    ### Axis 2: Specification & Requirements Verification
+    ### Stage 1: Specification & Requirements Verification
     - Plan Alignment: Does the implementation match the plan / requirements?
     - Completeness: Is all planned functionality present?
     - Scope Creep: Flag any behaviors or changes present that were not requested.
     - Test Integrity: Do tests verify real behavior, not mocks? Are edge cases covered?
+
+    ### Stage 2: Standards & 12 Fowler Refactoring Code Smells
+    Evaluate the diff against repository design standards and the 12 Fowler refactoring code smells cataloged in [`SKILL.md`](SKILL.md) after Stage 1 passes.
 
     ## Two-Tier Finding Model
     Tag every finding with one of two badges:
@@ -57,11 +57,11 @@ Subagent (core:reviewer):
     ### Strengths
     [What is well done? Be specific.]
 
-    ### Axis 1: Standards Findings
-    - [BLOCK/ADVISE] [FILE:LINE] [SMELL]: [What is wrong, why it matters, how to fix]
-
-    ### Axis 2: Spec Findings
+    ### Stage 1: Spec Compliance Findings
     - [BLOCK/ADVISE] [SPEC SECTION] [DEFECT]: [Requirement mismatch or scope creep]
+
+    ### Stage 2: Code Quality Findings
+    - [BLOCK/ADVISE] [FILE:LINE] [SMELL]: [What is wrong, why it matters, how to fix]
 
     ### Assessment
     **Verdict:** [PASS | REWORK REQUIRED]

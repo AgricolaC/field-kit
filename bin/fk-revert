@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Logical-unit git revert by Plan/Task/Phase commit trailers.
+
+# ---------------------------------------------------------------
+# VENDORED: adapted from upstream; re-derive rather than patching blindly.
+#   Source:    https://github.com/gemini-cli-extensions/conductor
+#   Path:      skills/conductor-revert/SKILL.md
+#   Commit:    6e8f9a860bcdd6a2c423473c12e745200688c633  (2026-09-01)
+#   Author:    Moisés Gana Obregón
+#   License:   Apache-2.0
+#   Adapted:   bin/fk-revert: logical-unit git revert by task/phase/plan and
+#              tri-state checkbox reset ([x]/[~] -> [ ]).
+#   Deviation: Uses native Git commit trailers (Plan:, Task:, Phase:) and
+#              non-destructive `git revert --no-commit` instead of conductor/
+#              track registry files and interactive menus.
+# ---------------------------------------------------------------
+
+Usage:
+  fk-revert --plan <slug> [--task N | --phase P] [--base REF] [--dry-run] [--allow-dirty] [--plan-file PATH]
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+TASK_HEADING_RE = re.compile(r"^###\s+Task\s+(\d+)\s*:")
+CHECKBOX_RE = re.compile(r"^(\s*-\s+)\[(?:x|X|~)\](\s+.*)$")
+
+
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+    )
+
+
+def _parse_trailers(raw_trailers: str) -> dict[str, list[str]]:
+    trailers: dict[str, list[str]] = {}
+    for line in raw_trailers.splitlines():
+        m = re.match(r"^(Plan|Task|Phase)\s*:\s*(.+?)\s*$", line.strip(), re.IGNORECASE)
+        if m:
+            trailers.setdefault(m.group(1).lower(), []).append(m.group(2))
+    return trailers
+
+
+def find_matching_commits(
+    repo_root: Path,
+    plan_slug: str,
+    task_id: int | None = None,
+    phase: str | None = None,
+    base_ref: str | None = None,
+) -> list[dict]:
+    """Return reverse-chronological matched commits with trailer task IDs and parent counts."""
+    rev_range = f"{base_ref}..HEAD" if base_ref else "HEAD"
+    res = _git(
+        repo_root,
+        "log",
+        rev_range,
+        "--format=%H%x1f%P%x1f%s%x1f%(trailers:only=true,unfold=true)%x1e",
+    )
+    if res.returncode != 0:
+        return []
+
+    matches: list[dict] = []
+    for record in res.stdout.split("\x1e"):
+        record = record.strip("\n")
+        if not record:
+            continue
+        parts = record.split("\x1f", 3)
+        if len(parts) < 4:
+            continue
+        sha, parents, subject, raw_trailers = parts
+        trailers = _parse_trailers(raw_trailers)
+        if plan_slug not in trailers.get("plan", []):
+            continue
+        if task_id is not None and str(task_id) not in trailers.get("task", []):
+            continue
+        if phase is not None and phase not in trailers.get("phase", []):
+            continue
+        parsed_tasks = [int(t) for t in trailers.get("task", []) if t.isdigit()]
+        matches.append({
+            "sha": sha,
+            "is_merge": len(parents.split()) > 1,
+            "subject": subject,
+            "tasks": parsed_tasks,
+        })
+    return matches
+
+
+def reset_plan_checkboxes(plan_path: Path, task_ids: set[int] | None = None) -> int:
+    """Reset [x]/[~] checkboxes back to [ ] in matching Task sections."""
+    if not plan_path.is_file():
+        return 0
+    raw = plan_path.read_text()
+    eol = "\r\n" if "\r\n" in raw else "\n"
+    lines = raw.replace("\r\n", "\n").splitlines()
+
+    current_task: int | None = None
+    in_fence = False
+    changed = 0
+    out_lines: list[str] = []
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+            out_lines.append(line)
+            continue
+        if not in_fence:
+            tm = TASK_HEADING_RE.match(stripped)
+            if tm:
+                current_task = int(tm.group(1))
+            elif stripped.startswith("## ") or stripped.startswith("### "):
+                current_task = None
+
+            if current_task is not None and (task_ids is None or current_task in task_ids):
+                cm = CHECKBOX_RE.match(line)
+                if cm:
+                    line = f"{cm.group(1)}[ ]{cm.group(2)}"
+                    changed += 1
+        out_lines.append(line)
+
+    if changed:
+        trailing = eol if raw.endswith("\n") else ""
+        plan_path.write_text(eol.join(out_lines) + trailing)
+    return changed
+
+
+def _resolve_plan_path(repo_root: Path, slug: str, override: Path | None) -> Path:
+    if override is not None:
+        return override
+    if not slug or "/" in slug or "\\" in slug or slug in (".", ".."):
+        raise ValueError(f"invalid plan slug '{slug}'")
+    plans_dir = (repo_root / "docs" / "plans").resolve()
+    candidate = (plans_dir / f"{slug}.md").resolve()
+    if candidate.parent != plans_dir:
+        raise ValueError(f"plan slug escapes docs/plans/: '{slug}'")
+    return candidate
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--plan", required=True, help="Plan slug (Plan: <slug> trailer)")
+    parser.add_argument("--task", type=int, default=None, help="Filter by Task: <N> trailer")
+    parser.add_argument("--phase", default=None, help="Filter by Phase: <P> trailer")
+    parser.add_argument("--base", default=None, help="Git base ref (queries <base>..HEAD)")
+    parser.add_argument("--dry-run", action="store_true", help="Print matching commits without reverting")
+    parser.add_argument("--allow-dirty", action="store_true", help="Allow revert with dirty working tree")
+    parser.add_argument("--plan-file", type=Path, default=None, help="Override path to plan Markdown file")
+    parser.add_argument("--repo", type=Path, default=Path.cwd(), help="Repository path")
+    args = parser.parse_args()
+
+    top = _git(args.repo, "rev-parse", "--show-toplevel")
+    if top.returncode != 0 or not top.stdout.strip():
+        print(f"fk-revert: {args.repo} is not a git repository", file=sys.stderr)
+        return 1
+    repo_root = Path(top.stdout.strip()).resolve()
+
+    try:
+        plan_path = _resolve_plan_path(repo_root, args.plan, args.plan_file)
+    except ValueError as exc:
+        print(f"fk-revert: {exc}", file=sys.stderr)
+        return 1
+
+    commits = find_matching_commits(
+        repo_root, args.plan, task_id=args.task, phase=args.phase, base_ref=args.base
+    )
+    if not commits:
+        print(f"fk-revert: no commits found for Plan: {args.plan}", file=sys.stderr)
+        return 1
+
+    print(f"fk-revert: {len(commits)} commit(s) matched (reverse-chronological):")
+    for c in commits:
+        print(f"  {c['sha'][:10]}  {c['subject']}")
+
+    if args.dry_run:
+        return 0
+
+    if not args.allow_dirty:
+        st = _git(repo_root, "status", "--porcelain")
+        if st.stdout.strip():
+            print("fk-revert: working tree is dirty; commit/stash changes or pass --allow-dirty", file=sys.stderr)
+            return 1
+
+    for c in commits:
+        rev_args = ["revert", "--no-commit"]
+        if c["is_merge"]:
+            rev_args.extend(["-m", "1"])
+        rev_args.append(c["sha"])
+        rev = _git(repo_root, *rev_args)
+        if rev.returncode != 0:
+            if rev.stderr:
+                print(rev.stderr, end="", file=sys.stderr)
+            print("fk-revert: git revert --no-commit failed; resolve conflicts or run git revert --abort", file=sys.stderr)
+            return 1
+
+    if args.task is not None:
+        reset_ids: set[int] | None = {args.task}
+    elif args.phase is not None:
+        reset_ids = {tid for c in commits for tid in c["tasks"]}
+    else:
+        reset_ids = None
+
+    reset_count = reset_plan_checkboxes(plan_path, task_ids=reset_ids)
+    print(f"fk-revert: reverted {len(commits)} commit(s) (--no-commit); reset {reset_count} checkbox(es)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

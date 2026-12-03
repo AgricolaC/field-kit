@@ -20,6 +20,10 @@ Produce senior-engineer onboarding explanations: structured, grounded in file po
 
 ## Operating Protocol
 
+### 0. Check Cached CodeKB Snapshot
+- Run `fk-run craft skills/how/scripts/codekb` to read the fingerprint-cached `tree-map.md` (languages, manifests, entrypoints, verify commands) in `$XDG_CACHE_HOME/field-kit/codekb/` without modifying the target repository.
+- If cached `arch-notes.md` exists, check `fk-run craft skills/how/scripts/codekb --read-notes` (flags `[stale: ...]` whenever `HEAD` has moved). To persist concise architecture notes (<= 148 lines) for reuse, pipe them to `fk-run craft skills/how/scripts/codekb --write-notes`.
+
 ### 1. Identify the Entry Seam
 - Locate the public interface or trigger: CLI entrypoint, API route, event subscriber, or UI hook.
 - Glob for candidate directories and grep for primary domain interfaces.

@@ -13,7 +13,7 @@
       "meta_tokens": 31
     },
     "core:flow": {
-      "body_lines": 74,
+      "body_lines": 84,
       "meta_tokens": 23
     },
     "core:grilling": {
@@ -21,7 +21,7 @@
       "meta_tokens": 29
     },
     "core:to-questionnaire": {
-      "body_lines": 54,
+      "body_lines": 60,
       "meta_tokens": 35
     },
     "core:wait-what": {
@@ -29,7 +29,7 @@
       "meta_tokens": 25
     },
     "core:writing-plans": {
-      "body_lines": 89,
+      "body_lines": 97,
       "meta_tokens": 24
     },
     "craft:bug-fix": {
@@ -41,7 +41,7 @@
       "meta_tokens": 35
     },
     "craft:code-review": {
-      "body_lines": 116,
+      "body_lines": 119,
       "meta_tokens": 24
     },
     "craft:codebase-design": {
@@ -49,7 +49,7 @@
       "meta_tokens": 25
     },
     "craft:how": {
-      "body_lines": 64,
+      "body_lines": 68,
       "meta_tokens": 22
     },
     "craft:prototype": {
@@ -89,7 +89,7 @@
       "meta_tokens": 25
     },
     "meta:writing-skills": {
-      "body_lines": 51,
+      "body_lines": 54,
       "meta_tokens": 32
     },
     "research:paper-lookup": {
