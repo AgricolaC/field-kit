@@ -164,6 +164,59 @@ class GlobalInstallTest(unittest.TestCase):
         self.assertFalse(legacy_json.exists())
         self.assertEqual(gi.check(self.root, self.home).problems, [])
 
+    def test_mcp_config_updates_only_field_kit_vault_when_understory_mcp_present(self):
+        mcp_bin = self.home / ".local" / "bin" / "understory-mcp"
+        mcp_bin.parent.mkdir(parents=True)
+        mcp_bin.write_text("#!/bin/sh\n")
+        t3_home = self.home / ".t3" / "userdata" / "providers" / "antigravity" / "abc123"
+        (t3_home / "config").mkdir(parents=True)
+
+        gem_mcp = self.home / ".gemini" / "config" / "mcp_config.json"
+        gem_mcp.parent.mkdir(parents=True, exist_ok=True)
+        gem_mcp.write_text(
+            '{\n  "mcpServers": {\n'
+            '    "field-kit-vault": {"command": "/old/python", "args": ["/old/mcp_server.py"], "env": {"OBSIDIAN_VAULT_PATH": "/custom/vault"}},\n'
+            '    "other-server": {"command": "npx", "args": ["foo"]}\n'
+            '  }\n}\n'
+        )
+        t3_mcp = t3_home / "config" / "mcp_config.json"
+        t3_mcp.write_text('{"mcpServers": {"field-kit-vault": {"command": "/old/python"}}}\n')
+
+        problems = gi.check(self.root, self.home).problems
+        self.assertTrue(any("mcp_config.json" in p for p in problems), problems)
+
+        report = gi.install(self.root, self.home)
+        self.assertEqual(report.problems, [])
+        self.assertEqual(gi.check(self.root, self.home).problems, [])
+
+        import json
+        gem_data = json.loads(gem_mcp.read_text())
+        self.assertEqual(gem_data["mcpServers"]["other-server"], {"command": "npx", "args": ["foo"]})
+        self.assertEqual(
+            gem_data["mcpServers"]["field-kit-vault"],
+            {"command": str(mcp_bin), "args": [], "env": {"OBSIDIAN_VAULT_PATH": "/custom/vault"}},
+        )
+        t3_data = json.loads(t3_mcp.read_text())
+        self.assertEqual(
+            t3_data["mcpServers"]["field-kit-vault"],
+            {"command": str(mcp_bin), "args": [], "env": {"OBSIDIAN_VAULT_PATH": str(self.home / "Documents" / "Obsidian Vault")}},
+        )
+
+        # Idempotent on second run
+        self.assertEqual(gi.install(self.root, self.home).actions, [])
+
+    def test_mcp_config_reports_malformed_json_without_overwriting(self):
+        mcp_bin = self.home / ".local" / "bin" / "understory-mcp"
+        mcp_bin.parent.mkdir(parents=True)
+        mcp_bin.write_text("#!/bin/sh\n")
+        gem_mcp = self.home / ".gemini" / "config" / "mcp_config.json"
+        gem_mcp.parent.mkdir(parents=True, exist_ok=True)
+        gem_mcp.write_text("{not json\n")
+
+        report = gi.install(self.root, self.home)
+        self.assertTrue(any("mcp_config.json" in p for p in report.problems), report.problems)
+        self.assertEqual(gem_mcp.read_text(), "{not json\n")
+
     def test_fk_guard_freshness_warning(self):
         src = self.root / "guards" / "fk-guard" / "src"
         src.mkdir(parents=True)

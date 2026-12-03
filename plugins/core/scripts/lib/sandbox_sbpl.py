@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import copy
+import ctypes
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Mapping, Sequence
 
@@ -228,22 +230,83 @@ def default_deny_read_paths(*, repo_root: Path | None = None) -> list[Path]:
     return _dedupe_paths([_real_path(p) for p in candidates])
 
 
+def _darwin_user_temp_dir() -> Path | None:
+    """Return macOS confstr(_CS_DARWIN_USER_TEMP_DIR) when available."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        libc = ctypes.CDLL(None)
+        buf = ctypes.create_string_buffer(1024)
+        # _CS_DARWIN_USER_TEMP_DIR == 65537 on macOS
+        n = libc.confstr(65537, buf, len(buf))
+        if n <= 0 or n >= len(buf):
+            return None
+        val = buf.value.decode("utf-8", errors="ignore").strip()
+        return Path(val) if val else None
+    except (OSError, AttributeError):
+        return None
+
+
+def _antigravity_temp_roots() -> list[Path]:
+    """Return Antigravity per-command temp roots under T3 userdata."""
+    roots: list[Path] = [_real_path(Path.home() / ".t3" / "userdata" / "antigravity-tmp")]
+    tmpdir = os.environ.get("TMPDIR", "").strip()
+    if tmpdir:
+        parts = Path(tmpdir).parts
+        if "antigravity-tmp" in parts:
+            idx = parts.index("antigravity-tmp")
+            roots.append(_real_path(Path(*parts[: idx + 1])))
+    for env_key in ("ANTIGRAVITY_APP_DATA_DIR", "GEMINI_HOME"):
+        raw = os.environ.get(env_key, "").strip()
+        if not raw:
+            continue
+        parts = Path(raw).parts
+        for idx in range(len(parts) - 1):
+            if parts[idx] == "providers" and parts[idx + 1] == "antigravity":
+                roots.append(_real_path(Path(*parts[:idx]) / "antigravity-tmp"))
+                break
+    return _dedupe_paths(roots)
+
+
+def _default_temp_roots() -> list[Path]:
+    """Return canonicalized OS and Antigravity temp roots excluded from literal denies."""
+    roots: list[Path] = [_real_path("/tmp")]
+    tmpdir = os.environ.get("TMPDIR", "").strip()
+    if tmpdir:
+        roots.append(_real_path(tmpdir))
+    darwin_tmp = _darwin_user_temp_dir()
+    if darwin_tmp is not None:
+        roots.append(_real_path(darwin_tmp))
+    elif sys.platform == "darwin":
+        roots.append(_real_path("/private/var/folders"))
+    roots.extend(_antigravity_temp_roots())
+    return _dedupe_paths(roots)
+
+
 def default_protected_write_paths(
     repo_root: Path | None = None,
     *,
     allow_write_dirs: Sequence[Path] = (),
     worktree_git_dir: Path | None = None,
     worktree_common_git_dir: Path | None = None,
+    temp_roots: Sequence[Path] | None = None,
 ) -> tuple[list[Path], list[Path]]:
     """Return (subpath_denies, literal_denies) that must stay denied after allow rules."""
+    temp_root_set = {
+        _real_path(p)
+        for p in (temp_roots if temp_roots is not None else _default_temp_roots())
+    }
     subpath_denies: list[Path] = []
     literal_denies: list[Path] = []
     roots_to_protect: list[Path] = []
     if repo_root is not None:
-        roots_to_protect.append(_real_path(repo_root))
+        real_repo = _real_path(repo_root)
+        if real_repo not in temp_root_set:
+            roots_to_protect.append(real_repo)
     for p in allow_write_dirs:
-        if os.path.isdir(p):
-            roots_to_protect.append(p)
+        real_p = _real_path(p)
+        if os.path.isdir(real_p) and real_p not in temp_root_set:
+            roots_to_protect.append(real_p)
 
     for root in _dedupe_paths(roots_to_protect):
         # Literal deny on `.git` stops both `mv .git .gitX` in main repos and
@@ -362,6 +425,9 @@ def compile_sbpl(
     read_denies.extend(_real_path(p) for p in deny_read)
     deduped_read_denies = _dedupe_paths(read_denies)
 
+    temp_roots = _default_temp_roots()
+    temp_root_set = set(temp_roots)
+
     # Protected deny-write rules MUST appear AFTER all allow file-write* rules (last-rule-wins).
     protected_subpaths: list[Path] = []
     protected_literals: list[Path] = []
@@ -371,6 +437,7 @@ def compile_sbpl(
             allow_write_dirs=real_allow_inputs,
             worktree_git_dir=real_wt_git,
             worktree_common_git_dir=real_wt_common,
+            temp_roots=temp_roots,
         )
         protected_subpaths.extend(sub_d)
         protected_literals.extend(lit_d)
@@ -398,12 +465,15 @@ def compile_sbpl(
     protected_subpaths.extend(deduped_read_denies)
 
     # Emit literal denies on ancestors of every protected or read-denied path
-    # inside any allowed directory to block directory-rename escapes (`mv`).
+    # inside any allowed directory to block directory-rename escapes (`mv`),
+    # excluding temp roots so access(TMPDIR, W_OK) and access("/tmp", W_OK) succeed.
+    non_temp_allowed = [p for p in deduped_allowed if p not in temp_root_set]
     for p in _dedupe_paths([*protected_subpaths, *protected_literals]):
-        protected_literals.extend(_ancestors_within_allowed(p, deduped_allowed))
+        protected_literals.extend(_ancestors_within_allowed(p, non_temp_allowed))
 
     for p in _dedupe_paths(protected_literals):
-        lines.append(f"(deny file-write* {_path_filter(p, force_literal=True)})")
+        if p not in temp_root_set:
+            lines.append(f"(deny file-write* {_path_filter(p, force_literal=True)})")
     for p in _dedupe_paths(protected_subpaths):
         lines.append(f"(deny file-write* {_path_filter(p)})")
 

@@ -15,7 +15,7 @@ use crate::shell_scan::scan_shell;
 use regex::Regex;
 use std::collections::{BTreeSet, HashSet};
 use std::env;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 
 pub const STRIPPED_API_ENV_VARS: &[&str] = &[
@@ -213,22 +213,88 @@ fn default_deny_read_paths(repo_root: Option<&Path>) -> Vec<PathBuf> {
     dedupe_paths(candidates.into_iter().map(|p| realpath_lenient(&p)))
 }
 
+fn antigravity_temp_roots(home: &Path, tmpdir: Option<&str>, antigravity_dirs: &[&str]) -> Vec<PathBuf> {
+    let mut roots = vec![realpath_lenient(
+        &home.join(".t3").join("userdata").join("antigravity-tmp"),
+    )];
+    if let Some(raw_tmp) = tmpdir {
+        let t = raw_tmp.trim();
+        if !t.is_empty() {
+            let mut prefix = PathBuf::new();
+            for comp in Path::new(t).components() {
+                prefix.push(comp.as_os_str());
+                if let Component::Normal(name) = comp {
+                    if name == "antigravity-tmp" {
+                        roots.push(realpath_lenient(&prefix));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    for raw_dir in antigravity_dirs {
+        let d = raw_dir.trim();
+        if d.is_empty() {
+            continue;
+        }
+        let comps: Vec<Component<'_>> = Path::new(d).components().collect();
+        for i in 0..comps.len().saturating_sub(1) {
+            if let (Component::Normal(a), Component::Normal(b)) = (comps[i], comps[i + 1]) {
+                if a == "providers" && b == "antigravity" {
+                    let mut userdata = PathBuf::new();
+                    for c in &comps[..i] {
+                        userdata.push(c.as_os_str());
+                    }
+                    roots.push(realpath_lenient(&userdata.join("antigravity-tmp")));
+                    break;
+                }
+            }
+        }
+    }
+    dedupe_paths(roots)
+}
+
+fn collect_temp_roots(home: &Path, tmpdir: Option<&str>, antigravity_dirs: &[&str]) -> Vec<PathBuf> {
+    let mut roots = vec![realpath_lenient(Path::new("/tmp"))];
+    if let Some(raw_tmp) = tmpdir {
+        let t = raw_tmp.trim();
+        if !t.is_empty() {
+            roots.push(realpath_lenient(Path::new(t)));
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(darwin_tmp) = darwin_user_temp_dir() {
+            roots.push(realpath_lenient(&darwin_tmp));
+        } else {
+            roots.push(realpath_lenient(Path::new("/private/var/folders")));
+        }
+    }
+    roots.extend(antigravity_temp_roots(home, tmpdir, antigravity_dirs));
+    dedupe_paths(roots)
+}
+
 fn default_protected_write_paths(
     repo_root: Option<&Path>,
     allow_write_dirs: &[PathBuf],
     wt_git_dir: Option<&Path>,
     wt_common_dir: Option<&Path>,
+    temp_roots: &HashSet<PathBuf>,
 ) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let mut subpath_denies = Vec::new();
     let mut literal_denies = Vec::new();
 
     let mut roots = Vec::new();
     if let Some(r) = repo_root {
-        roots.push(realpath_lenient(r));
+        let real_r = realpath_lenient(r);
+        if !temp_roots.contains(&real_r) {
+            roots.push(real_r);
+        }
     }
     for p in allow_write_dirs {
-        if p.is_dir() {
-            roots.push(p.clone());
+        let real_p = realpath_lenient(p);
+        if p.is_dir() && !temp_roots.contains(&real_p) {
+            roots.push(real_p);
         }
     }
 
@@ -284,13 +350,33 @@ fn default_protected_write_paths(
 /// Compile a Tier A macOS Seatbelt SBPL profile (ADR-0040 Q5=A).
 /// If `cwd` is `None`, never grants write access to the hook's own directory.
 pub fn compile_interactive_sbpl(cwd: Option<&Path>, no_net: bool) -> Result<String, String> {
+    let home = home_dir();
+    let tmpdir = env::var("TMPDIR").ok();
+    let agy_app_dir = env::var("ANTIGRAVITY_APP_DATA_DIR").ok();
+    let gemini_home = env::var("GEMINI_HOME").ok();
+    let mut agy_dirs = Vec::new();
+    if let Some(ref d) = agy_app_dir {
+        agy_dirs.push(d.as_str());
+    }
+    if let Some(ref d) = gemini_home {
+        agy_dirs.push(d.as_str());
+    }
+    compile_interactive_sbpl_with(cwd, no_net, &home, tmpdir.as_deref(), &agy_dirs)
+}
+
+fn compile_interactive_sbpl_with(
+    cwd: Option<&Path>,
+    no_net: bool,
+    home: &Path,
+    tmpdir: Option<&str>,
+    antigravity_dirs: &[&str],
+) -> Result<String, String> {
     let real_cwd = cwd.map(realpath_lenient);
     let repo_root = real_cwd.as_deref().map(find_git_root);
     let (wt_git_dir, wt_common_dir) = repo_root
         .as_deref()
         .map(detect_worktree_git_dirs)
         .unwrap_or((None, None));
-    let home = home_dir();
 
     let mut lines = vec!["(version 1)".to_string(), "(allow default)".to_string()];
     if no_net {
@@ -301,8 +387,11 @@ pub fn compile_interactive_sbpl(cwd: Option<&Path>, no_net: bool) -> Result<Stri
     lines.push("(allow file-write* (literal \"/dev/null\"))".to_string());
     lines.push("(allow file-write* (literal \"/dev/tty\"))".to_string());
 
-    let mut allow_writes = vec![
-        realpath_lenient(Path::new("/tmp")),
+    let temp_roots = collect_temp_roots(home, tmpdir, antigravity_dirs);
+    let temp_root_set: HashSet<PathBuf> = temp_roots.iter().cloned().collect();
+
+    let mut allow_writes = temp_roots;
+    allow_writes.extend([
         realpath_lenient(&home.join("Library").join("Caches")),
         realpath_lenient(&home.join(".cache")),
         realpath_lenient(&home.join(".cargo").join("registry")),
@@ -310,26 +399,12 @@ pub fn compile_interactive_sbpl(cwd: Option<&Path>, no_net: bool) -> Result<Stri
         realpath_lenient(&home.join(".rustup")),
         realpath_lenient(&home.join(".npm")),
         realpath_lenient(&home.join(".local").join("share").join("uv")),
-    ];
+    ]);
     if let Some(ref c) = real_cwd {
         allow_writes.push(c.clone());
     }
     if let Some(ref r) = repo_root {
         allow_writes.push(r.clone());
-    }
-    if let Ok(tmpdir) = env::var("TMPDIR") {
-        let t = tmpdir.trim();
-        if !t.is_empty() {
-            allow_writes.push(realpath_lenient(Path::new(t)));
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        if let Some(darwin_tmp) = darwin_user_temp_dir() {
-            allow_writes.push(realpath_lenient(&darwin_tmp));
-        } else {
-            allow_writes.push(realpath_lenient(Path::new("/private/var/folders")));
-        }
     }
 
     // Linked worktree git writes: exact parity with sandbox_sbpl.py (B8).
@@ -354,6 +429,7 @@ pub fn compile_interactive_sbpl(cwd: Option<&Path>, no_net: bool) -> Result<Stri
         &deduped_allowed,
         wt_git_dir.as_deref(),
         wt_common_dir.as_deref(),
+        &temp_root_set,
     );
     protected_subpaths.extend(read_denies.iter().cloned());
 
@@ -363,12 +439,19 @@ pub fn compile_interactive_sbpl(cwd: Option<&Path>, no_net: bool) -> Result<Stri
             .cloned()
             .chain(protected_literals.iter().cloned()),
     );
+    let non_temp_allowed: Vec<PathBuf> = deduped_allowed
+        .iter()
+        .filter(|p| !temp_root_set.contains(*p))
+        .cloned()
+        .collect();
     for p in &combined {
-        protected_literals.extend(ancestors_within_allowed(p, &deduped_allowed));
+        protected_literals.extend(ancestors_within_allowed(p, &non_temp_allowed));
     }
 
     for p in dedupe_paths(protected_literals) {
-        lines.push(format!("(deny file-write* {})", path_filter(&p, true)?));
+        if !temp_root_set.contains(&p) {
+            lines.push(format!("(deny file-write* {})", path_filter(&p, true)?));
+        }
     }
     for p in dedupe_paths(protected_subpaths) {
         lines.push(format!("(deny file-write* {})", path_filter(&p, false)?));
@@ -496,6 +579,106 @@ mod tests {
         let forbidden = format!("(allow file-write* (subpath \"{}\"))", real_main_git.display());
         assert!(!sbpl.contains(&forbidden), "must not allow whole commondir:\n{sbpl}");
         assert!(sbpl.contains(&format!("{}/objects", real_main_git.display())));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn temp_roots_are_allowed_and_not_literal_denied() {
+        let sbpl = compile_interactive_sbpl(Some(Path::new("/tmp")), false).unwrap();
+        let real_tmp = realpath_lenient(Path::new("/tmp"));
+        let real_agy_tmp = realpath_lenient(&home_dir().join(".t3").join("userdata").join("antigravity-tmp"));
+
+        assert!(
+            sbpl.contains(&format!("(allow file-write* (subpath \"{}\"))", real_agy_tmp.display())),
+            "antigravity-tmp must be writable:\n{sbpl}"
+        );
+        assert!(
+            !sbpl.contains(&format!("(deny file-write* (literal \"{}\"))", real_tmp.display())),
+            "/tmp must not be literal-denied:\n{sbpl}"
+        );
+        assert!(
+            !sbpl.contains(&format!("(deny file-write* (literal \"{}\"))", real_agy_tmp.display())),
+            "antigravity-tmp must not be literal-denied:\n{sbpl}"
+        );
+        if let Ok(tmpdir) = env::var("TMPDIR") {
+            let t = tmpdir.trim();
+            if !t.is_empty() {
+                let real_tmpdir = realpath_lenient(Path::new(t));
+                assert!(
+                    !sbpl.contains(&format!("(deny file-write* (literal \"{}\"))", real_tmpdir.display())),
+                    "TMPDIR must not be literal-denied:\n{sbpl}"
+                );
+            }
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(darwin_tmp) = darwin_user_temp_dir() {
+            let real_darwin = realpath_lenient(&darwin_tmp);
+            assert!(
+                !sbpl.contains(&format!("(deny file-write* (literal \"{}\"))", real_darwin.display())),
+                "darwin_user_temp_dir must not be literal-denied:\n{sbpl}"
+            );
+        }
+    }
+
+    #[test]
+    fn repo_inside_temp_root_keeps_rename_protection_without_denying_temp_root() {
+        let base = env::temp_dir().join(format!("fk-guard-tmp-repo-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let repo = base.join("repo");
+        fs::create_dir_all(repo.join(".git").join("hooks")).unwrap();
+
+        let sbpl = compile_interactive_sbpl(Some(&repo), false).unwrap();
+        let real_repo = realpath_lenient(&repo);
+        let real_temp = realpath_lenient(&env::temp_dir());
+
+        assert!(
+            sbpl.contains(&format!("(deny file-write* (literal \"{}\"))", real_repo.display())),
+            "repo root must remain rename-protected:\n{sbpl}"
+        );
+        assert!(
+            sbpl.contains(&format!("(deny file-write* (literal \"{}/.git\"))", real_repo.display())),
+            "repo .git must remain rename-protected:\n{sbpl}"
+        );
+        assert!(
+            !sbpl.contains(&format!("(deny file-write* (literal \"{}\"))", real_temp.display())),
+            "temp root ancestor must not be literal-denied:\n{sbpl}"
+        );
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn custom_antigravity_userdata_and_per_command_tmpdir_are_allowed() {
+        let base = env::temp_dir().join(format!("fk-guard-agy-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let fake_home = base.join("home");
+        let custom_agy_app = base.join("custom-userdata").join("providers").join("antigravity").join("abc").join("antigravity-acp");
+        let custom_agy_tmp = base.join("custom-userdata").join("antigravity-tmp");
+        let hook_tmpdir = base.join("hook-tmp");
+        let repo = base.join("repo");
+        fs::create_dir_all(&fake_home).unwrap();
+        fs::create_dir_all(&custom_agy_app).unwrap();
+        fs::create_dir_all(&hook_tmpdir).unwrap();
+        fs::create_dir_all(repo.join(".git")).unwrap();
+
+        let sbpl = compile_interactive_sbpl_with(
+            Some(&repo),
+            false,
+            &fake_home,
+            Some(&hook_tmpdir.to_string_lossy()),
+            &[&custom_agy_app.to_string_lossy()],
+        )
+        .unwrap();
+
+        let real_default_agy_tmp = realpath_lenient(&fake_home.join(".t3").join("userdata").join("antigravity-tmp"));
+        let real_custom_agy_tmp = realpath_lenient(&custom_agy_tmp);
+        let real_hook_tmp = realpath_lenient(&hook_tmpdir);
+
+        assert!(sbpl.contains(&format!("(allow file-write* (subpath \"{}\"))", real_default_agy_tmp.display())));
+        assert!(sbpl.contains(&format!("(allow file-write* (subpath \"{}\"))", real_custom_agy_tmp.display())));
+        assert!(!sbpl.contains(&format!("(deny file-write* (literal \"{}\"))", real_custom_agy_tmp.display())));
+        assert!(!sbpl.contains(&format!("(deny file-write* (literal \"{}\"))", real_hook_tmp.display())));
+
         let _ = fs::remove_dir_all(&base);
     }
 }

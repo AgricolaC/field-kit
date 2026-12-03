@@ -198,6 +198,28 @@ class TestSbplCompilation(unittest.TestCase):
             real_gh = os.path.realpath(Path.home() / ".config" / "gh")
             self.assertIn(f'(deny file-read-data (subpath "{real_gh}"))', profile)
 
+    def test_temp_roots_excluded_from_literal_denies_while_repo_protected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            (repo / ".git" / "hooks").mkdir(parents=True)
+            real_repo = os.path.realpath(repo)
+            real_tmp = os.path.realpath("/tmp")
+            real_temp_parent = os.path.realpath(tempfile.gettempdir())
+            real_agy_tmp = os.path.realpath(Path.home() / ".t3" / "userdata" / "antigravity-tmp")
+
+            profile = sandbox_sbpl.compile_sbpl(
+                allow_write=[repo, Path("/tmp")],
+                deny_write=[],
+                deny_read=[],
+                repo_root=repo,
+                allow_tmp=True,
+            )
+            self.assertIn(f'(deny file-write* (literal "{real_repo}"))', profile)
+            self.assertIn(f'(deny file-write* (literal "{real_repo}/.git"))', profile)
+            self.assertNotIn(f'(deny file-write* (literal "{real_tmp}"))', profile)
+            self.assertNotIn(f'(deny file-write* (literal "{real_temp_parent}"))', profile)
+            self.assertNotIn(f'(deny file-write* (literal "{real_agy_tmp}"))', profile)
+
     def test_allow_local_bind_rules(self):
         profile = sandbox_sbpl.compile_sbpl(
             allow_write=[],
@@ -314,6 +336,27 @@ class TestLiveSandboxExec(unittest.TestCase):
 
             blocked_cfg = self._run_sbpl(sbpl, ["/bin/sh", "-c", f'echo x >> "{repo / ".git" / "config"}"'])
             self.assertNotEqual(blocked_cfg.returncode, 0)
+
+    def test_access_w_ok_on_tmp_and_tmpdir_when_repo_inside_tmpdir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            (repo / ".git" / "hooks").mkdir(parents=True)
+            sbpl = sandbox_sbpl.compile_sbpl(
+                allow_write=[repo],
+                deny_write=[],
+                deny_read=[],
+                repo_root=repo,
+                allow_tmp=True,
+            )
+            probe = self._run_sbpl(
+                sbpl,
+                [
+                    sys.executable,
+                    "-c",
+                    "import os; assert os.access('/tmp', os.W_OK); assert os.access(os.environ.get('TMPDIR', '/tmp'), os.W_OK)",
+                ],
+            )
+            self.assertEqual(probe.returncode, 0, probe.stderr)
 
     def test_symlink_realpath_and_escape_blocked(self):
         with tempfile.TemporaryDirectory() as tmp:

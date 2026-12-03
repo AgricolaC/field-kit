@@ -5,6 +5,16 @@
         "type": "command",
         "command": "./hooks/session-start.sh",
         "timeout": 5
+      },
+      {
+        "type": "command",
+        "command": "./hooks/pursuit-context.sh antigravity",
+        "timeout": 10
+      },
+      {
+        "type": "command",
+        "command": "./hooks/vault-sync-check.sh antigravity",
+        "timeout": 10
       }
     ]
   },

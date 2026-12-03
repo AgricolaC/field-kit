@@ -23,8 +23,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -64,16 +66,22 @@ def clone_root(start: Path) -> Path:
         return start
 
 
-def plugin_dirs(home: Path) -> list[Path]:
-    """Every Antigravity home's field-kit plugin directory: the standard one,
-    plus one per T3 Code Antigravity home that already exists."""
-    dirs = [home / PLUGIN_TARGET]
+def agy_config_dirs(home: Path) -> list[Path]:
+    """Every Antigravity config directory: ~/.gemini/config plus existing T3 Antigravity homes."""
+    dirs = [home / ".gemini" / "config"]
     t3 = home / T3_ANTIGRAVITY_HOMES
     if t3.is_dir():
         for agy_home in sorted(t3.iterdir()):
-            if agy_home.is_dir() and (agy_home / "config").is_dir():
-                dirs.append(agy_home / "config" / "plugins" / "field-kit")
+            cfg = agy_home / "config"
+            if agy_home.is_dir() and cfg.is_dir():
+                dirs.append(cfg)
     return dirs
+
+
+def plugin_dirs(home: Path) -> list[Path]:
+    """Every Antigravity home's field-kit plugin directory: the standard one,
+    plus one per T3 Code Antigravity home that already exists."""
+    return [cfg / "plugins" / "field-kit" for cfg in agy_config_dirs(home)]
 
 
 def _antigravity_skill_links(root: Path, home: Path) -> list[Link]:
@@ -178,6 +186,104 @@ def _stale_extras(root: Path, home: Path, wanted: set[Path]) -> list[Path]:
     return extras
 
 
+def _resolve_understory_mcp(home: Path) -> str | None:
+    """Resolve understory-mcp for `home` without leaking host PATH into test homes."""
+    local_bin = home / ".local" / "bin" / "understory-mcp"
+    if local_bin.is_file():
+        return str(local_bin)
+    if home == Path.home():
+        found = shutil.which("understory-mcp")
+        if found:
+            return found
+    return None
+
+
+def _expected_vault_mcp_entry(mcp_cmd: str, home: Path, existing_entry: object) -> dict:
+    env: dict = {}
+    if isinstance(existing_entry, dict) and isinstance(existing_entry.get("env"), dict):
+        env.update(existing_entry["env"])
+    env.setdefault("OBSIDIAN_VAULT_PATH", str(home / "Documents" / "Obsidian Vault"))
+    return {
+        "command": mcp_cmd,
+        "args": [],
+        "env": env,
+    }
+
+
+def _mcp_config_paths(home: Path) -> list[Path]:
+    paths: list[Path] = []
+    for cfg in agy_config_dirs(home):
+        mcp_path = cfg / "mcp_config.json"
+        if cfg.is_dir() or mcp_path.exists():
+            paths.append(mcp_path)
+    return paths
+
+
+def _check_mcp_configs(home: Path, report: Report) -> None:
+    mcp_cmd = _resolve_understory_mcp(home)
+    if not mcp_cmd:
+        return
+    for mcp_path in _mcp_config_paths(home):
+        if not mcp_path.is_file():
+            report.problems.append(f"{mcp_path}: missing field-kit-vault MCP config; run bin/setup-global")
+            continue
+        try:
+            data = json.loads(mcp_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            report.problems.append(f"{mcp_path}: unreadable or invalid JSON ({exc})")
+            continue
+        if not isinstance(data, dict):
+            report.problems.append(f"{mcp_path}: expected a JSON object")
+            continue
+        servers = data.get("mcpServers")
+        entry = servers.get("field-kit-vault") if isinstance(servers, dict) else None
+        expected = _expected_vault_mcp_entry(mcp_cmd, home, entry)
+        if entry != expected:
+            report.problems.append(f"{mcp_path}: field-kit-vault MCP entry out of sync; run bin/setup-global")
+
+
+def _install_mcp_configs(home: Path, report: Report) -> None:
+    mcp_cmd = _resolve_understory_mcp(home)
+    if not mcp_cmd:
+        return
+    for mcp_path in _mcp_config_paths(home):
+        if mcp_path.exists():
+            try:
+                data = json.loads(mcp_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                report.problems.append(f"{mcp_path}: invalid JSON ({exc}); left alone")
+                continue
+            if not isinstance(data, dict):
+                report.problems.append(f"{mcp_path}: expected a JSON object; left alone")
+                continue
+        else:
+            data = {}
+        servers = data.get("mcpServers")
+        if servers is None:
+            servers = {}
+            data["mcpServers"] = servers
+        elif not isinstance(servers, dict):
+            report.problems.append(f"{mcp_path}: mcpServers is not an object; left alone")
+            continue
+        current = servers.get("field-kit-vault")
+        expected = _expected_vault_mcp_entry(mcp_cmd, home, current)
+        if current == expected:
+            continue
+        servers["field-kit-vault"] = expected
+        payload = json.dumps(data, indent=2) + "\n"
+        fd, tmp_name = tempfile.mkstemp(dir=mcp_path.parent, prefix=".mcp_config.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(payload)
+            os.replace(tmp_name, mcp_path)
+        except OSError as exc:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+            report.problems.append(f"{mcp_path}: failed to update ({exc})")
+            continue
+        report.actions.append(f"updated {mcp_path} (field-kit-vault -> {mcp_cmd})")
+
+
 def check(root: Path, home: Path) -> Report:
     report = Report()
     specs = links(root, home)
@@ -200,6 +306,7 @@ def check(root: Path, home: Path) -> Report:
     guard_problem = _fk_guard_problem(root)
     if guard_problem:
         report.problems.append(guard_problem)
+    _check_mcp_configs(home, report)
     return report
 
 
@@ -251,6 +358,7 @@ def install(root: Path, home: Path) -> Report:
     guard_problem = _fk_guard_problem(root)
     if guard_problem:
         report.problems.append(guard_problem)
+    _install_mcp_configs(home, report)
     return report
 
 

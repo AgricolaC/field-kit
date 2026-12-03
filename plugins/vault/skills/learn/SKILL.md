@@ -5,7 +5,7 @@ description: Use for anything done in the name of learning in the vault; a study
 
 # Learn
 
-For a Turkish portable vault (configured with `language: tr`), use [portable-tr.md](portable-tr.md) as the entrypoint instead of the instructions below.
+For a Turkish portable vault (configured with `language: tr`), use `~/dev/understory/template/portable-skills/learn/portable-tr.md` (installed in the vault as `.agents/skills/learn/SKILL.md`) as the entrypoint instead of the instructions below.
 
 The single entry point for learning in the vault (vault study-engine contract). Read the engine's state, pick one playbook, load only the references it names. The study engine plans and schedules; you tutor, examine, and judge; the operator decides intent in markdown.
 

@@ -1,13 +1,47 @@
 #!/usr/bin/env python3
-"""Workbench CLI for multi-modal media extraction ladder."""
+"""Workbench CLI for multi-modal media extraction ladder (delegates to standalone understory)."""
+from __future__ import annotations
+
+import importlib.util
+import os
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 
-from bin.lib.extract_media import main
+
+def _find_understory_scripts() -> Path | None:
+    candidates: list[Path] = []
+    env_root = os.environ.get("UNDERSTORY_ROOT", "").strip()
+    if env_root:
+        candidates.append(Path(env_root).expanduser() / "scripts")
+    else:
+        spec = importlib.util.find_spec("understory_entrypoints")
+        if spec and spec.origin:
+            candidates.append(Path(spec.origin).resolve().parent / "scripts")
+        candidates.append(ROOT.parent / "understory" / "scripts")
+        candidates.append(Path.home() / "dev" / "understory" / "scripts")
+
+    for scripts_dir in candidates:
+        if (scripts_dir / "extract_media.py").is_file():
+            return scripts_dir
+    return None
+
+
+def main() -> int:
+    scripts_dir = _find_understory_scripts()
+    if scripts_dir is None:
+        print(
+            "extract-media: requires understory (install via 'uv tool install -e ~/dev/understory' or set UNDERSTORY_ROOT)",
+            file=sys.stderr,
+        )
+        return 1
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    import extract_media
+
+    return extract_media.main()
+
 
 if __name__ == "__main__":
     sys.exit(main())

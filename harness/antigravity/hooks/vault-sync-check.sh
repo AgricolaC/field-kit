@@ -1,0 +1,1 @@
+../../../plugins/vault/hooks/vault-sync-check.sh

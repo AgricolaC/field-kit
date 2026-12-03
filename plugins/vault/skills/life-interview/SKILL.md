@@ -5,7 +5,7 @@ description: "When the user checks in on waking, debriefs at night, or runs a we
 
 # Wake-Time Debrief
 
-For a Turkish portable vault (`language: tr`), use [portable-tr.md](portable-tr.md).
+For a Turkish portable vault (`language: tr`), use `~/dev/understory/template/portable-skills/life-interview/portable-tr.md` (installed in the vault as `.agents/skills/life-interview/SKILL.md`).
 The vault's wake and debrief ADRs (in its `docs/adr/`) set the rhythm.
 Before writing, read `AGENTS.md`, `.understory/AGENTS.md`, `CONTEXT.md`, and `50_Personal/Me/Operator Manual.md`.
 

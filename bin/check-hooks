@@ -132,6 +132,19 @@ def check_syntax_check_parity(claude: dict, antigravity: dict) -> int:
     return bad
 
 
+def check_vault_session_start_parity(vault_claude: dict, antigravity: dict) -> int:
+    """Both harnesses must wire the vault SessionStart signposts."""
+    bad = 0
+    claude_cmds = " ".join(commands(vault_claude.get("hooks", {}).get("SessionStart", [])))
+    agy_cmds = " ".join(commands(antigravity.get("session-start", {}).get("SessionStart", [])))
+    for script in ("pursuit-context.sh", "vault-sync-check.sh"):
+        if script not in claude_cmds:
+            bad += fail(f"Claude Code vault SessionStart misses {script}")
+        if script not in agy_cmds:
+            bad += fail(f"Antigravity SessionStart misses {script}")
+    return bad
+
+
 def main():
     bad = 0
     found = 0
@@ -186,6 +199,11 @@ def main():
     bad += check_subagent_parity(claude, antigravity)
     bad += check_file_ops_parity(claude, antigravity)
     bad += check_syntax_check_parity(claude, antigravity)
+    try:
+        vault_claude = json.loads((ROOT / "plugins" / "vault" / "hooks" / "hooks.json").read_text())
+    except (OSError, json.JSONDecodeError):
+        vault_claude = {}
+    bad += check_vault_session_start_parity(vault_claude, antigravity)
 
     if bad:
         return 1
