@@ -144,10 +144,14 @@ def check(root: Path = ROOT) -> int:
 
         if grounded == "true" and source:
             for part in (p.strip() for p in source.split(",")):
-                if "/" in part and not Path(part).expanduser().exists():
-                    bad += fail(
-                        f"{rel}: grounded: true but staged source does not exist: {part}"
-                    )
+                if "/" in part:
+                    src = Path(part).expanduser()
+                    if not src.is_absolute():
+                        src = root / src
+                    if not src.exists():
+                        bad += fail(
+                            f"{rel}: grounded: true but staged source does not exist: {part}"
+                        )
 
     if bad:
         return 1
