@@ -69,22 +69,34 @@ def check_text(path: str, text: str, only_lines: set[int] | None = None) -> list
     return findings
 
 
+def _resolve_merge_base(base: str, root: Path) -> str | None:
+    for ref in (base, f"origin/{base}", "HEAD~1"):
+        res = subprocess.run(
+            ["git", "-C", str(root), "merge-base", ref, "HEAD"],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip()
+    return None
+
+
 def added_lines(base: str, root: Path) -> dict[str, set[int]]:
     """Markdown files changed since the merge base with `base`, and the line
     numbers each one added, including uncommitted edits and untracked files."""
-    merge_base = subprocess.run(["git", "-C", str(root), "merge-base", base, "HEAD"],
-                                capture_output=True, text=True, check=True).stdout.strip()
-    diff = subprocess.run(["git", "-C", str(root), "diff", "-U0", "--no-color", merge_base, "--", "*.md"],
-                          capture_output=True, text=True, check=True).stdout
+    merge_base = _resolve_merge_base(base, root)
     lines: dict[str, set[int]] = {}
-    current = None
-    for row in diff.splitlines():
-        if row.startswith("+++ "):
-            current = None if row == "+++ /dev/null" else row[6:]
-        elif row.startswith("@@") and current:
-            m = re.search(r"\+(\d+)(?:,(\d+))?", row)
-            start, count = int(m.group(1)), int(m.group(2) or 1)
-            lines.setdefault(current, set()).update(range(start, start + count))
+    if merge_base is not None:
+        diff = subprocess.run(["git", "-C", str(root), "diff", "-U0", "--no-color", merge_base, "--", "*.md"],
+                              capture_output=True, text=True, check=True).stdout
+        current = None
+        for row in diff.splitlines():
+            if row.startswith("+++ "):
+                current = None if row == "+++ /dev/null" else row[6:]
+            elif row.startswith("@@") and current:
+                m = re.search(r"\+(\d+)(?:,(\d+))?", row)
+                start, count = int(m.group(1)), int(m.group(2) or 1)
+                lines.setdefault(current, set()).update(range(start, start + count))
     untracked = subprocess.run(["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "--", "*.md"],
                                capture_output=True, text=True, check=True).stdout.split()
     for rel in untracked:
